@@ -1046,8 +1046,8 @@ body.chat-mode .chat-head{padding-top:16px}
   .fn-tier-name{font-size:16px}
   .fn-tier-benefits{font-size:12px}
   .fn-tier-price{font-size:20px}
-  #tb-result:has(.fn-unlock) #tb-cards-out{margin:14px 0}
-  #tb-result:has(.fn-unlock) #tb-cards-out img{width:65px}
+  #tb-result:has(.fn-unlock,.fn-payment-status) #tb-cards-out{margin:14px 0}
+  #tb-result:has(.fn-unlock,.fn-payment-status) #tb-cards-out img{width:65px}
   #tb-result .fn-lpoints li{font-size:14px}
 }
 @media(max-width:355px){.fn-tier-switch{grid-template-columns:minmax(0,1fr)}}
@@ -2281,17 +2281,17 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 #tb-reading .fn-lpoints-t{font:600 17px/1.4 var(--sans);text-transform:none;letter-spacing:0}
 .fn-alternatives{margin:8px 0}.fn-alternatives summary{cursor:pointer;padding:9px 0;color:var(--ivory)}.fn-alternatives fieldset{margin-top:10px}
 .fn-result-summary{border-inline-start:2px solid var(--gold);padding-inline-start:14px;margin-bottom:18px}
-#v-table:has(.fn-unlock) #tb-preview-head:has(+ #tb-ask) #tb-desc,#v-table:has(.fn-unlock) #tb-reading-label{display:none}
-#v-table:has(.fn-unlock) #tb-name{font-size:20px}
-#v-table:has(.fn-unlock) #tb-qshow:not(:empty){font:500 clamp(24px,3vw,36px)/1.18 var(--serif)!important;margin:6px 0}
-#v-table:has(.fn-unlock) #tb-cards-out{margin-block:12px}#v-table:has(.fn-unlock) #tb-cards-out img{max-height:85px;width:auto}
+#v-table:has(.fn-unlock,.fn-payment-status) #tb-preview-head:has(+ #tb-ask) #tb-desc,#v-table:has(.fn-unlock,.fn-payment-status) #tb-reading-label{display:none}
+#v-table:has(.fn-unlock,.fn-payment-status) #tb-name{font-size:20px}
+#v-table:has(.fn-unlock,.fn-payment-status) #tb-qshow:not(:empty){font:500 clamp(24px,3vw,36px)/1.18 var(--serif)!important;margin:6px 0}
+#v-table:has(.fn-unlock,.fn-payment-status) #tb-cards-out{margin-block:12px}#v-table:has(.fn-unlock,.fn-payment-status) #tb-cards-out img{max-height:85px;width:auto}
 .fn-alternatives summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:8px 15px;border:1px solid var(--line);border-radius:12px;color:var(--ivory);font:600 14px/1.45 var(--sans);background:var(--ink-800)}
 .fn-alternatives summary::-webkit-details-marker{display:none}
 .fn-alternatives summary::after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
 .fn-alternatives[open] summary::after{transform:rotate(225deg)}
 .fn-alternatives summary:hover,.fn-alternatives summary:focus-visible{border-color:var(--gold)}
 .fn-pair-dates,.fn-pair-strength{font:500 15px/1.5 var(--sans);margin:4px 0}
-@media(max-width:640px){#v-table:has(.fn-unlock) #tb-preview-head .eyebrow{display:none}#v-table:has(.fn-unlock) .fn-pos-badge{letter-spacing:0;font-family:var(--sans)}}
+@media(max-width:640px){#v-table:has(.fn-unlock,.fn-payment-status) #tb-preview-head .eyebrow{display:none}#v-table:has(.fn-unlock,.fn-payment-status) .fn-pos-badge{letter-spacing:0;font-family:var(--sans)}}
 /* Paid reading offer */
 #fn-fog{margin-top:16px;padding:clamp(15px,3.5vw,24px);border-radius:18px;background:linear-gradient(140deg,rgba(196,153,72,.11),transparent 68%);text-align:start}
 .fn-offer-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
@@ -2311,6 +2311,7 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 @media(max-width:480px){#fn-fog .fn-tier-switch{grid-template-columns:minmax(0,1fr)}}
 /* Matrix preview */
 #v-table:has(.mx-preview) :is(#tb-preview-head,#tb-qshow,#tb-cards-out,#tb-reading-label){display:none}
+#v-table:has(.fn-status-only) :is(#tb-preview-head,#tb-qshow,#tb-cards-out,#tb-reading-label){display:none}
 #v-table:has(.mx-preview) #tb-result>.panel{background:none;border:0;padding:0;box-shadow:none}
 #v-table:has(.mx-preview) #tb-reading{opacity:1}
 @media(max-width:900px){
@@ -9679,7 +9680,7 @@ function fnTeaserMarkup(teaser, type = FN.type){
   return preview.innerHTML;
 }
 
-function fnMatrixPreview(content, errText){
+function fnMatrixPreview(content){
   const body = content.querySelector('.fn-pos-open .fn-pos-body');
   if(!body?.textContent.trim()) return false;
   const ru = FN_RU();
@@ -9718,7 +9719,7 @@ function fnMatrixPreview(content, errText){
     ${core ? '<div class="mx-core">' + (ru ? 'Центр матрицы' : 'Matrix centre') + ' · ' + esc(core) + '</div>' : ''}
     </div></header><div class="mx-insight"><h2>${esc(title)}</h2><p>${esc(full.slice(0, fold))}</p>
     ${fold < full.length ? '<details><summary>' + (ru ? 'Читать о своём центре дальше' : 'Read more about your centre') + '</summary><p>' + esc(full.slice(fold).trim()) + '</p></details>' : ''}
-    </div></article>` + funnelCheckoutHtml(errText, topics);
+    </div></article>`;
   if(chart){
     const diagram = document.createElement('details');
     diagram.className = 'mx-diagram';
@@ -9729,24 +9730,30 @@ function fnMatrixPreview(content, errText){
     diagram.append(toggle, chart);
     wrap.querySelector('.mx-cover-head').append(diagram);
   }
-  return true;
+  return topics;
+}
+
+function fnRenderPreview(teaser, pair){
+  const out = document.getElementById('tb-reading');
+  out.innerHTML = `<div class="daily-teaser-wrap"><div class="daily-teaser-text">${fnTeaserMarkup(teaser)}</div></div>`;
+  const content = out.querySelector('.daily-teaser-text');
+  const wrap = content.parentElement;
+  if(FN.type === 'matrix') wrap.dataset.matrixPreview = '';
+  const topics = FN.type === 'matrix' && fnMatrixPreview(content);
+  if(!topics) fnStandardPreview(content, pair);
+  return { wrap, topics: topics || '' };
 }
 
 function funnelRenderLocked(teaser, errText, pair){
-  const out = document.getElementById('tb-reading');
   FN.teaser = teaser || '';
-  out.innerHTML = `<div class="daily-teaser-wrap"><div class="daily-teaser-text">${fnTeaserMarkup(FN.teaser)}</div></div>`;
-  const content = out.querySelector('.daily-teaser-text');
-  if(FN.type === 'matrix') content.parentElement.dataset.matrixPreview = '';
-  if(FN.type !== 'matrix' || !fnMatrixPreview(content, errText)){
-    fnStandardPreview(content, errText, pair);
-  }
+  const { wrap, topics } = fnRenderPreview(FN.teaser, pair);
+  wrap.insertAdjacentHTML('beforeend', funnelCheckoutHtml(errText, topics));
   FN_SELECTED_PLAN = 'tripwire';
   if(document.getElementById('fn-submit-btn')) fnPickTier('tripwire', false);
   fnActions(false);
 }
 
-function fnStandardPreview(content, errText, pair){
+function fnStandardPreview(content, pair){
   const ru = FN_RU();
   const indicator = FN.type === 'feelings' ? null : content.querySelector(':scope > .fn-ind');
   const locked = content.querySelector(':scope > .fn-khole-list');
@@ -9796,9 +9803,6 @@ function fnStandardPreview(content, errText, pair){
     wrap.append(details);
   }
 
-  wrap.insertAdjacentHTML('beforeend', funnelCheckoutHtml(errText));
-  const readingDetails = wrap.querySelector('.fn-reading-details');
-  if(readingDetails) wrap.insertBefore(readingDetails, wrap.querySelector('#fn-fog'));
 }
 
 function fnUtm(){
@@ -9930,10 +9934,12 @@ function fnClearPaymentReturn(){
 }
 
 function fnPaymentNotice(teaser, message, checking, invoiceUrl){
-  const out = document.getElementById('tb-reading');
   const ru = FN_RU();
-  out.innerHTML = '<div class="daily-teaser-wrap"><div class="daily-teaser-text">' + fnTeaserMarkup(teaser) +
-    '</div><div class="fn-retry-box"><p role="status">' + esc(message) + '</p>' +
+  const { wrap, topics } = fnRenderPreview(teaser);
+  wrap.classList.add('fn-payment-status');
+  if(!teaser) wrap.classList.add('fn-status-only');
+  wrap.insertAdjacentHTML('beforeend', topics);
+  wrap.insertAdjacentHTML('afterbegin', '<div class="fn-retry-box"><p role="status">' + esc(message) + '</p>' +
     (invoiceUrl ? '<a id="fn-resume-payment" class="btn btn-brass btn-wide" href="' + esc(invoiceUrl) +
       '" rel="noreferrer">' + esc(ru ? 'Продолжить оплату в ЮKassa' : 'Continue to YooKassa') + '</a>' : '') +
     (checking ? '' : '<button type="button" class="btn ' + (invoiceUrl ? 'btn-line' : 'btn-brass') +
@@ -9942,8 +9948,8 @@ function fnPaymentNotice(teaser, message, checking, invoiceUrl){
     (!checking && FN.paymentPending
       ? '<button type="button" class="btn btn-line btn-wide" onclick="openSheet(\'history\')">' +
         esc(ru ? 'Мои расклады' : 'My readings') + '</button>'
-      : '') + '</div></div>';
-  const resumeLink = out.querySelector('#fn-resume-payment');
+      : '') + '</div>');
+  const resumeLink = wrap.querySelector('#fn-resume-payment');
   if(resumeLink && !bridge.isWeb){
     resumeLink.addEventListener('click', event => {
       event.preventDefault();
@@ -10061,8 +10067,20 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
       if(FN.id !== id || S.view !== 'table') return;
       if(data?.success && data.payment_pending && typeof data.invoice_url === 'string' &&
           /^https:\/\//i.test(data.invoice_url)) invoiceUrl = data.invoice_url;
+      if(data?.success){
+        FN.q = FN.q || fnShortQ(data.question);
+        FN.picked = data.cards || FN.picked;
+        FN.type = data.spread_type || FN.type;
+        FN.matrixPts = data.matrix_points || FN.matrixPts;
+        FN.plans = data.plans || FN.plans;
+        FN.teaser = data.teaser || FN.teaser;
+      }
       if(data && (data.paid || data.canceled || data.message === 'not_found' ||
           (data.success && data.payment_pending === false))) break;
+      if(i === 0 && waitForPayment && data?.success && data.payment_pending){
+        fnShowTable(FN.q, FN.picked, FN.matrixPts);
+        fnPaymentNotice(FN.teaser, checking, true, invoiceUrl);
+      }
       if(i < 7 && waitForPayment) await new Promise(r => setTimeout(r, 2500));
     }
   }finally{
@@ -10070,12 +10088,6 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
   }
   if(FN.id !== id || S.view !== 'table') return;
   if(data && data.success){
-    FN.q = FN.q || fnShortQ(data.question);
-    FN.picked = data.cards || FN.picked;
-    FN.type = data.spread_type || FN.type;
-    FN.matrixPts = data.matrix_points || FN.matrixPts;
-    FN.plans = data.plans || FN.plans;
-    FN.teaser = data.teaser || FN.teaser;
     if(data.paid){
       funnelRenderPaid(data);
       return;
