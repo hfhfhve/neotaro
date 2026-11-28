@@ -6212,15 +6212,21 @@ const ARCANA = {
 function arcName(n){
   const list = ARCANA[lang] || ARCANA.en;
   if(Array.isArray(n)) return n.map(v => arcName(v)).join(' → ');
-  const i = parseInt(n, 10) - 1;
-  return (i >= 0 && i < 22) ? list[i] : String(n);
+  let number = parseInt(n, 10);
+  if(S.mx?.points?.balance != null && (number === 8 || number === 11)) number = 19 - number;
+  const index = number - 1;
+  return (index >= 0 && index < 22) ? list[index] : String(n);
 }
 const MXP = {
   ru:{a:'Характер и личность',b:'Таланты и эмоции',c:'Задача из прошлого',d:'Кармическая зона',center:'Зона комфорта',f:'Род отца — духовное',g:'Род матери — духовное',h:'Точка баланса',i:'Род отца — материальное',sky:'Небо: духовное предназначение',earth:'Земля: материальное предназначение',personal_purpose:'Личное предназначение · до 40',social_purpose:'Социальное предназначение · 40–60',general_purpose:'Общее предназначение · 60+',love:'Линия любви',money:'Линия денег',karmic_tail:'Кармический хвост'},
   en:{a:'Character and personality',b:'Talents and emotions',c:'Task from the past',d:'Karmic zone',center:'Comfort zone',f:'Father line — spiritual',g:'Mother line — spiritual',h:'Balance point',i:'Father line — material',sky:'Sky: spiritual purpose',earth:'Earth: material purpose',personal_purpose:'Personal purpose · before 40',social_purpose:'Social purpose · 40–60',general_purpose:'General purpose · 60+',love:'Love line',money:'Money line',karmic_tail:'Karmic tail'}
 };
 const MX_ORDER = ['center','a','b','c','d','f','g','h','i','sky','earth','personal_purpose','social_purpose','general_purpose','love','money','karmic_tail'];
-function mxName(k){ const d = MXP[lang] || MXP.en; return d[k] || (MXP.en[k] || k); }
+function mxName(k){
+  if(k === 'h' && S.mx?.points?.balance != null) return lang === 'ru' ? 'Материальная линия рода' : 'Material family line';
+  const d = MXP[lang] || MXP.en;
+  return d[k] || (MXP.en[k] || k);
+}
 function clean(html){ return (typeof DOMPurify !== 'undefined') ? DOMPurify.sanitize(html) : html; }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
@@ -7259,8 +7265,11 @@ function calcGuestMatrixPoints(iso){
   const sky = red(b + d), earth = red(a + c);
   const personal_purpose = red(sky + earth), social_purpose = red(f + g + h + i);
   const general_purpose = red(personal_purpose + social_purpose);
-  const love = red(h + d), money = red(h + c);
-  return { a, b, c, d, center, f, g, h, i, sky, earth, personal_purpose, social_purpose, general_purpose, love, money, karmic_tail: [i, red(i + d), d] };
+  const money_entry = red(c + center), tailStart = red(d + center);
+  const balance = red(money_entry + tailStart);
+  const love = red(tailStart + balance), money = red(money_entry + balance);
+  return { a, b, c, d, center, f, g, h, i, sky, earth, personal_purpose, social_purpose, general_purpose,
+    money_entry, balance, love, money, karmic_tail: [tailStart, red(tailStart + d), d] };
 }
 
 async function saveBirth(){
