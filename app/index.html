@@ -2309,6 +2309,36 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 #fn-fog .fn-alternatives summary::after{width:7px;height:7px}
 #fn-fog .fn-checkout-head{margin:0 0 8px;padding:0;border:0}
 @media(max-width:480px){#fn-fog .fn-tier-switch{grid-template-columns:minmax(0,1fr)}}
+/* Matrix preview */
+#v-table:has(.mx-preview) :is(#tb-preview-head,#tb-qshow,#tb-cards-out,#tb-reading-label){display:none}
+#v-table:has(.mx-preview) #tb-result>.panel{background:none;border:0;padding:0;box-shadow:none}
+#v-table:has(.mx-preview) #tb-reading{opacity:1}
+@media(max-width:900px){
+  #vback.is-on~#v-table:has([data-matrix-preview])>button[data-t="back"]{display:none}
+}
+.mx-preview{overflow-wrap:anywhere}
+.mx-cover{border:1px solid var(--line);border-radius:18px;padding:clamp(16px,4vw,28px);background:radial-gradient(ellipse at 100% 0,rgba(217,174,95,.14),transparent 58%),var(--ink-800)}
+.mx-cover-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mx-cover-head h1{margin:0 0 8px;font:400 clamp(24px,5vw,38px)/1.12 var(--serif);color:var(--ivory);text-wrap:balance}
+.mx-core{font:500 15px/1.45 var(--sans);color:var(--brass-pale)}
+.mx-diagram{flex:0 0 clamp(82px,19vw,130px)}
+.mx-diagram summary{list-style:none;cursor:pointer;text-align:center;color:var(--brass-pale);font:500 13px/1.3 var(--sans)}
+.mx-diagram summary::-webkit-details-marker{display:none}
+.mx-diagram svg{width:100%!important;max-width:290px}
+.mx-diagram summary::after{content:' +'}
+.mx-diagram[open] summary::after{content:' −'}
+.mx-cover-head:has(.mx-diagram[open]){flex-wrap:wrap}
+.mx-diagram[open]{flex-basis:100%}
+.mx-diagram[open] summary svg{display:none!important}
+.mx-insight{margin-top:12px;padding-top:16px;border-top:1px solid var(--line)}
+.mx-insight h2{margin:0 0 8px;font:400 clamp(20px,4vw,26px)/1.25 var(--serif);color:var(--ivory);text-wrap:pretty}
+.mx-insight p{margin:0;font:400 16px/1.55 var(--sans);color:var(--ivory)}
+.mx-insight summary{cursor:pointer;color:var(--brass-pale);font:500 14px/1.4 var(--sans);padding:12px 0}
+#tb-reading .mx-topics{margin:14px 0;padding:0;list-style:none;border-top:1px solid var(--line-soft)}
+.mx-topics li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;border-bottom:1px solid var(--line-soft);padding:9px 0}
+.mx-topic-name{font:600 15px/1.4 var(--sans);color:var(--ivory)}
+.mx-topic-code{font:500 14px/1.4 var(--mono);color:var(--brass-pale)}
+.mx-topic-hint{grid-column:1/-1;color:var(--mist);font:400 14px/1.4 var(--sans)}
 </style></head>
 <body class="bg-space-900 min-h-screen">
   <aside class="qa-tools" id="qa-tools" aria-label="Тестовый режим" hidden>
@@ -9500,6 +9530,7 @@ function fnPickTier(plan, record = true){
   document.getElementById('fn-submit-btn').textContent = (ru ? 'Перейти к оплате · ' : 'Continue to payment · ') + amount;
   document.getElementById('fn-unlock-btn').textContent = plan === 'pro'
     ? (ru ? 'Оформить ПРО за ' + amount + '/мес.' : 'Get PRO for ' + amount + '/mo')
+    : FN.type === 'matrix' ? (ru ? 'Открыть расшифровку за ' : 'Unlock my matrix for ') + amount
     : (ru ? 'Открыть мой разбор за ' + amount : 'Unlock my reading for ' + amount);
   const pro = plan === 'pro';
   const energy = Number(FN.plans?.[plan]?.energy) || 0;
@@ -9507,7 +9538,7 @@ function fnPickTier(plan, record = true){
     : document.getElementById('fn-tier-name-tripwire').textContent;
   const descriptions = {
     compat: ru ? 'Совместимость вашей пары, разбор карт и совет для отношений.' : 'Your compatibility, card interpretations and relationship advice.',
-    matrix: ru ? 'Значение позиций вашей матрицы и рекомендации по вашему вопросу.' : 'Your matrix positions and advice on your question.',
+    matrix: ru ? 'Что ваши арканы означают в работе и отношениях и как с ними работать.' : 'What your arcana mean for work and relationships, and how to apply the reading.',
     feelings: ru ? 'Что карты говорят о чувствах и какой шаг можно сделать дальше.' : 'What the cards suggest about their feelings and your next step.'
   };
   document.getElementById('fn-offer-title').textContent = title;
@@ -9542,7 +9573,7 @@ function fnToggleCheckout(open){
   }
 }
 
-function funnelCheckoutHtml(errText){
+function funnelCheckoutHtml(errText, topics = ''){
   const ru = FN_RU();
   let saved = NEO_QA ? QA_EMAIL : '';
   try{ saved = localStorage.getItem('neo_email') || bridge.webUser?.email || saved; }catch(e){}
@@ -9550,7 +9581,9 @@ function funnelCheckoutHtml(errText){
   const proPrice = fnPlanPrice('pro');
   if(!twPrice) return '<p role="status">' + esc(tt('err')) + '</p>';
   const compat = FN.type === 'compat';
-  const complete = compat ? (ru ? 'Полный разбор пары' : 'Full couple reading') : (ru ? 'Ваш полный разбор' : 'Your full reading');
+  const matrix = FN.type === 'matrix';
+  const complete = matrix ? (ru ? 'Расшифровка вашей матрицы' : 'Your full matrix reading')
+    : compat ? (ru ? 'Полный разбор пары' : 'Full couple reading') : (ru ? 'Ваш полный разбор' : 'Your full reading');
   const twEnergy = Number(FN.plans?.tripwire?.energy);
   const proEnergy = Number(FN.plans?.pro?.energy);
   const tier = (plan, title, amount, benefits, monthly = false) => `
@@ -9601,10 +9634,12 @@ function funnelCheckoutHtml(errText){
           <button type="submit" class="btn btn-brass btn-wide" id="fn-submit-btn"></button>
         </form>
       </div>
+      ${topics}
       <details class="fn-alternatives" ${proPrice ? '' : 'hidden'}><summary>${ru ? 'Сравнить с ПРО на месяц' : 'Compare monthly PRO'}</summary><fieldset class="fn-tier-switch">
         <legend>${ru ? 'Выберите вариант доступа' : 'Choose an access option'}</legend>
         ${tier('tripwire', complete, twPrice, [
-          ru ? 'Все карты, сроки и итоговый совет' : 'Every card, timing and practical advice',
+          matrix ? (ru ? 'Деньги, отношения и предназначение по вашей матрице' : 'Money, relationships and purpose in your matrix')
+            : (ru ? 'Все карты, сроки и итоговый совет' : 'Every card, timing and practical advice'),
           twEnergy > 0 && (ru ? fmtNum(twEnergy) + ' ⚡ для вопросов в чате' : fmtNum(twEnergy) + ' ⚡ for questions in chat'),
           ru ? '3 дня доступа ПРО' : '3 days of PRO access',
         ])}
@@ -9644,12 +9679,75 @@ function fnTeaserMarkup(teaser, type = FN.type){
   return preview.innerHTML;
 }
 
-function funnelRenderLocked(teaser, errText, pair){
+function fnMatrixPreview(content, errText){
+  const body = content.querySelector('.fn-pos-open .fn-pos-body');
+  if(!body?.textContent.trim()) return false;
   const ru = FN_RU();
+  const badge = content.querySelector('.fn-mx-badge');
+  const pts = FN.matrixPts;
+  const number = badge?.querySelector('.fn-compat-p b')?.textContent.trim() || pts?.center;
+  const name = badge?.querySelector('.fn-compat-p small')?.textContent.split('·').pop()?.trim();
+  const core = [number, name].filter(Boolean).join(' · ');
+  const codes = Array.from(badge?.querySelectorAll('.fn-compat-n b') || [], el => el.textContent.trim());
+  const locked = [...content.querySelectorAll('.fn-khole-sub')];
+  const rows = [
+    [ru ? 'Денежный канал' : 'Money channel', pts?.money],
+    [ru ? 'Линия отношений' : 'Relationship line', pts?.love],
+    [ru ? 'Кармический хвост' : 'Karmic tail', pts?.karmic_tail?.join('–')]
+  ];
+  const hints = ru
+    ? ['Как вы проявляете себя в работе и что мешает росту.', 'Как вы сближаетесь и что повторяется в отношениях.', 'Какие задачи повторяются и в чём ваше предназначение.']
+    : ['Your strengths at work and what holds you back.', 'How you connect and which patterns repeat.', 'Recurring challenges and your sense of purpose.'];
+  const topics = '<ul class="mx-topics">' + rows.map(([label, value], i) => {
+    const sub = locked[i]?.textContent.trim() || '';
+    const headline = sub.includes(':') ? sub.slice(sub.indexOf(':') + 1).trim() : '';
+    const hint = headline && headline.length <= 130 ? headline : hints[i];
+    return `<li><span class="mx-topic-name">${esc(label)}</span><span class="mx-topic-code">${esc(codes[i] || value)}</span><span class="mx-topic-hint">${esc(hint)}</span></li>`;
+  }).join('') + '</ul>';
+  const title = content.querySelector('.fn-pos-title')?.textContent.trim() || (ru ? 'Ваша сильная сторона' : 'Your core strength');
+  body.querySelectorAll('br').forEach(line => line.replaceWith(' '));
+  const full = body.textContent.trim();
+  // Keep the whole free interpretation available while giving the offer room.
+  const first = full.match(/^.{40,240}?[.!?…][»”]?(?=\s)/u);
+  const fold = full.length > 300 && first ? first[0].length : full.length;
+  const chart = document.querySelector('#tb-cards-out svg')?.cloneNode(true);
+  const wrap = content.parentElement;
+  wrap.classList.add('mx-preview');
+  wrap.innerHTML = `<article class="mx-cover"><header class="mx-cover-head"><div>
+    <h1>${ru ? 'Ваша матрица судьбы' : 'Your destiny matrix'}</h1>
+    ${core ? '<div class="mx-core">' + (ru ? 'Центр матрицы' : 'Matrix centre') + ' · ' + esc(core) + '</div>' : ''}
+    </div></header><div class="mx-insight"><h2>${esc(title)}</h2><p>${esc(full.slice(0, fold))}</p>
+    ${fold < full.length ? '<details><summary>' + (ru ? 'Читать о своём центре дальше' : 'Read more about your centre') + '</summary><p>' + esc(full.slice(fold).trim()) + '</p></details>' : ''}
+    </div></article>` + funnelCheckoutHtml(errText, topics);
+  if(chart){
+    const diagram = document.createElement('details');
+    diagram.className = 'mx-diagram';
+    const toggle = document.createElement('summary');
+    const thumbnail = chart.cloneNode(true);
+    thumbnail.setAttribute('aria-hidden', 'true');
+    toggle.append(thumbnail, ru ? 'Схема' : 'Diagram');
+    diagram.append(toggle, chart);
+    wrap.querySelector('.mx-cover-head').append(diagram);
+  }
+  return true;
+}
+
+function funnelRenderLocked(teaser, errText, pair){
   const out = document.getElementById('tb-reading');
   FN.teaser = teaser || '';
   out.innerHTML = `<div class="daily-teaser-wrap"><div class="daily-teaser-text">${fnTeaserMarkup(FN.teaser)}</div></div>`;
   const content = out.querySelector('.daily-teaser-text');
+  if(FN.type === 'matrix') content.parentElement.dataset.matrixPreview = '';
+  if(FN.type !== 'matrix' || !fnMatrixPreview(content, errText)){
+    fnStandardPreview(content, errText, pair);
+  }
+  FN_SELECTED_PLAN = 'tripwire';
+  if(document.getElementById('fn-submit-btn')) fnPickTier('tripwire', false);
+  fnActions(false);
+}
+
+function fnStandardPreview(content, errText, pair){
+  const ru = FN_RU();
   const indicator = FN.type === 'feelings' ? null : content.querySelector(':scope > .fn-ind');
   const locked = content.querySelector(':scope > .fn-khole-list');
   let points = content.querySelector(':scope > .fn-lpoints');
@@ -9700,10 +9798,7 @@ function funnelRenderLocked(teaser, errText, pair){
 
   wrap.insertAdjacentHTML('beforeend', funnelCheckoutHtml(errText));
   const readingDetails = wrap.querySelector('.fn-reading-details');
-  if(readingDetails) wrap.insertBefore(readingDetails, out.querySelector('#fn-fog'));
-  FN_SELECTED_PLAN = 'tripwire';
-  if(document.getElementById('fn-submit-btn')) fnPickTier('tripwire', false);
-  fnActions(false);
+  if(readingDetails) wrap.insertBefore(readingDetails, wrap.querySelector('#fn-fog'));
 }
 
 function fnUtm(){
