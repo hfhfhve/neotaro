@@ -1454,7 +1454,6 @@ html[data-theme="dawn"] .daily-fog-title{color:#4A3208}
 .fn-lbl{font-size:13px;opacity:.85}
 .fn-email{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid rgba(217,174,95,.45);background:rgba(7,10,20,.55);color:inherit;font-size:16px}
 .fn-email:focus{outline:none;border-color:#D9AE5F}
-#fn-renewal-note{margin:0;font-size:14px;line-height:1.45;color:var(--ivory)}
 .fn-agree{display:flex;gap:8px;align-items:flex-start;font-size:12px;opacity:.85;line-height:1.4}
 .fn-agree input{margin-top:2px;accent-color:#D9AE5F}
 .fn-agree a{color:#D9AE5F}
@@ -9488,7 +9487,6 @@ function fnPickTier(plan, record = true){
     ? (ru ? 'Оформить ПРО за ' + amount + '/мес.' : 'Get PRO for ' + amount + '/mo')
     : (ru ? 'Открыть мой разбор за ' + amount : 'Unlock my reading for ' + amount);
   const pro = plan === 'pro';
-  const monthly = fnPlanPrice('pro');
   const energy = Number(FN.plans?.[plan]?.energy) || 0;
   const title = pro ? (ru ? 'ПРО на месяц' : 'Monthly PRO')
     : document.getElementById('fn-tier-name-tripwire').textContent;
@@ -9507,11 +9505,6 @@ function fnPickTier(plan, record = true){
   if(!pro) extras.push(ru ? '3 дня ПРО' : '3 days of PRO');
   if(energy > 0) extras.push(ru ? 'Энергия для чата: ' + fmtNum(energy) : 'Chat energy: ' + fmtNum(energy));
   document.getElementById('fn-offer-extras').textContent = extras.join('  ·  ');
-  const renewal = document.getElementById('fn-renewal-note');
-  const interval = pro ? (ru ? 'Через месяц' : 'After one month') : (ru ? 'Через 3 дня' : 'After 3 days');
-  renewal.textContent = monthly
-    ? interval + (ru ? ' — ' + fmtNum(monthly) + ' ₽/мес. за ПРО. Отменить можно в профиле.' : ' — PRO renews at ' + fmtNum(monthly) + ' ₽/month. Cancel in your profile.')
-    : (ru ? 'ПРО продлевается автоматически. Отменить можно в профиле.' : 'PRO renews automatically. Cancel in your profile.');
   document.getElementById('fn-checkout-title').textContent = ru ? 'Оформление' : 'Checkout';
   if(record && window.neoUxRec) window.neoUxRec('tier_pick', plan + ':' + price);
 }
@@ -9587,7 +9580,6 @@ function funnelCheckoutHtml(errText){
               placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err"
               oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on')">
           </div>
-          <p id="fn-renewal-note"></p>
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
