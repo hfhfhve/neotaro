@@ -6553,7 +6553,7 @@ function pickSpread(id, fromPop = false){
   S.spread = { id, cards: s.cards_count, price: s.price, name: s.name, question: '', picked: [] };
   document.getElementById('tb-name').textContent = s.name;
   document.getElementById('tb-desc').textContent = s.description || '';
-  document.getElementById('tb-cards').textContent = s.cards_count + ' ' + cardsWord(s.cards_count);
+  document.getElementById('tb-cards').textContent = id === 'matrix' ? qzR('По дате рождения', 'By birth date') : s.cards_count + ' ' + cardsWord(s.cards_count);
   document.getElementById('tb-price').textContent = isGuest()
     ? (lang === 'ru' ? 'личный расклад' : 'personal reading')
     : (s.price === 0 ? tt('free') : (s.price + ' ' + energyWord(s.price)));
@@ -6597,7 +6597,7 @@ async function dealSpread(){
   }
   const price = S.spread.price || 0;
   /* Новая воронка: никаких bounceToAuth до оплаты. */
-  if(isGuest() || S.energy < price || (!price && !S.purchased)){ return funnelDeal(q, extra); }
+  if(form?.matrix || isGuest() || S.energy < price || (!price && !S.purchased)){ return funnelDeal(q, extra); }
   FN.paidView = false;
   const picked = [];
   while(picked.length < S.spread.cards){
@@ -9181,7 +9181,7 @@ function fnMatrixSvg(p){
   return svg + '</svg>';
 }
 function openMatrixFunnel(prefillBirth){
-  const m = { id:'matrix', cards_count:4, price:7, name:'Матрица Судьбы', description:'Полный расчёт 22 арканов: центр силы, деньги, любовь и кармический хвост' };
+  const m = { id:'matrix', cards_count:4, price:7, name:'Матрица Судьбы', description:'Расчёт по дате рождения в системе 22 арканов. Центр матрицы, деньги, отношения и кармический хвост.' };
   if(!S.spreads.some(x => x.id === 'matrix')) S.spreads.unshift(m);
   if(prefillBirth){
     const cur = fnDraftLoad('matrix');
@@ -9197,7 +9197,8 @@ function fnShowTable(q, picked, matrixPts){
   const spread = S.spreads.find(item => item.id === FN.type);
   document.getElementById('tb-name').textContent = spread?.name || (ru ? 'Ваш расклад' : 'Your reading');
   document.getElementById('tb-desc').textContent = spread?.description || '';
-  document.getElementById('tb-cards').textContent = picked?.length ? picked.length + ' ' + cardsWord(picked.length) : 'NEOTARO';
+  document.getElementById('tb-cards').textContent = FN.type === 'matrix' ? qzR('По дате рождения', 'By birth date')
+    : picked?.length ? picked.length + ' ' + cardsWord(picked.length) : 'NEOTARO';
   document.getElementById('tb-price').textContent = ru ? 'личный расклад' : 'personal reading';
   document.getElementById('tb-ask').style.display = 'none';
   document.getElementById('tb-shuffle').style.display = 'none';
@@ -9425,7 +9426,12 @@ async function funnelDeal(q, extra){
   } else if(data && data.message === 'need_more'){
     document.getElementById('tb-result').style.display = 'none';
     document.getElementById('tb-ask').style.display = 'block';
-    toast(FN_RU() ? 'Опишите ситуацию чуть подробнее — картам нужны детали' : 'Describe the situation in more detail');
+    if(isMx){
+      document.getElementById('qzd-birth-d')?.focus();
+      toast(qzR('Проверьте дату рождения', 'Check your birth date'));
+    }else{
+      toast(FN_RU() ? 'Опишите ситуацию чуть подробнее — картам нужны детали' : 'Describe the situation in more detail');
+    }
   } else if(data && data.message === 'need_plan'){
     if(typeof goPlans === 'function') goPlans(data.feature || 'plus');
     out.innerHTML = '';
@@ -10719,6 +10725,15 @@ function qzCompatEcho(a){
 }
 
 const FUNNEL_FORMS = {
+  matrix: {
+    matrix: true,
+    display: () => tt('nav_matrix'),
+    steps: [
+      { id:'birth', type:'date', need:true, label:['Дата рождения', 'Birth date'],
+        q:['Введите дату рождения', 'Enter your birth date'],
+        hint:['Даты достаточно для расчёта матрицы.', 'Your birth date is all you need to calculate your matrix.'] }
+    ]
+  },
   /* ---------- ЧТО ОН(А) ЧУВСТВУЕТ (было 11 шагов -> стало 5-6 быстрых шагов) ---------- */
   feelings: {
     display: a => `Что ${qzN(a)} чувствует ко мне на самом деле?`,
@@ -10962,8 +10977,9 @@ const QZ_MX_ARC = ['','Маг','Верховная Жрица','Императр
 const QZ_EL_RU = { fire:'Огонь', earth:'Земля', air:'Воздух', water:'Вода' };
 
 function qzRedArc(n){ while(n > 22){ n = String(n).split('').reduce((s, d) => s + (+d), 0); } return n > 0 ? n : 22; }
-function qzIsoOk(v){
-  const m = /^(19[3-9][0-9]|20[0-2][0-9])-(\d{2})-(\d{2})$/.exec(v || '');
+function qzIsoOk(v, key){
+  const pattern = key === 'birth' ? /^(19[2-9][0-9]|20[0-9][0-9])-(\d{2})-(\d{2})$/ : /^(19[3-9][0-9]|20[0-2][0-9])-(\d{2})-(\d{2})$/;
+  const m = pattern.exec(v || '');
   if(!m) return false;
   if(!validDate(+m[1], +m[2], +m[3])) return false;
   return v <= new Date().toISOString().slice(0, 10);
@@ -11034,7 +11050,7 @@ function qzDateIn(key, part, el, nextKey){
 
   if(dp.d.length === 2 && dp.m.length === 2 && dp.y.length === 4){
     const iso = `${dp.y}-${pad(dp.m)}-${pad(dp.d)}`;
-    QZ.a[key] = qzIsoOk(iso) ? iso : '';
+    QZ.a[key] = qzIsoOk(iso, key) ? iso : '';
   } else {
     QZ.a[key] = '';
   }
@@ -11098,7 +11114,7 @@ function qzValid(st, a){
   if(st.type === 'date'){
     const v = a[st.id] || '';
     if(!v) return !st.need;
-    return qzIsoOk(v);
+    return qzIsoOk(v, st.id);
   }
   if(st.req || st.need) return qzHuman(st, a) !== '';
   return true;
@@ -11126,6 +11142,7 @@ function fnRenderForm(prefill){
   QZ.hist = ok && Array.isArray(d.hist) ? d.hist.filter(n => typeof n === 'number') : [];
   QZ.i = ok && typeof d.i === 'number' ? d.i : -1;
   const incoming = prefill || (!ok && (d.q || d.want || d.goal));
+  if(form.matrix && incoming && !QZ.a.context) QZ.a.context = String(incoming).trim().slice(0, 500);
   if(incoming){
     const field = form.steps.find(s => s.id === 'q' && s.display);
     if(field){
@@ -11172,7 +11189,8 @@ function qzRender(){
   if(pos < 0) pos = asked.filter(s => steps.indexOf(s) < QZ.i).length;
   const pct = Math.max(8, Math.round(pos / Math.max(asked.length, 1) * 100));
   const last = qzNextIdx(steps, QZ.i) === -1;
-  const nextTx = last ? tt('table_deal') : (st.type === 'echo' ? qzR('Продолжить', 'Continue') : qzR('Далее', 'Next'));
+  const nextTx = form.matrix ? qzR('Рассчитать матрицу', 'Calculate my matrix')
+    : last ? tt('table_deal') : (st.type === 'echo' ? qzR('Продолжить', 'Continue') : qzR('Далее', 'Next'));
 
   let html = `<div class="qz" data-step="${esc(st.id)}">`;
   html += `<div class="qz-top">` + (QZ.hist.length
@@ -11204,8 +11222,17 @@ function qzRender(){
       html += `<div class="qz-dlive${liveTx ? ' is-on' : ''}" id="qz-dlive">${liveTx}</div>`;
     } else if(st.type === 'date'){
       html += qzDateRowHtml(st.id, '', '');
-      const liveTx = qzBuildLiveText(st);
-      html += `<div class="qz-dlive${liveTx ? ' is-on' : ''}" id="qz-dlive">${liveTx}</div>`;
+      if(form.matrix){
+        html += `<div class="qz-dblock">
+          <label class="qz-dlbl" for="qz-matrix-context">${esc(qzR('Вопрос или ситуация · необязательно', 'Question or situation · optional'))}</label>
+          <textarea class="field qz-in" id="qz-matrix-context" rows="2" maxlength="500"
+            placeholder="${esc(qzR('Например, хочу понять, в чём мои сильные стороны', 'For example, I want to understand my strengths'))}"
+            oninput="QZ.a.context=this.value;qzSave()">${esc(a.context || '')}</textarea>
+        </div>`;
+      }else{
+        const liveTx = qzBuildLiveText(st);
+        html += `<div class="qz-dlive${liveTx ? ' is-on' : ''}" id="qz-dlive">${liveTx}</div>`;
+      }
     } else if(st.type === 'area'){
       html += `<textarea class="field qz-in" id="qz-in" rows="4" maxlength="${st.max || 500}" placeholder="${esc(qzVal(st.ph, a))}" oninput="qzInput(this.value)">${esc(v || '')}</textarea>`;
     } else {
@@ -11410,6 +11437,9 @@ function fnCollect(form){
       my_date: qzIsoOk(a.mydate) ? a.mydate : '',
       partner_date: qzIsoOk(a.pdate) ? a.pdate : ''
     };
+  }
+  if(form.matrix && String(a.context || '').trim()){
+    details.push({ label: qzR('Вопрос или ситуация', 'Question or situation'), value: String(a.context).trim().slice(0, 500) });
   }
   const question = details.map(x => x.label + ': ' + x.value).join('\n');
   return { ok: true, details, subject, display: display || (details[0] && details[0].value) || '', question, compat };
