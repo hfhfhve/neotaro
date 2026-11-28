@@ -1454,6 +1454,7 @@ html[data-theme="dawn"] .daily-fog-title{color:#4A3208}
 .fn-lbl{font-size:13px;opacity:.85}
 .fn-email{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid rgba(217,174,95,.45);background:rgba(7,10,20,.55);color:inherit;font-size:16px}
 .fn-email:focus{outline:none;border-color:#D9AE5F}
+#fn-renewal-note{margin:0;font-size:14px;line-height:1.45;color:var(--ivory)}
 .fn-agree{display:flex;gap:8px;align-items:flex-start;font-size:12px;opacity:.85;line-height:1.4}
 .fn-agree input{margin-top:2px;accent-color:#D9AE5F}
 .fn-agree a{color:#D9AE5F}
@@ -2026,8 +2027,8 @@ html[data-theme="dawn"] .bnx-burst{background:#FFFFFF;color:#5C3D08}
 .fn-compat-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#B8873A,#F6DDA6)}
 .qz-dblock{margin-top:14px;text-align:left}
 .qz-dlbl{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--brass-pale);margin-bottom:7px}
-.qz-drow{display:grid;grid-template-columns:1fr 1fr 1.45fr;gap:8px}
-.qz-din{text-align:center;font-family:var(--mono);font-size:18px;padding:13px 8px;border-radius:12px;border:1px solid var(--line);background:rgba(7,10,20,.72);color:var(--ivory)}
+.qz-drow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.45fr);gap:8px}
+.qz-din{width:100%;min-width:0;box-sizing:border-box;text-align:center;font-family:var(--mono);font-size:18px;padding:13px 8px;border-radius:12px;border:1px solid var(--line);background:rgba(7,10,20,.72);color:var(--ivory)}
 .qz-din:focus{border-color:var(--brass);box-shadow:0 0 0 2px rgba(217,174,95,.18)}
 .qz-dlive{margin-top:12px;padding:11px 14px;border-radius:12px;border:1px solid rgba(217,174,95,.38);background:linear-gradient(135deg,rgba(217,174,95,.13),rgba(18,24,41,.7));font-size:13.5px;line-height:1.45;color:var(--ivory);display:none}
 .qz-dlive.is-on{display:block;animation:qzIn .25s ease both}
@@ -9506,12 +9507,11 @@ function fnPickTier(plan, record = true){
   if(!pro) extras.push(ru ? '3 дня ПРО' : '3 days of PRO');
   if(energy > 0) extras.push(ru ? 'Энергия для чата: ' + fmtNum(energy) : 'Chat energy: ' + fmtNum(energy));
   document.getElementById('fn-offer-extras').textContent = extras.join('  ·  ');
-  const renewalLink = document.getElementById('fn-renewal-link');
-  const renewalPrice = monthly ? fmtNum(monthly) + ' ₽' : '';
-  renewalLink.textContent = renewalPrice
-    ? (ru ? 'автопродлением ПРО за ' + renewalPrice + '/мес.' + (pro ? '' : ' после 3 дней')
-          : 'PRO auto-renewal at ' + renewalPrice + '/month' + (pro ? '' : ' after 3 days'))
-    : (ru ? 'условиями автопродления' : 'renewal terms');
+  const renewal = document.getElementById('fn-renewal-note');
+  const interval = pro ? (ru ? 'Через месяц' : 'After one month') : (ru ? 'Через 3 дня' : 'After 3 days');
+  renewal.textContent = monthly
+    ? interval + (ru ? ' — ' + fmtNum(monthly) + ' ₽/мес. за ПРО. Отменить можно в профиле.' : ' — PRO renews at ' + fmtNum(monthly) + ' ₽/month. Cancel in your profile.')
+    : (ru ? 'ПРО продлевается автоматически. Отменить можно в профиле.' : 'PRO renews automatically. Cancel in your profile.');
   document.getElementById('fn-checkout-title').textContent = ru ? 'Оформление' : 'Checkout';
   if(record && window.neoUxRec) window.neoUxRec('tier_pick', plan + ':' + price);
 }
@@ -9587,6 +9587,7 @@ function funnelCheckoutHtml(errText){
               placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err"
               oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on')">
           </div>
+          <p id="fn-renewal-note"></p>
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
@@ -10871,8 +10872,8 @@ const FUNNEL_FORMS = {
     display: a => 'Совместимость: вы и ' + qzN(a),
     steps: [
       { id:'dates', type:'pair_dates', label:'Даты рождения',
-        q:'Проверим совместимость вашей пары',
-        hint:'Введите даты рождения — мы рассчитаем ваш общий Аркан союза, резонанс стихий и разложим 4 карты Таро' },
+        q:'Когда вы родились?',
+        hint:'Для расклада нужна ваша дата рождения. Если знаете дату партнёра, добавьте её — рассчитаем и общий Аркан пары.' },
       { id:'role_pick', type:'chips', req:true, label:'Кто вы друг другу',
         q:'Кто этот человек для вас сейчас?',
         hint:'Чтобы карты точно считали контекст вашей связи',
@@ -10987,9 +10988,9 @@ function qzDateRowHtml(key, lbl, nextKey){
   return `<div class="qz-dblock">` +
     (lbl ? `<span class="qz-dlbl">${esc(lbl)}</span>` : '') +
     `<div class="qz-drow">
-      <input class="qz-din" id="qzd-${key}-d" type="tel" inputmode="numeric" maxlength="2" placeholder="ДД" value="${esc(p.d)}" oninput="qzDateIn('${key}','d',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','d',event,this)">
-      <input class="qz-din" id="qzd-${key}-m" type="tel" inputmode="numeric" maxlength="2" placeholder="ММ" value="${esc(p.m)}" oninput="qzDateIn('${key}','m',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','m',event,this)">
-      <input class="qz-din" id="qzd-${key}-y" type="tel" inputmode="numeric" maxlength="4" placeholder="ГГГГ" value="${esc(p.y)}" oninput="qzDateIn('${key}','y',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','y',event,this)">
+      <input class="qz-din" id="qzd-${key}-d" aria-label="${esc([lbl, qzR('День', 'Day')].filter(Boolean).join(', '))}" type="tel" inputmode="numeric" maxlength="2" placeholder="ДД" value="${esc(p.d)}" oninput="qzDateIn('${key}','d',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','d',event,this)">
+      <input class="qz-din" id="qzd-${key}-m" aria-label="${esc([lbl, qzR('Месяц', 'Month')].filter(Boolean).join(', '))}" type="tel" inputmode="numeric" maxlength="2" placeholder="ММ" value="${esc(p.m)}" oninput="qzDateIn('${key}','m',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','m',event,this)">
+      <input class="qz-din" id="qzd-${key}-y" aria-label="${esc([lbl, qzR('Год', 'Year')].filter(Boolean).join(', '))}" type="tel" inputmode="numeric" maxlength="4" placeholder="ГГГГ" value="${esc(p.y)}" oninput="qzDateIn('${key}','y',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','y',event,this)">
     </div></div>`;
 }
 function qzBuildLiveText(st){
@@ -11006,7 +11007,7 @@ function qzBuildLiveText(st){
     if(!ok1 && !ok2) return '';
     if(ok1 && !ok2){
       const s1 = qzSign(d1), p1 = calcGuestMatrixPoints(d1);
-      return `✦ Вы: <b>${esc(s1 ? s1.name : '')}</b> · Личный аркан: <b>${p1.center} (${esc(QZ_MX_ARC[p1.center] || '')})</b>. Введите дату партнёра для расчёта резонанса пары.`;
+      return `✦ Вы: <b>${esc(s1 ? s1.name : '')}</b> · Личный аркан: <b>${p1.center} (${esc(QZ_MX_ARC[p1.center] || '')})</b>.`;
     }
     if(ok1 && ok2){
       const s1 = qzSign(d1), s2 = qzSign(d2);
@@ -11038,7 +11039,6 @@ function qzDateIn(key, part, el, nextKey){
     dp[part] = digits;
   }
   QZ.a['_dp_' + key] = dp;
-  if(key === 'pdate' && (dp.d || dp.m || dp.y)) QZ.a._pdate_skip = 0;
 
   if(dp.d.length === 2 && dp.m.length === 2 && dp.y.length === 4){
     const iso = `${dp.y}-${pad(dp.m)}-${pad(dp.d)}`;
@@ -11066,18 +11066,9 @@ function qzDateBack(key, part, e, el){
     e.preventDefault(); qzNext();
   }
 }
-function qzSkipPdate(){
-  if(!qzIsoOk(QZ.a.mydate)){
-    qzShake();
-    toast(qzR('Сначала укажите вашу дату рождения', 'Enter your birth date first'));
-    const dEl = document.getElementById('qzd-mydate-d'); if(dEl) dEl.focus();
-    return;
-  }
-  QZ.a.pdate = '';
-  QZ.a._dp_pdate = { d: '', m: '', y: '' };
-  QZ.a._pdate_skip = 1;
-  qzSave();
-  qzAdvance();
+function qzPartnerDateValid(a){
+  const parts = a._dp_pdate || {};
+  return qzIsoOk(a.pdate) || !(a.pdate || parts.d || parts.m || parts.y);
 }
 
 function qzForm(){ return fnFormFor(S.spread); }
@@ -11094,7 +11085,7 @@ function qzNextIdx(steps, from){
 function qzHuman(st, a){
   if(st.type === 'pair_dates'){
     if(!qzIsoOk(a.mydate)) return '';
-    if(!qzIsoOk(a.pdate) && !a._pdate_skip) return '';
+    if(!qzPartnerDateValid(a)) return '';
     return a.mydate + (qzIsoOk(a.pdate) ? (' / ' + a.pdate) : '');
   }
   const v = a[st.id];
@@ -11110,8 +11101,7 @@ function qzValid(st, a){
   if(st.type === 'echo') return true;
   if(st.type === 'pair_dates'){
     if(!qzIsoOk(a.mydate)) return false;
-    if(a._pdate_skip) return true;
-    return qzIsoOk(a.pdate);
+    return qzPartnerDateValid(a);
   }
   if(st.type === 'date'){
     const v = a[st.id] || '';
@@ -11216,8 +11206,8 @@ function qzRender(){
         return `<button type="button" class="qz-opt${on ? ' on' : ''}" onclick="qzPick(${k})">${esc(o.l)}</button>`;
       }).join('') + `</div>`;
     } else if(st.type === 'pair_dates'){
-      html += qzDateRowHtml('mydate', qzR('Ваша дата рождения', 'Your birth date'), 'pdate');
-      html += qzDateRowHtml('pdate', qzR('Дата рождения партнёра', 'Partner’s birth date'), '');
+      html += qzDateRowHtml('mydate', qzR('Ваша дата рождения', 'Your birth date'), '');
+      html += qzDateRowHtml('pdate', qzR('Дата партнёра · необязательно', 'Partner’s birth date · optional'), '');
       const liveTx = qzBuildLiveText(st);
       html += `<div class="qz-dlive${liveTx ? ' is-on' : ''}" id="qz-dlive">${liveTx}</div>`;
     } else if(st.type === 'date'){
@@ -11237,9 +11227,7 @@ function qzRender(){
     if(st.type !== 'chips' || (last && !(form.compat && st.id === 'pain'))){
       html += `<button type="button" class="btn btn-brass btn-wide qz-next" onclick="qzNext()">${esc(st.type === 'pair_dates' ? qzR('Продолжить расчёт →', 'Continue →') : nextTx)}</button>`;
     }
-    if(st.type === 'pair_dates'){
-      html += `<button type="button" class="qz-skip" onclick="qzSkipPdate()">${esc(qzR('Не знаю точную дату партнёра', 'I don’t know partner’s exact date'))}</button>`;
-    } else if(st.opt && st.type !== 'chips'){
+    if(st.opt && st.type !== 'chips'){
       html += `<button type="button" class="qz-skip" onclick="qzSkip()">${esc(last ? qzR('Разложить без этого', 'Skip and deal') : qzR('Пропустить', 'Skip'))}</button>`;
     }
   }
@@ -11299,9 +11287,15 @@ function qzNext(){
     qzShake();
     let msg = qzR('Ответьте, чтобы продолжить', 'Answer to continue');
     if(st.type === 'date') msg = qzR('Проверьте дату рождения (день, месяц и 4 цифры года)', 'Check the birth date');
-    else if(st.type === 'pair_dates') msg = !qzIsoOk(QZ.a.mydate)
+    else if(st.type === 'pair_dates'){
+      const key = qzIsoOk(QZ.a.mydate) ? 'pdate' : 'mydate';
+      const parts = qzGetDp(key);
+      const part = !parts.d ? 'd' : !parts.m ? 'm' : parts.y.length < 4 ? 'y' : 'd';
+      document.getElementById('qzd-' + key + '-' + part)?.focus();
+      msg = key === 'mydate'
       ? qzR('Проверьте вашу дату рождения (ДД, ММ и 4 цифры года)', 'Check your birth date')
-      : qzR('Проверьте дату партнёра (или нажмите «Не знаю точную дату» ниже)', 'Check partner’s birth date');
+      : qzR('Введите дату партнёра полностью или оставьте все три поля пустыми', 'Complete the partner’s date or leave all three fields empty');
+    }
     toast(msg);
     return;
   }
@@ -11422,7 +11416,7 @@ function fnCollect(form){
       relation: String(a.role || 'partner').trim(),
       partner_name: String(a.name || '').trim(),
       my_date: qzIsoOk(a.mydate) ? a.mydate : '',
-      partner_date: (!a._pdate_skip && qzIsoOk(a.pdate)) ? a.pdate : ''
+      partner_date: qzIsoOk(a.pdate) ? a.pdate : ''
     };
   }
   const question = details.map(x => x.label + ': ' + x.value).join('\n');
