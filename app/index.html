@@ -4882,6 +4882,7 @@ function renderSubSheet(){
   const paused = !!sub.autopay_paused;
   const ended = !sub.expires_at || new Date(sub.expires_at).getTime() <= Date.now();
 
+  const flex = sub.flexible_renewal || {};
   let pmHtml = '';
   if(sub.has_payment_method || S.recurring){
     const hasPm = !!sub.has_payment_method;
@@ -4896,6 +4897,7 @@ function renderSubSheet(){
       : ended && sub.autopay && sub.next_charge_amount > 0 ? esc(tt('pm_due'))
       : ((sub.next_charge_at && sub.next_charge_amount)
           ? esc(tt('pm_next').replace('{date}', nextStr).replace('{sum}', Math.round(sub.next_charge_amount)))
+            + (flex.accepted ? ' ' + esc(flexText('next_note')) : '')
           : esc(tt('pm_unbind_note')));
     pmHtml = `<div style="border-top:1px solid rgba(128,128,128,.25);margin-top:16px;padding-top:16px">
       <div class="label">${esc(tt('pm_block'))}</div>
@@ -4906,6 +4908,10 @@ function renderSubSheet(){
         <input type="checkbox" id="sub-autopay-cb" ${sub.autopay ? 'checked' : ''} ${canToggle ? '' : 'disabled'} onchange="toggleAutopay(this.checked)">
         <span class="label">${esc(tt('pm_autopay_cb'))}</span>
       </label>
+      ${flex.available ? `<label style="display:flex;gap:9px;align-items:flex-start;margin-top:10px;cursor:pointer">
+        <input type="checkbox" id="sub-flex-cb" style="margin-top:3px" ${flex.accepted ? 'checked' : ''} ${(sub.autopay || flex.accepted) ? '' : 'disabled'} onchange="toggleFlexRenewal(this.checked)">
+        <span class="label">${esc(flexText('cb'))}</span>
+      </label>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
         <button class="btn btn-quiet btn-sm" ${hasPm ? '' : 'disabled'} onclick="unbindPaymentMethod()">${esc(tt('pm_unbind_btn'))}</button>
         ${cancelled ? '' : `<button class="btn btn-quiet btn-sm" onclick="cancelSub()">${esc(tt('sub_cancel_btn'))}</button>`}
@@ -5103,6 +5109,56 @@ async function toggleAutopay(on){
   cb.disabled = false;
 }
 
+/* Гибкое продление ПРО: если банк отказал в 990 ₽, сразу пробуем ПЛЮС за 490 ₽,
+   а в следующем месяце снова начинаем с ПРО. Включается только явным согласием:
+   сумма списания отличается от исходной, поэтому без галочки так делать нельзя. */
+function flexText(key){
+  const f = SUB?.subscription?.flexible_renewal || {};
+  const pro = Math.round(f.pro_amount || 990), plus = Math.round(f.plus_amount || 490);
+  const ru = (S.lang || 'ru').slice(0,2) === 'ru';
+  const T = {
+    cb: ru
+      ? `Если не получится списать ${pro} ₽ за ПРО, сразу продлить ПЛЮС за ${plus} ₽. В следующем месяце снова попробуем ПРО.`
+      : `If the ${pro} ₽ PRO renewal fails, renew PLUS for ${plus} ₽ instead. Next month we try PRO again.`,
+    confirm: ru
+      ? `Включить гибкое продление?\n\nКаждый месяц мы сначала пытаемся списать ${pro} ₽ за ПРО. Если банк откажет, сразу спишем ${plus} ₽ и продлим ПЛЮС на месяц. В следующем месяце снова попробуем ПРО за ${pro} ₽.\n\nВыключить можно в любой момент здесь же.`
+      : `Turn on flexible renewal?\n\nEvery month we first try to charge ${pro} ₽ for PRO. If the bank declines, we immediately charge ${plus} ₽ and renew PLUS for a month. Next month we try PRO for ${pro} ₽ again.\n\nYou can turn it off here at any time.`,
+    next_note: ru ? `Если не пройдёт — ПЛЮС за ${plus} ₽.` : `If it fails — PLUS for ${plus} ₽.`,
+    on_done: ru ? 'Гибкое продление включено' : 'Flexible renewal is on',
+    off_done: ru ? 'Гибкое продление выключено' : 'Flexible renewal is off',
+    busy: ru ? 'Сейчас идёт продление, попробуйте позже' : 'Renewal in progress, try again later',
+  };
+  return T[key] || '';
+}
+
+async function toggleFlexRenewal(on){
+  const cb = document.getElementById('sub-flex-cb');
+  const f = SUB?.subscription?.flexible_renewal;
+  if(!cb || !f) return;
+  if(bridge.haptic) bridge.haptic();
+  if(on && !window.confirm(flexText('confirm'))){
+    cb.checked = false;
+    return;
+  }
+  cb.disabled = true;
+  const d = on
+    ? await api('/subscription/flexible-renewal/consent', 'POST', {
+        terms_version: f.terms_version,
+        pro_amount: f.pro_amount,
+        plus_amount: f.plus_amount,
+        accepted: true
+      }, true)
+    : await api('/subscription/flexible-renewal/revoke', 'POST', {}, true);
+  if(d?.success){
+    toast(flexText(on ? 'on_done' : 'off_done'));
+    if(window.neoGoal) neoGoal(on ? 'sub_flex_on' : 'sub_flex_off', {});
+  } else {
+    cb.checked = !on;
+    toast(d?.detail === 'renewal_in_progress' ? flexText('busy') : tt('err'));
+  }
+  await loadProfileSub();
+}
+
 function unbindPaymentMethod(){
   if(bridge.haptic) bridge.haptic();
   openSubRetention('unbind');
@@ -5123,6 +5179,7 @@ function showSubTerms(){
     '<p><b>Что входит.</b> Подписка даёт доступ к закрытым разделам NEOTARO и начисление энергии каждый период. Состав тарифов и цены указаны на экране тарифов.</p>' +
     '<p><b>Стоимость и периодичность.</b> Сумма и срок (месяц или год) показываются до оплаты. Оплата проводится через ЮKassa; реквизиты карты сервис не получает и не хранит.</p>' +
     '<p><b>Автопродление.</b> После первой оплаты подписка продлевается автоматически на тот же срок и по той же цене, пока вы её не отмените. Списание происходит в день окончания оплаченного периода. За сутки до списания приходит напоминание. Если платёж не прошёл, мы повторяем попытку до четырёх раз в течение 11 дней, после чего подписка останавливается, а карта отвязывается.</p>' +
+    '<p><b>Гибкое продление ПРО (по желанию).</b> Если вы включили его в Профиль → Подписка, каждый месяц мы сначала пытаемся списать 990 ₽ за ПРО. Если банк откажет, сразу списываем 490 ₽ и продлеваем ПЛЮС на месяц. В следующем месяце снова пытаемся продлить ПРО за 990 ₽. Если не прошёл и ПЛЮС, следующая попытка по расписанию снова начинается с ПРО. Режим выключается там же в любой момент.</p>' +
     '<p><b>Отмена и отвязка карты.</b> Отключить автопродление и отвязать способ оплаты можно самостоятельно и в любой момент: Профиль → Подписка → Способ оплаты → Отвязать. Обращаться в поддержку для этого не нужно. После отмены доступ сохраняется до конца уже оплаченного периода.</p>' +
     '<p><b>Возврат.</b> Если списание произошло ошибочно или сервис был недоступен, напишите нам — разберёмся и вернём средства.</p>' +
     '<p><b>Контакты.</b> support@neotaro.ru, Телеграм: @neurotarot_supportbot</p>' +
