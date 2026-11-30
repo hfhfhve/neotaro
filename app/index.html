@@ -4331,6 +4331,13 @@ function showYnReading(){
   img.hidden = !image;
   if(image){ img.src = image; img.alt = YN.card || 'Карта Таро'; img.onerror = () => { img.hidden = true; }; }
   $id('yn-s-text').innerHTML = ynFormat(YN.more || YN.teaser);
+  if(isGuest()){
+    // Цена разбора берётся из БД (system_config.tripwire_price_rub), 199 в разметке — запасной текст.
+    api('/funnel/prices', 'GET', null, true).then(d => {
+      const p = Number(d?.tripwire);
+      if(p > 0) $id('yn-s-lock-s').textContent = `Сроки по вашему вопросу и полный разбор — от ${p} ₽, без регистрации`;
+    }).catch(() => {});
+  }
   if(!isGuest()){
     $id('yn-s-lock-s').textContent = 'Сроки по вашему вопросу и уточняющий вопрос — в чате с оракулом.';
     $id('yn-s-cta').textContent = 'Спросить оракула →';
