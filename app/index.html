@@ -10033,6 +10033,13 @@ async function funnelPay(plan){
   }
   if(!(d && d.success && d.invoice_url)){
     const m = d && d.message;
+    if(m === 'price_changed' && Number.isInteger(d.amount) && d.amount > 0 && FN.plans?.[plan]){
+      FN.plans[plan].price = d.amount;
+      document.getElementById('fn-agree').checked = false;
+      fnPickTier(plan, false);
+      fnShowError(ru ? 'Цена обновилась. Проверьте сумму и подтвердите оплату.' : 'The price changed. Review the amount and confirm payment.', false);
+      return;
+    }
     if(m === 'not_found'){ try{ localStorage.removeItem(FN_LAST_READING); }catch(e){} }
     fnShowError(
       m === 'email_invalid' ? (ru ? 'Проверьте адрес своей почты' : 'Check your email')
