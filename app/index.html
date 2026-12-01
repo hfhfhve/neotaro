@@ -2303,8 +2303,6 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 #fn-offer-extras{margin:0;color:var(--brass-pale);font:500 13px/1.5 var(--sans)}
 #fn-offer-extras:empty{display:none}
 #fn-fog .fn-offer-entry{margin:14px 0 0}
-.fn-renewal-note{margin:0;color:var(--ivory);font:500 13px/1.45 var(--sans);max-width:56ch}
-.fn-offer-entry .fn-renewal-note:not([hidden]){margin-bottom:8px}
 #fn-fog :is(#fn-unlock-btn,#fn-submit-btn){min-height:48px;border-radius:12px;font:700 15px/1.35 var(--sans)}
 #fn-fog .fn-alternatives{margin:10px 0 0}
 #fn-fog .fn-alternatives summary{min-height:44px;box-sizing:border-box;border-radius:10px;background:transparent;padding:10px 14px;color:var(--brass-pale);font:500 14px/1.4 var(--sans)}
@@ -9649,16 +9647,6 @@ function fnPickTier(plan, record = true){
   if(!pro) extras.push(ru ? '3 дня ПРО' : '3 days of PRO');
   if(energy > 0) extras.push(ru ? 'Энергия для чата: ' + fmtNum(energy) : 'Chat energy: ' + fmtNum(energy));
   document.getElementById('fn-offer-extras').textContent = extras.join('  ·  ');
-  const monthlyPrice = fnPlanPrice('pro');
-  const renewal = (plan === 'tripwire' || plan === 'tripwire_save') && monthlyPrice > 0
-    ? (ru
-      ? `После 3 дней ПРО — автопродление за ${fmtNum(monthlyPrice)} ₽/мес. при сохранении способа оплаты. Списание возможно за 6 ч до окончания пробного периода.`
-      : `After 3 days of PRO, it renews at ${fmtNum(monthlyPrice)} ₽/month if your payment method is saved. The charge may occur 6 hours before the trial ends.`)
-    : '';
-  document.querySelectorAll('#fn-fog [data-fn-trial-renewal]').forEach(note => {
-    note.textContent = renewal;
-    note.hidden = !renewal;
-  });
   document.getElementById('fn-checkout-title').textContent = ru ? 'Оформление' : 'Checkout';
   if(record && window.neoUxRec) window.neoUxRec('tier_pick', plan + ':' + price);
 }
@@ -9721,8 +9709,7 @@ function funnelCheckoutHtml(errText, topics = ''){
       <p id="fn-offer-description"></p>
       <p id="fn-offer-extras"></p>
       <div class="fn-offer-entry" id="fn-offer-entry" ${errText ? 'hidden' : ''}>
-        <p class="fn-renewal-note" id="fn-offer-renewal" data-fn-trial-renewal hidden></p>
-        <button type="button" class="btn btn-brass btn-wide" id="fn-unlock-btn" aria-controls="fn-checkout" aria-describedby="fn-offer-renewal"
+        <button type="button" class="btn btn-brass btn-wide" id="fn-unlock-btn" aria-controls="fn-checkout"
           aria-expanded="${!!errText}" onclick="fnToggleCheckout(true)"></button>
       </div>
       <div id="fn-checkout" ${errText ? '' : 'hidden'}>
@@ -9738,8 +9725,7 @@ function funnelCheckoutHtml(errText, topics = ''){
               placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err"
               oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on')">
           </div>
-          <p class="fn-renewal-note" id="fn-checkout-renewal" data-fn-trial-renewal hidden></p>
-          <label class="fn-agree"><input type="checkbox" id="fn-agree" aria-describedby="fn-checkout-renewal" required>
+          <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
           <button type="submit" class="btn btn-brass btn-wide" id="fn-submit-btn"></button>
