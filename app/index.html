@@ -10148,9 +10148,9 @@ async function fnRecoverCheckout(){
       if(status?.canceled || status?.payment_pending === false || status?.message === 'not_found'){
         fnForgetCheckout(checkout.id);
       }else if(status?.success && status.payment_pending){
-        waiting ||= {...checkout, status};
+        if(!waiting) waiting = {...checkout, status};
       }else if(!status?.success){
-        unavailable ||= {...checkout, status};
+        if(!unavailable) unavailable = {...checkout, status};
       }
     }
   }finally{
@@ -11619,12 +11619,14 @@ function qzBlurInput(){
   if(ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')){ try{ ae.blur(); }catch(e){} }
 }
 function qzResetViewport(){
+  const root = document.documentElement, body = document.body;
+  if(!root || !body) return;
   const ae = document.activeElement;
   if(ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return;
-  if((window.scrollY || window.pageYOffset || 0) !== 0 || document.documentElement.scrollTop || document.body.scrollTop){
+  if((window.scrollY || window.pageYOffset || 0) !== 0 || root.scrollTop || body.scrollTop){
     try{ window.scrollTo(0, 0); }catch(e){}
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
+    root.scrollTop = 0;
+    body.scrollTop = 0;
   }
 }
 function qzScrollTop(){
