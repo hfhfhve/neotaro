@@ -826,6 +826,16 @@ textarea.field{resize:none;line-height:1.55}
 .tb-ritual-log div{opacity:0;transform:translateY(5px);animation:tbLogIn .35s ease forwards}
 .tb-ritual-log b{color:var(--brass-pale);font-weight:500}
 @keyframes tbLogIn{to{opacity:1;transform:none}}
+@media(max-width:600px){
+  .tb-ritual-stage{gap:8px;min-height:124px}
+  .tb-rcard{width:clamp(38px,15vw,72px);height:auto;aspect-ratio:82/136;min-width:0}
+  .tb-rcard span{font-size:8px;letter-spacing:.08em}
+}
+@media(prefers-reduced-motion:reduce){
+  .tb-rcard,.tb-ritual-step,.tb-ritual-bar i{transition:none}
+  .tb-rcard.is-active,.tb-ritual-log div{animation:none}
+  .tb-ritual-log div{opacity:1;transform:none}
+}
 .fn-retry-box{text-align:center;padding:18px 10px}
 .fn-retry-box p{margin:0 0 14px;color:var(--ivory);font-size:15px;line-height:1.55}
 .fn-retry-box .btn + .btn{margin-top:8px}
@@ -2664,8 +2674,8 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
             </div>
 
             <div id="tb-shuffle" style="display:none;text-align:center;padding:18px 0 10px">
-              <div class="tb-ritual-stage" id="tb-ritual-cards"></div>
-              <div class="tb-ritual-step" id="tb-ritual-step">Настраиваем колоду на вашу ситуацию…</div>
+              <div class="tb-ritual-stage" id="tb-ritual-cards" aria-hidden="true"></div>
+              <div class="tb-ritual-step" id="tb-ritual-step" role="status">Настраиваем колоду на вашу ситуацию…</div>
               <div class="tb-ritual-sub" id="tb-ritual-sub">78 арканов · чтение позиций</div>
               <div class="tb-ritual-bar"><i id="tb-ritual-fill"></i></div>
               <div class="tb-ritual-log" id="tb-ritual-log"></div>
@@ -6792,15 +6802,11 @@ async function dealSpread(){
   }
   S.spread.picked = picked;
   S.spread.question = q;
-  document.getElementById('tb-ask').style.display = 'none';
-  document.getElementById('tb-shuffle').style.display = 'block';
-  bridge.haptic();
+  const data = await withSpreadRitual(picked.length, extra?.subject, 2600, () =>
+    api('/tarot/spread', 'POST', { spread_type: S.spread.id, cards: picked, question: q, compat: extra?.compat || null })
+  );
+  if(data === undefined) return;
 
-  const wait = new Promise(r => setTimeout(r, 2600));
-  const call = api('/tarot/spread', 'POST', { spread_type: S.spread.id, cards: picked, question: q, compat: (extra && extra.compat) || null });
-  const [, data] = await Promise.all([wait, call]);
-
-  document.getElementById('tb-shuffle').style.display = 'none';
   document.getElementById('tb-result').style.display = 'block';
   document.getElementById('tb-qshow').textContent = '«' + (extra ? extra.display : q) + '»';
   document.getElementById('tb-cards-out').innerHTML = picked.map(id => `<img src="${CARD_IMG(id)}" alt="">`).join('');
@@ -9450,7 +9456,8 @@ function startSpreadRitual(cardsCount, subjectName){
   const barEl = document.getElementById('tb-ritual-fill');
   const logEl = document.getElementById('tb-ritual-log');
   const n = Math.max(1, Math.min(cardsCount || 3, 5));
-  const isCompat = !!(S.spread && S.spread.id === 'compat');
+  const isCompat = S.spread?.id === 'compat';
+  const isMatrix = S.spread?.id === 'matrix';
 
   if(stage){
     let html = '';
@@ -9471,11 +9478,16 @@ function startSpreadRitual(cardsCount, subjectName){
     { t: 'Выкладываем 1-й аркан: притяжение пары…', s: 'Считываем химию и точку встречи', p: 45, card: 0, log: '✦ Позиция притяжения открыта' },
     { t: 'Считываем скрытые чувства и угрозу союзу…', s: 'Связываем числа дат с 4 картами Таро', p: 72, card: 2, log: '✦ Выявлена точка напряжения в паре' },
     { t: 'Формируем индекс по 4 сферам и итог…', s: 'Почти готово · собираем прогноз пары', p: 92, card: n - 1, log: '✦ Итоговый индекс совместимости готов' }
+  ] : isMatrix ? [
+    { t: 'Рассчитываем матрицу по дате рождения…', s: 'Определяем арканы ключевых позиций', p: 18, card: 0 },
+    { t: 'Разбираем центральный аркан…', s: 'Готовим трактовку характера и ресурсов', p: 42, card: 0 },
+    { t: 'Связываем остальные позиции…', s: 'Рассматриваем деньги и отношения', p: 68, card: Math.min(1, n-1) },
+    { t: 'Собираем разбор матрицы…', s: 'Готовим итог и рекомендации', p: 92, card: n - 1 }
   ] : [
     { t: 'Перемешиваем 78 арканов…', s: 'Настройка на ' + who, p: 18, card: 0, log: '✦ Колода настроена на ваш вопрос' },
     { t: 'Выкладываем 1-й аркан на стол…', s: 'Считываем скрытый корень ситуации', p: 42, card: 0, log: '✦ Первая позиция открыта' },
     { t: n > 1 ? 'Выкладываем следующие арканы…' : 'Читаем символику аркана…', s: 'Связываем карты с вашими деталями', p: 68, card: Math.min(1, n-1), log: n > 1 ? '✦ Позиции связаны между собой' : '✦ Архетип карты расшифрован' },
-    { t: 'Оракул формулирует личный разбор…', s: 'Почти готово · собираем откровение', p: 92, card: n - 1, log: '✦ Формируем вывод и пророчество' }
+    { t: 'Оракул формулирует личный разбор…', s: 'Собираем ответ на ваш вопрос', p: 92, card: n - 1, log: '✦ Готовим итог и совет' }
   ];
 
   let idx = 0;
@@ -9502,7 +9514,7 @@ function startSpreadRitual(cardsCount, subjectName){
   clearInterval(_ritualTimer);
   const waitLines = [
     ['Сверяем позиции между собой…', 'Каждая карта читается в связке с остальными'],
-    ['Ищем точные сроки…', 'Масти и арканы подсказывают, когда всё сдвинется'],
+    ['Уточняем выводы расклада…', 'Связываем позиции с вашими деталями'],
     ['Оракул дописывает итог…', 'Собираем совет: что делать и чего не делать'],
     ['Проверяем, чтобы всё было про вас…', 'Ещё немного — разбор почти готов']
   ];
@@ -9521,8 +9533,23 @@ function startSpreadRitual(cardsCount, subjectName){
 
 function stopSpreadRitual(){
   clearInterval(_ritualTimer);
-  const barEl = document.getElementById('tb-ritual-fill');
-  if(barEl) barEl.style.width = '100%';
+  _ritualTimer = null;
+  document.getElementById('tb-shuffle').style.display = 'none';
+}
+
+async function withSpreadRitual(cardsCount, subjectName, minDuration, request){
+  document.getElementById('tb-ask').style.display = 'none';
+  document.getElementById('tb-result').style.display = 'none';
+  document.getElementById('tb-shuffle').style.display = 'block';
+  const spread = S.spread;
+  startSpreadRitual(cardsCount, subjectName);
+  const timer = _ritualTimer;
+  try{
+    const [data] = await Promise.all([request(), new Promise(resolve => setTimeout(resolve, minDuration))]);
+    return _ritualTimer === timer && S.spread === spread ? data : undefined;
+  }finally{
+    if(_ritualTimer === timer) stopSpreadRitual();
+  }
 }
 
 /* Ключ попытки для сервера: ретрай с тем же ключом ждёт уже идущую генерацию,
@@ -9562,20 +9589,13 @@ async function funnelDeal(q, extra){
     };
   }
   S.spread.picked = picked; S.spread.question = q; S.spread.lastExtra = extra || null;
-  document.getElementById('tb-ask').style.display = 'none';
-  document.getElementById('tb-result').style.display = 'none';
-  document.getElementById('tb-shuffle').style.display = 'block';
-  startSpreadRitual(picked.length, extra && extra.subject);
-  if(window.neoGoal) neoGoal('funnel_spread_start', { spread: S.spread.id });
-
-  const wait = new Promise(r => setTimeout(r, 3200));
   const body = { spread_type: S.spread.id, cards: picked, question: q, lang: lang || 'ru' };
   if(extra){ body.details = extra.details; body.subject_name = extra.subject || ''; if(extra.compat) body.compat = extra.compat; }
   body.req_id = fnReqId(q, picked);
 
   /* До 2 автоматических попыток на случай сетевого чиха или долгого ответа LLM */
-  let data = null;
-  const call = (async () => {
+  const data = await withSpreadRitual(picked.length, extra?.subject, 3200, async () => {
+    if(window.neoGoal) neoGoal('funnel_spread_start', { spread: body.spread_type });
     for(let tryNum = 0; tryNum < 2; tryNum++){
       const res = await api('/funnel/spread', 'POST', body, true);
       if(res && (res.success || res.message === 'limit' || res.message === 'need_more' || res.message === 'need_plan' || res.message === 'bad_question')){
@@ -9584,11 +9604,9 @@ async function funnelDeal(q, extra){
       await new Promise(r => setTimeout(r, 900));
     }
     return { success: false, message: 'retry_exhausted' };
-  })();
-
-  [, data] = await Promise.all([wait, call]);
+  });
+  if(data === undefined) return;
   if(window.neoUxRec) window.neoUxRec('deal_result', data?.success ? 'ready' : (data?.message || 'unknown'));
-  stopSpreadRitual();
 
   FN.type = S.spread.id;
   FN.matrixPts = (data && data.matrix_points) || (isMx && QZ && QZ.a && QZ.a.birth ? calcGuestMatrixPoints(QZ.a.birth) : null);
