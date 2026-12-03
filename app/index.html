@@ -3802,6 +3802,7 @@ const STR = {
   shop_offer_left:{ru:'осталось',en:'left',es:'queda',fr:'restant',de:'übrig'},
   pay_card:{ru:'Оплатить картой',en:'Pay by card',es:'Pagar con tarjeta',fr:'Payer par carte',de:'Mit Karte zahlen'},
   pay_wait:{ru:'Ждём подтверждения оплаты…',en:'Waiting for the payment to confirm…'},
+  sub_payment_done:{ru:'Оплата подписки подтверждена',en:'Subscription payment confirmed',es:'Pago de suscripción confirmado',fr:'Paiement de l’abonnement confirmé',de:'Abonnementzahlung bestätigt'},
   pay_done:{ru:'Энергия зачислена',en:'Energy added',es:'Energía añadida',fr:'Énergie ajoutée',de:'Energie gutgeschrieben'},
   bs_title:{ru:'Энергии на этот расклад не хватает',en:'Not enough energy for this spread'},
   bs_shop:{ru:'Открыть магазин энергии',en:'Open the energy shop'},
@@ -5907,34 +5908,81 @@ function watchPayment(onPaid, meta){
   }, 4000);
 }
 
-/* Подписка не добавляет энергию, поэтому watchPayment её не видит.
-   Здесь ждём именно появления доступа — без этого главная конверсия терялась. */
-function watchSubscription(amount, plan, period){
-  clearInterval(S.subPoll);
-  const wasPaid = !!(S.access && S.access.paid);
-  let ticks = 0;
-  S.subPoll = setInterval(async () => {
-    ticks++;
-    if(ticks > 75){ clearInterval(S.subPoll); return; }
-    const d = await api('/subscription/status', 'GET', {}, true);
-    if(d && d.success && d.access && d.access.paid && !wasPaid){
-      clearInterval(S.subPoll);
-      if(window.neoPurchase) neoPurchase('purchase_sub', amount, { kind: 'subscription', plan: plan || '', period: period || '' });
-      try{
-        if(!localStorage.getItem('neo_first_paid_sent')){
-          localStorage.setItem('neo_first_paid_sent', '1');
-          if(window.neoPurchase) neoPurchase('purchase', amount, { kind: 'subscription', plan: plan || '', period: period || '' });
-          if(window.neoPurchase) neoPurchase('first_purchase', amount, { kind: 'subscription', plan: plan || '', period: period || '' });
-        }
-      }catch(e){}
-      hideToast();
-      toast(tt('pay_done'));
-      bridge.haptic('ok');
-      if(typeof refreshAccess === 'function') refreshAccess();
-      if(typeof loadProfileSub === 'function') loadProfileSub();
-    }
-  }, 4000);
+const subPaymentPrefix = 'neo_pending_sub:';
+const subPaymentsInMemory = new Map();
+const subPaymentWatchers = new Set();
+
+function rememberSubPayment(id){
+  const key = subPaymentPrefix + id;
+  const started = Date.now();
+  try { localStorage.setItem(key, String(started)); }
+  catch(e){ subPaymentsInMemory.set(key, started); }
 }
+
+function pendingSubTime(key){
+  if(subPaymentsInMemory.has(key)) return subPaymentsInMemory.get(key);
+  try { return Number(localStorage.getItem(key)) || 0; } catch(e){ return 0; }
+}
+
+function forgetSubPayment(key){
+  subPaymentsInMemory.delete(key);
+  try { localStorage.removeItem(key); } catch(e){}
+}
+
+async function watchSubscription(id){
+  if(!id || isGuest() || subPaymentWatchers.has(id)) return;
+  const key = subPaymentPrefix + id;
+  subPaymentWatchers.add(id);
+  try {
+    for(let i = 0; i < 75; i++){
+      const started = pendingSubTime(key);
+      if(!started) return;
+      if(Date.now() - started > 24 * 3600 * 1000){
+        forgetSubPayment(key);
+        return;
+      }
+      const d = await api('/subscription/payments/' + encodeURIComponent(id), 'GET', {}, true);
+      if(d?.unauthorized) return;
+      if(d?.confirmed && d.payment_id === id){
+        const finish = () => {
+          if(!pendingSubTime(key)) return;
+          forgetSubPayment(key);
+          const parts = (d.item_id || '').split('_');
+          const meta = {kind: 'subscription', plan: parts[1], period: parts[2], payment_id: id};
+          if(window.neoPurchase){
+            neoPurchase('purchase_sub', d.amount, meta);
+            if(d.first_payment){
+              try { localStorage.setItem('neo_first_paid_sent', '1'); } catch(e){}
+              neoPurchase('purchase', d.amount, meta);
+              neoPurchase('first_purchase', d.amount, meta);
+            }
+          }
+          if(window.neoUxRec) window.neoUxRec('paid_ok', 'sub=' + meta.plan + ' amt=' + d.amount);
+          hideToast();
+          toast(tt('sub_payment_done'));
+          bridge.haptic('ok');
+          refreshAccess();
+          loadProfileSub();
+        };
+        if(navigator.locks) await navigator.locks.request(key, finish);
+        else finish();
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 4000));
+    }
+  } finally { subPaymentWatchers.delete(id); }
+}
+
+function resumeSubPayments(){
+  const keys = new Set(subPaymentsInMemory.keys());
+  try {
+    for(const key of Object.keys(localStorage)){
+      if(key.startsWith(subPaymentPrefix)) keys.add(key);
+    }
+  } catch(e){}
+  for(const key of keys) watchSubscription(key.slice(subPaymentPrefix.length));
+}
+
 /* ---------- загрузка кабинета ---------- */
 function absorbUser(d){
   if(typeof d.energy === 'number') S.energy = d.energy;
@@ -8226,20 +8274,13 @@ async function astroSubscribe(plan){
   if(window.neoGoal) neoGoal('purchase_start', { kind: 'subscription', plan: plan, period: period });
   const d = await api('/subscription/invoice-rub', 'POST', { plan: plan, period: period, expected_amount: expected });
   hideToast();
-  if(d && d.success && d.url){
-    try {
-      localStorage.setItem('neo_pending_sub', JSON.stringify({
-        amount: d.amount,
-        plan: plan,
-        period: period,
-        ts: Date.now()
-      }));
-    } catch(e){}
+  if(d && d.success && d.url && d.payment_id){
+    rememberSubPayment(d.payment_id);
     if(bridge.isWeb){
       location.href = d.url;
     } else {
       bridge.openLink ? bridge.openLink(d.url) : window.open(d.url, '_blank');
-      watchSubscription(d.amount, plan, period);
+      watchSubscription(d.payment_id);
     }
     return;
   }
@@ -8247,41 +8288,11 @@ async function astroSubscribe(plan){
   toast(tt('err'));
 }
 
-/* Автоматическая проверка оплаты подписки/магазина после возврата с ЮKassa (?paid_sub=1 или ?paid=1) */
-async function checkPendingSubGoal(){
-  let pend = null;
-  try { pend = JSON.parse(localStorage.getItem('neo_pending_sub') || 'null'); } catch(e){}
-  const hasUrlFlag = /[?&](paid_sub|paid)=1/.test(location.search);
-  if(!pend && !hasUrlFlag) return;
-  if(pend && pend.ts && (Date.now() - pend.ts > 2 * 3600 * 1000)){
-    try { localStorage.removeItem('neo_pending_sub'); } catch(e){}
-    return;
-  }
-  for(let i = 0; i < 12; i++){
-    const d = await api('/subscription/status', 'GET', {}, true);
-    if(d && d.success && d.access && d.access.paid){
-      const amt = pend && pend.amount;
-      const pl = (pend && pend.plan) || d.access.plan || 'pro';
-      const pr = (pend && pend.period) || 'month';
-      try { localStorage.removeItem('neo_pending_sub'); } catch(e){}
-      if(amt > 0 && window.neoPurchase) neoPurchase('purchase_sub', amt, { kind: 'subscription', plan: pl, period: pr });
-      try {
-        if(amt > 0 && !localStorage.getItem('neo_first_paid_sent')){
-          localStorage.setItem('neo_first_paid_sent', '1');
-          if(amt > 0 && window.neoPurchase) neoPurchase('purchase', amt, { kind: 'subscription', plan: pl, period: pr });
-          if(amt > 0 && window.neoPurchase) neoPurchase('first_purchase', amt, { kind: 'subscription', plan: pl, period: pr });
-        }
-      } catch(e){}
-      if(typeof window.neoUxRec === 'function') window.neoUxRec('paid_ok', 'sub=' + pl + ' amt=' + amt);
-      toast(tt('pay_done'));
-      if(typeof refreshAccess === 'function') refreshAccess();
-      if(typeof loadProfileSub === 'function') loadProfileSub();
-      break;
-    }
-    await new Promise(r => setTimeout(r, 2500));
-  }
-}
-setTimeout(checkPendingSubGoal, 1800);
+setTimeout(resumeSubPayments, 1800);
+window.addEventListener('pageshow', resumeSubPayments);
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible') resumeSubPayments();
+});
 
 function editAstro(){
   document.getElementById('astro-chart').style.display = 'none';
@@ -10873,14 +10884,12 @@ async function funnelBuyPlus(expected){
   toast(tt('wait'));
   const d = await api('/subscription/invoice-rub', 'POST', { plan: 'pro', period: 'month', expected_amount: expected });
   const payUrl = d && (d.url || d.invoice_url);
-  if(d && d.success && payUrl){
-    const meta = { goal: 'purchase_sub', price: d.amount, kind: 'sub', item: 'pro' };
-    S.payMeta = meta;
+  if(d && d.success && payUrl && d.payment_id){
+    rememberSubPayment(d.payment_id);
     if(window.neoGoal) neoGoal('purchase_start', { kind: 'sub', item: 'pro', order_price: d.amount });
     bridge.openLink(payUrl);
     toast(tt('pay_wait'));
-    if(typeof watchSubscription === 'function') watchSubscription(d.amount, 'pro', 'month');
-    else if(typeof watchPayment === 'function') watchPayment(function(){ try{ paintEnergy(); }catch(e){} }, meta);
+    watchSubscription(d.payment_id);
   } else toast(tt('err'));
 }
 
