@@ -3804,10 +3804,10 @@ const STR = {
   pay_wait:{ru:'Ждём подтверждения оплаты…',en:'Waiting for the payment to confirm…'},
   sub_switch_wait:{ru:"Смена тарифа пока недоступна. Попробуйте позже.",en:"Plan changes are temporarily unavailable. Try again later.",es:"El cambio de plan no está disponible por ahora. Inténtalo más tarde.",fr:"Le changement d’offre est temporairement indisponible. Réessayez plus tard.",de:"Der Tarifwechsel ist vorübergehend nicht verfügbar. Versuche es später erneut."},
   sub_switch_annual:{ru:"PRO за {sum} ₽ начнёт действовать сразу. После PRO вернётся оплаченный остаток годового PLUS. Автопродление PRO будет выключено. Продолжить?",en:"PRO for {sum} ₽ starts now. Your remaining annual PLUS returns after PRO. PRO will not auto-renew. Continue?",es:"PRO por {sum} ₽ empieza ahora. Después se reanudará el tiempo ya pagado de PLUS anual. PRO no se renovará automáticamente. ¿Continuar?",fr:"PRO à {sum} ₽ commence maintenant. Le temps restant de votre PLUS annuel reprendra ensuite. PRO ne sera pas renouvelé automatiquement. Continuer ?",de:"PRO für {sum} ₽ beginnt sofort. Danach läuft die bezahlte Restzeit deines PLUS-Jahrestarifs weiter. PRO verlängert sich nicht automatisch. Fortfahren?"},
-  sub_switch_month:{ru:"PRO за {sum} ₽ начнёт действовать сразу. Оставшиеся дни месячного PLUS не переносятся. Продолжить?",en:"PRO for {sum} ₽ starts now. Unused days of monthly PLUS do not carry over. Continue?",es:"PRO por {sum} ₽ empieza ahora. Los días restantes del PLUS mensual caducan. ¿Continuar?",fr:"PRO à {sum} ₽ commence maintenant. Les jours restants de PLUS mensuel expirent. Continuer ?",de:"PRO für {sum} ₽ beginnt sofort. Resttage von PLUS monatlich verfallen. Fortfahren?"},
-  sub_switch_downgrade:{ru:"PRO действует до {date}. После этой даты спишем {sum} ₽ за 30 дней PLUS, затем PLUS будет продлеваться каждые 30 дней. Запланировать переход?",en:"PRO stays active until {date}. After that, we’ll charge {sum} ₽ for 30 days of PLUS, then renew PLUS every 30 days. Schedule the change?",es:"PRO sigue activo hasta {date}. Después cobraremos {sum} ₽ por 30 días de PLUS, que se renovará cada 30 días. ¿Programar el cambio?",fr:"PRO reste actif jusqu’au {date}. Ensuite, {sum} ₽ seront débités pour 30 jours de PLUS, renouvelés tous les 30 jours. Programmer le changement ?",de:"PRO bleibt bis {date} aktiv. Danach werden {sum} ₽ für 30 Tage PLUS abgebucht. PLUS verlängert sich dann alle 30 Tage. Wechsel planen?"},
-  sub_switch_no_card:{ru:"PRO действует до {date}. Без сохранённой карты PLUS можно оплатить в магазине после окончания PRO.",en:"PRO stays active until {date}. With no saved card, you can buy PLUS in the shop after PRO ends.",es:"PRO sigue activo hasta {date}. Sin una tarjeta guardada, podrás comprar PLUS en la tienda cuando termine PRO.",fr:"PRO reste actif jusqu’au {date}. Sans carte enregistrée, vous pourrez acheter PLUS après la fin de PRO.",de:"PRO bleibt bis {date} aktiv. Ohne gespeicherte Karte kannst du PLUS nach Ablauf von PRO im Shop kaufen."},
   sub_switch_restores:{ru:"После окончания PRO вернётся оплаченный годовой PLUS. Дополнительного списания не будет.",en:"Your paid annual PLUS returns after PRO ends. There is no additional charge.",es:"Tu PLUS anual ya pagado se reanuda al terminar PRO. No habrá un cargo adicional.",fr:"Votre PLUS annuel déjà payé reprendra après PRO. Aucun montant supplémentaire ne sera débité.",de:"Dein bezahltes Jahres-PLUS läuft nach PRO weiter. Es wird nichts zusätzlich abgebucht."},
+  sub_switch_manual:{ru:'PRO действует до {date}. При выключенном автопродлении PLUS можно купить после окончания PRO.',en:'PRO stays active until {date}. With auto-renewal off, you can buy PLUS after PRO ends.',es:'PRO sigue activo hasta {date}. Si la renovación automática está desactivada, podrás comprar PLUS cuando termine PRO.',fr:'PRO reste actif jusqu’au {date}. Si le renouvellement automatique est désactivé, vous pourrez acheter PLUS après PRO.',de:'PRO bleibt bis {date} aktiv. Bei ausgeschalteter Verlängerung kannst du PLUS nach Ablauf von PRO kaufen.'},
+  sub_switch_schedule:{ru:'PLUS после окончания PRO',en:'Switch to PLUS after PRO',es:'Cambiar a PLUS al terminar PRO',fr:'Passer à PLUS après PRO',de:'Nach PRO zu PLUS wechseln'},
+  sub_switch_terms:{ru:'Условия смены тарифа',en:'Plan change terms',es:'Condiciones de cambio de plan',fr:'Conditions de changement d’offre',de:'Bedingungen für den Tarifwechsel'},
   sub_switch_due:{ru:"После {date} подключится PLUS за {sum} ₽.",en:"PLUS for {sum} ₽ is scheduled after {date}.",es:"PLUS por {sum} ₽ está programado después de {date}.",fr:"PLUS à {sum} ₽ est prévu après le {date}.",de:"PLUS für {sum} ₽ ist nach dem {date} eingeplant."},
   sub_switch_busy:{ru:"Продление уже обрабатывается. Проверьте подписку чуть позже.",en:"A renewal is being processed. Check your subscription again shortly.",es:"Ya se está procesando una renovación. Consulta la suscripción más tarde.",fr:"Un renouvellement est en cours. Consultez votre abonnement un peu plus tard.",de:"Eine Verlängerung wird bearbeitet. Prüfe dein Abo später erneut."},
   sub_payment_done:{ru:'Оплата подписки подтверждена',en:'Subscription payment confirmed',es:'Pago de suscripción confirmado',fr:'Paiement de l’abonnement confirmé',de:'Abonnementzahlung bestätigt'},
@@ -8188,6 +8188,7 @@ function paintPlans(){
       const isCur = p.code === cur;
       const yearly = S.per === 'year' && p.price_rub_year;
       const price = yearly ? Math.round(p.year_month_rub || (p.price_rub_year / 12)) : Math.round(p.price_rub);
+      const scheduledChange = !yearly && p.code === 'plus' && cur === 'pro' && d.access?.paid_term;
       const saved = yearly ? Math.max(0, Math.round(p.price_rub * 12 - p.price_rub_year)) : 0;
       const bill = yearly
         ? esc(tt('pl_year_note').replace('{sum}', Math.round(p.price_rub_year)))
@@ -8206,7 +8207,7 @@ function paintPlans(){
         (hl.length ? '<ul class="plx-hl">' + hl.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') +
         (isCur
           ? '<div class="plx-current">' + esc(tt('pl_current')) + '</div>'
-          : '<button class="btn ' + (p.best ? 'btn-brass' : 'btn-line') + ' btn-wide" onclick="astroSubscribe(\'' + p.code + '\')">' + esc(tt('as_plan_open')) + '</button>') +
+          : '<button class="btn ' + (p.best ? 'btn-brass' : 'btn-line') + ' btn-wide" onclick="astroSubscribe(\'' + p.code + '\')">' + esc(tt(scheduledChange ? 'sub_switch_schedule' : 'as_plan_open')) + '</button>') +
       '</div>';
     }).join('') +
     /* Постоянное уведомление об автопродлении рядом с кнопками оплаты.
@@ -8215,7 +8216,9 @@ function paintPlans(){
       ? '<div class="label" style="grid-column:1/-1;margin-top:2px;text-align:center;opacity:.75">' +
           esc(tt('sub_autopay_note')) +
           ' <a href="#" onclick="showSubTerms();return false">' + esc(tt('sub_terms_btn')) + '</a></div>'
-      : '');
+      : '') +
+    '<div class="label" style="grid-column:1/-1;text-align:center"><a href="/soglashenie/#p6-switch" target="_blank" rel="noopener">' +
+      esc(tt('sub_switch_terms')) + '</a></div>';
   }
 
   /* Таблица сравнения */
@@ -8287,26 +8290,24 @@ async function subscribeCheckout(plan, period, amount, recurring){
     return;
   }
   if(sub?.paid_term && sub.plan === 'pro' && plan === 'plus' && period === 'month'){
-    if(!sub.has_payment_method){
-      toast(tt('sub_switch_no_card').replace('{date}', stamp));
+    if(!sub.autopay || !sub.has_payment_method){
+      toast(tt('sub_switch_manual').replace('{date}', stamp));
       return;
     }
-    const consent = tt('sub_switch_downgrade').replace('{date}', stamp).replace('{sum}', amount);
-    if(!confirm(consent)) return;
     const change = await api('/subscription/schedule-plus', 'POST', {
       expected_amount: amount, expected_expiry: sub.expires_at
     });
     if(change?.success){
       toast(tt('sub_switch_due').replace('{date}', stamp).replace('{sum}', amount));
       loadProfileSub();
+    } else if(change?.detail === 'autopay_inactive' || change?.detail === 'no_payment_method'){
+      toast(tt('sub_switch_manual').replace('{date}', stamp));
     } else toast(tt(change?.detail === 'renewal_in_progress' ? 'sub_switch_busy' : 'sub_switch_wait'));
     return;
   }
   const preservesPlus = Boolean(sub?.paused_plus_until ||
     (sub?.paid_term && sub.plan === 'plus' && sub.period === 'year' && plan === 'pro'));
   if(preservesPlus && !confirm(tt('sub_switch_annual').replace('{sum}', amount))) return;
-  if(sub?.paid_term && sub.plan === 'plus' && sub.period === 'month' && plan === 'pro' && period === 'month'
-      && !confirm(tt('sub_switch_month').replace('{sum}', amount))) return;
   if(recurring && !preservesPlus){
     const per = period === 'year' ? tt('per_year') : tt('per_month');
     if(!confirm(tt('sub_recurring_consent').replace('{per}', per))) return;
