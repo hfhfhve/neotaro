@@ -3802,6 +3802,15 @@ const STR = {
   shop_offer_left:{ru:'осталось',en:'left',es:'queda',fr:'restant',de:'übrig'},
   pay_card:{ru:'Оплатить картой',en:'Pay by card',es:'Pagar con tarjeta',fr:'Payer par carte',de:'Mit Karte zahlen'},
   pay_wait:{ru:'Ждём подтверждения оплаты…',en:'Waiting for the payment to confirm…'},
+  sub_switch_wait:{ru:"Смена тарифа пока недоступна. Попробуйте позже.",en:"Plan changes are temporarily unavailable. Try again later.",es:"El cambio de plan no está disponible por ahora. Inténtalo más tarde.",fr:"Le changement d’offre est temporairement indisponible. Réessayez plus tard.",de:"Der Tarifwechsel ist vorübergehend nicht verfügbar. Versuche es später erneut."},
+  sub_switch_annual:{ru:"PRO за {sum} ₽ начнёт действовать сразу. После PRO вернётся оплаченный остаток годового PLUS. Автопродление PRO будет выключено. Продолжить?",en:"PRO for {sum} ₽ starts now. Your remaining annual PLUS returns after PRO. PRO will not auto-renew. Continue?",es:"PRO por {sum} ₽ empieza ahora. Después se reanudará el tiempo ya pagado de PLUS anual. PRO no se renovará automáticamente. ¿Continuar?",fr:"PRO à {sum} ₽ commence maintenant. Le temps restant de votre PLUS annuel reprendra ensuite. PRO ne sera pas renouvelé automatiquement. Continuer ?",de:"PRO für {sum} ₽ beginnt sofort. Danach läuft die bezahlte Restzeit deines PLUS-Jahrestarifs weiter. PRO verlängert sich nicht automatisch. Fortfahren?"},
+  sub_switch_month:{ru:"PRO за {sum} ₽ начнёт действовать сразу. Оставшиеся дни месячного PLUS не переносятся. Продолжить?",en:"PRO for {sum} ₽ starts now. Unused days of monthly PLUS do not carry over. Continue?",es:"PRO por {sum} ₽ empieza ahora. Los días restantes del PLUS mensual caducan. ¿Continuar?",fr:"PRO à {sum} ₽ commence maintenant. Les jours restants de PLUS mensuel expirent. Continuer ?",de:"PRO für {sum} ₽ beginnt sofort. Resttage von PLUS monatlich verfallen. Fortfahren?"},
+  sub_switch_downgrade:{ru:"PRO действует до {date}. После этой даты спишем {sum} ₽ за 30 дней PLUS, затем PLUS будет продлеваться каждые 30 дней. Запланировать переход?",en:"PRO stays active until {date}. After that, we’ll charge {sum} ₽ for 30 days of PLUS, then renew PLUS every 30 days. Schedule the change?",es:"PRO sigue activo hasta {date}. Después cobraremos {sum} ₽ por 30 días de PLUS, que se renovará cada 30 días. ¿Programar el cambio?",fr:"PRO reste actif jusqu’au {date}. Ensuite, {sum} ₽ seront débités pour 30 jours de PLUS, renouvelés tous les 30 jours. Programmer le changement ?",de:"PRO bleibt bis {date} aktiv. Danach werden {sum} ₽ für 30 Tage PLUS abgebucht. PLUS verlängert sich dann alle 30 Tage. Wechsel planen?"},
+  sub_switch_no_card:{ru:"PRO действует до {date}. Без сохранённой карты PLUS можно оплатить в магазине после окончания PRO.",en:"PRO stays active until {date}. With no saved card, you can buy PLUS in the shop after PRO ends.",es:"PRO sigue activo hasta {date}. Sin una tarjeta guardada, podrás comprar PLUS en la tienda cuando termine PRO.",fr:"PRO reste actif jusqu’au {date}. Sans carte enregistrée, vous pourrez acheter PLUS après la fin de PRO.",de:"PRO bleibt bis {date} aktiv. Ohne gespeicherte Karte kannst du PLUS nach Ablauf von PRO im Shop kaufen."},
+  sub_switch_restores:{ru:"После окончания PRO вернётся оплаченный годовой PLUS. Дополнительного списания не будет.",en:"Your paid annual PLUS returns after PRO ends. There is no additional charge.",es:"Tu PLUS anual ya pagado se reanuda al terminar PRO. No habrá un cargo adicional.",fr:"Votre PLUS annuel déjà payé reprendra après PRO. Aucun montant supplémentaire ne sera débité.",de:"Dein bezahltes Jahres-PLUS läuft nach PRO weiter. Es wird nichts zusätzlich abgebucht."},
+  sub_switch_due:{ru:"После {date} подключится PLUS за {sum} ₽.",en:"PLUS for {sum} ₽ is scheduled after {date}.",es:"PLUS por {sum} ₽ está programado después de {date}.",fr:"PLUS à {sum} ₽ est prévu après le {date}.",de:"PLUS für {sum} ₽ ist nach dem {date} eingeplant."},
+  sub_switch_busy:{ru:"Продление уже обрабатывается. Проверьте подписку чуть позже.",en:"A renewal is being processed. Check your subscription again shortly.",es:"Ya se está procesando una renovación. Consulta la suscripción más tarde.",fr:"Un renouvellement est en cours. Consultez votre abonnement un peu plus tard.",de:"Eine Verlängerung wird bearbeitet. Prüfe dein Abo später erneut."},
+  sub_payment_done:{ru:'Оплата подписки подтверждена',en:'Subscription payment confirmed',es:'Pago de suscripción confirmado',fr:'Paiement de l’abonnement confirmé',de:'Abonnementzahlung bestätigt'},
   pay_done:{ru:'Энергия зачислена',en:'Energy added',es:'Energía añadida',fr:'Énergie ajoutée',de:'Energie gutgeschrieben'},
   bs_title:{ru:'Энергии на этот расклад не хватает',en:'Not enough energy for this spread'},
   bs_shop:{ru:'Открыть магазин энергии',en:'Open the energy shop'},
@@ -4893,7 +4902,7 @@ function renderSubSheet(){
   let pmHtml = '';
   if(sub.has_payment_method || S.recurring){
     const hasPm = !!sub.has_payment_method;
-    const canToggle = hasPm && typeof sub.autopay_paused === 'boolean'
+    const canToggle = hasPm && !sub.paused_plus_until && typeof sub.autopay_paused === 'boolean'
       && (!paused || sub.next_charge_amount > 0);
     const nextStr = sub.next_charge_at
       ? new Date(sub.next_charge_at).toLocaleDateString(S.lang || 'ru', { day:'numeric', month:'long' })
@@ -4933,6 +4942,8 @@ function renderSubSheet(){
       </div>
       ${cancelled ? `<span class="tag tag-cold">${esc(tt('sub_canceled'))}</span>` : ''}
     </div>
+    ${sub.paused_plus_until ? '<p class="label">' + esc(tt('sub_switch_restores')) + '</p>' : ''}
+    ${sub.scheduled_plus_price != null ? '<p class="label">' + esc(tt('sub_switch_due').replace('{date}', dateStr).replace('{sum}', sub.scheduled_plus_price)) + '</p>' : ''}
     ${pmHtml}
     <div class="sheet-acts">
       <button class="btn btn-quiet btn-wide" onclick="closeSheets();goPlans()">${esc(tt('sub_manage_btn'))}</button>
@@ -5907,34 +5918,81 @@ function watchPayment(onPaid, meta){
   }, 4000);
 }
 
-/* Подписка не добавляет энергию, поэтому watchPayment её не видит.
-   Здесь ждём именно появления доступа — без этого главная конверсия терялась. */
-function watchSubscription(amount, plan, period){
-  clearInterval(S.subPoll);
-  const wasPaid = !!(S.access && S.access.paid);
-  let ticks = 0;
-  S.subPoll = setInterval(async () => {
-    ticks++;
-    if(ticks > 75){ clearInterval(S.subPoll); return; }
-    const d = await api('/subscription/status', 'GET', {}, true);
-    if(d && d.success && d.access && d.access.paid && !wasPaid){
-      clearInterval(S.subPoll);
-      if(window.neoPurchase) neoPurchase('purchase_sub', amount, { kind: 'subscription', plan: plan || '', period: period || '' });
-      try{
-        if(!localStorage.getItem('neo_first_paid_sent')){
-          localStorage.setItem('neo_first_paid_sent', '1');
-          if(window.neoPurchase) neoPurchase('purchase', amount, { kind: 'subscription', plan: plan || '', period: period || '' });
-          if(window.neoPurchase) neoPurchase('first_purchase', amount, { kind: 'subscription', plan: plan || '', period: period || '' });
-        }
-      }catch(e){}
-      hideToast();
-      toast(tt('pay_done'));
-      bridge.haptic('ok');
-      if(typeof refreshAccess === 'function') refreshAccess();
-      if(typeof loadProfileSub === 'function') loadProfileSub();
-    }
-  }, 4000);
+const subPaymentPrefix = 'neo_pending_sub:';
+const subPaymentsInMemory = new Map();
+const subPaymentWatchers = new Set();
+
+function rememberSubPayment(id){
+  const key = subPaymentPrefix + id;
+  const started = Date.now();
+  try { localStorage.setItem(key, String(started)); }
+  catch(e){ subPaymentsInMemory.set(key, started); }
 }
+
+function pendingSubTime(key){
+  if(subPaymentsInMemory.has(key)) return subPaymentsInMemory.get(key);
+  try { return Number(localStorage.getItem(key)) || 0; } catch(e){ return 0; }
+}
+
+function forgetSubPayment(key){
+  subPaymentsInMemory.delete(key);
+  try { localStorage.removeItem(key); } catch(e){}
+}
+
+async function watchSubscription(id){
+  if(!id || isGuest() || subPaymentWatchers.has(id)) return;
+  const key = subPaymentPrefix + id;
+  subPaymentWatchers.add(id);
+  try {
+    for(let i = 0; i < 75; i++){
+      const started = pendingSubTime(key);
+      if(!started) return;
+      if(Date.now() - started > 24 * 3600 * 1000){
+        forgetSubPayment(key);
+        return;
+      }
+      const d = await api('/subscription/payments/' + encodeURIComponent(id), 'GET', {}, true);
+      if(d?.unauthorized) return;
+      if(d?.success && d.confirmed && d.payment_id === id){
+        const finish = () => {
+          if(!pendingSubTime(key)) return;
+          forgetSubPayment(key);
+          const parts = (d.item_id || '').split('_');
+          const meta = {kind: 'subscription', plan: parts[1], period: parts[2], payment_id: id};
+          if(window.neoPurchase){
+            neoPurchase('purchase_sub', d.amount, meta);
+            if(d.first_payment){
+              try { localStorage.setItem('neo_first_paid_sent', '1'); } catch(e){}
+              neoPurchase('purchase', d.amount, meta);
+              neoPurchase('first_purchase', d.amount, meta);
+            }
+          }
+          if(window.neoUxRec) window.neoUxRec('paid_ok', 'sub=' + meta.plan + ' amt=' + d.amount);
+          hideToast();
+          toast(tt('sub_payment_done'));
+          bridge.haptic('ok');
+          refreshAccess();
+          loadProfileSub();
+        };
+        if(navigator.locks) await navigator.locks.request(key, finish);
+        else finish();
+        return;
+      }
+      await new Promise(resolve => setTimeout(resolve, 4000));
+    }
+  } finally { subPaymentWatchers.delete(id); }
+}
+
+function resumeSubPayments(){
+  const keys = new Set(subPaymentsInMemory.keys());
+  try {
+    for(const key of Object.keys(localStorage)){
+      if(key.startsWith(subPaymentPrefix)) keys.add(key);
+    }
+  } catch(e){}
+  for(const key of keys) watchSubscription(key.slice(subPaymentPrefix.length));
+}
+
 /* ---------- загрузка кабинета ---------- */
 function absorbUser(d){
   if(typeof d.energy === 'number') S.energy = d.energy;
@@ -8214,74 +8272,79 @@ async function renderShopPlans(force){
 /* Совместимость со старыми вызовами из натальной карты: данные те же, экран один. */
 async function renderAstroPlans(force){ return renderShopPlans(force); }
 
+async function subscribeCheckout(plan, period, amount, recurring){
+  const current = await api('/subscription/status', 'GET', {}, true);
+  if(!current?.success){ toast(tt('sub_switch_wait')); return; }
+  const sub = current.subscription;
+  const hasActiveTerm = sub?.status === 'active' && Date.parse(sub.expires_at) > Date.now();
+  if(hasActiveTerm && sub.plan !== plan && !current.subscription_switching){
+    toast(tt('sub_switch_wait'));
+    return;
+  }
+  const stamp = sub?.expires_at ? new Date(sub.expires_at).toLocaleString(S.lang || 'ru') : '';
+  if(sub?.paused_plus_until && plan === 'plus'){
+    toast(tt('sub_switch_restores'));
+    return;
+  }
+  if(sub?.paid_term && sub.plan === 'pro' && plan === 'plus' && period === 'month'){
+    if(!sub.has_payment_method){
+      toast(tt('sub_switch_no_card').replace('{date}', stamp));
+      return;
+    }
+    const consent = tt('sub_switch_downgrade').replace('{date}', stamp).replace('{sum}', amount);
+    if(!confirm(consent)) return;
+    const change = await api('/subscription/schedule-plus', 'POST', {
+      expected_amount: amount, expected_expiry: sub.expires_at
+    });
+    if(change?.success){
+      toast(tt('sub_switch_due').replace('{date}', stamp).replace('{sum}', amount));
+      loadProfileSub();
+    } else toast(tt(change?.detail === 'renewal_in_progress' ? 'sub_switch_busy' : 'sub_switch_wait'));
+    return;
+  }
+  const preservesPlus = Boolean(sub?.paused_plus_until ||
+    (sub?.paid_term && sub.plan === 'plus' && sub.period === 'year' && plan === 'pro'));
+  if(preservesPlus && !confirm(tt('sub_switch_annual').replace('{sum}', amount))) return;
+  if(sub?.paid_term && sub.plan === 'plus' && sub.period === 'month' && plan === 'pro' && period === 'month'
+      && !confirm(tt('sub_switch_month').replace('{sum}', amount))) return;
+  if(recurring && !preservesPlus){
+    const per = period === 'year' ? tt('per_year') : tt('per_month');
+    if(!confirm(tt('sub_recurring_consent').replace('{per}', per))) return;
+  }
+  toast(tt('wait'));
+  if(window.neoGoal) neoGoal('purchase_start', { kind: 'subscription', plan, period });
+  const result = await api('/subscription/invoice-rub', 'POST', {
+    plan, period, expected_amount: amount, preserve_annual_plus: preservesPlus
+  });
+  hideToast();
+  if(result?.success && result.url && result.payment_id){
+    rememberSubPayment(result.payment_id);
+    if(bridge.isWeb) location.href = result.url;
+    else {
+      bridge.openLink ? bridge.openLink(result.url) : window.open(result.url, '_blank');
+      watchSubscription(result.payment_id);
+    }
+    return;
+  }
+  if(result?.detail === 'renewal_in_progress') toast(tt('sub_switch_busy'));
+  else toast(tt(result?.detail === 'annual_plus_confirmation_required' ||
+    result?.detail === 'schedule_plus_required' ? 'sub_switch_wait' : 'err'));
+}
+
 async function astroSubscribe(plan){
   if(requireAuth({ action: 'shop' })) return;
   const selected = S.plansData?.plans?.find(p => p.code === plan);
   if(!selected){ toast(tt('err')); return; }
   const period = S.per === 'year' && selected.price_rub_year ? 'year' : 'month';
   const expected = period === 'year' ? selected.price_rub_year : selected.price_rub;
-  const per = period === 'year' ? tt('per_year') : tt('per_month');
-  if(S.recurring && !confirm(tt('sub_recurring_consent').replace('{per}', per))) return;
-  toast(tt('wait'));
-  if(window.neoGoal) neoGoal('purchase_start', { kind: 'subscription', plan: plan, period: period });
-  const d = await api('/subscription/invoice-rub', 'POST', { plan: plan, period: period, expected_amount: expected });
-  hideToast();
-  if(d && d.success && d.url){
-    try {
-      localStorage.setItem('neo_pending_sub', JSON.stringify({
-        amount: d.amount,
-        plan: plan,
-        period: period,
-        ts: Date.now()
-      }));
-    } catch(e){}
-    if(bridge.isWeb){
-      location.href = d.url;
-    } else {
-      bridge.openLink ? bridge.openLink(d.url) : window.open(d.url, '_blank');
-      watchSubscription(d.amount, plan, period);
-    }
-    return;
-  }
-  renderShopPlans(true);
-  toast(tt('err'));
+  await subscribeCheckout(plan, period, expected, S.recurring);
 }
 
-/* Автоматическая проверка оплаты подписки/магазина после возврата с ЮKassa (?paid_sub=1 или ?paid=1) */
-async function checkPendingSubGoal(){
-  let pend = null;
-  try { pend = JSON.parse(localStorage.getItem('neo_pending_sub') || 'null'); } catch(e){}
-  const hasUrlFlag = /[?&](paid_sub|paid)=1/.test(location.search);
-  if(!pend && !hasUrlFlag) return;
-  if(pend && pend.ts && (Date.now() - pend.ts > 2 * 3600 * 1000)){
-    try { localStorage.removeItem('neo_pending_sub'); } catch(e){}
-    return;
-  }
-  for(let i = 0; i < 12; i++){
-    const d = await api('/subscription/status', 'GET', {}, true);
-    if(d && d.success && d.access && d.access.paid){
-      const amt = pend && pend.amount;
-      const pl = (pend && pend.plan) || d.access.plan || 'pro';
-      const pr = (pend && pend.period) || 'month';
-      try { localStorage.removeItem('neo_pending_sub'); } catch(e){}
-      if(amt > 0 && window.neoPurchase) neoPurchase('purchase_sub', amt, { kind: 'subscription', plan: pl, period: pr });
-      try {
-        if(amt > 0 && !localStorage.getItem('neo_first_paid_sent')){
-          localStorage.setItem('neo_first_paid_sent', '1');
-          if(amt > 0 && window.neoPurchase) neoPurchase('purchase', amt, { kind: 'subscription', plan: pl, period: pr });
-          if(amt > 0 && window.neoPurchase) neoPurchase('first_purchase', amt, { kind: 'subscription', plan: pl, period: pr });
-        }
-      } catch(e){}
-      if(typeof window.neoUxRec === 'function') window.neoUxRec('paid_ok', 'sub=' + pl + ' amt=' + amt);
-      toast(tt('pay_done'));
-      if(typeof refreshAccess === 'function') refreshAccess();
-      if(typeof loadProfileSub === 'function') loadProfileSub();
-      break;
-    }
-    await new Promise(r => setTimeout(r, 2500));
-  }
-}
-setTimeout(checkPendingSubGoal, 1800);
+setTimeout(resumeSubPayments, 1800);
+window.addEventListener('pageshow', resumeSubPayments);
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible') resumeSubPayments();
+});
 
 function editAstro(){
   document.getElementById('astro-chart').style.display = 'none';
@@ -10870,18 +10933,7 @@ async function funnelPlusOffer(){
 
 async function funnelBuyPlus(expected){
   if(requireAuth({ action: 'profile' })) return;
-  toast(tt('wait'));
-  const d = await api('/subscription/invoice-rub', 'POST', { plan: 'pro', period: 'month', expected_amount: expected });
-  const payUrl = d && (d.url || d.invoice_url);
-  if(d && d.success && payUrl){
-    const meta = { goal: 'purchase_sub', price: d.amount, kind: 'sub', item: 'pro' };
-    S.payMeta = meta;
-    if(window.neoGoal) neoGoal('purchase_start', { kind: 'sub', item: 'pro', order_price: d.amount });
-    bridge.openLink(payUrl);
-    toast(tt('pay_wait'));
-    if(typeof watchSubscription === 'function') watchSubscription(d.amount, 'pro', 'month');
-    else if(typeof watchPayment === 'function') watchPayment(function(){ try{ paintEnergy(); }catch(e){} }, meta);
-  } else toast(tt('err'));
+  await subscribeCheckout('pro', 'month', expected, S.recurring);
 }
 
 /* ============================================================
