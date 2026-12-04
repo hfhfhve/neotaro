@@ -9420,10 +9420,6 @@ function fnPickTier(plan, record = true){
   if(!pro) extras.push(ru ? '3 дня ПРО' : '3 days of PRO');
   if(energy > 0) extras.push(ru ? 'Энергия для чата: ' + fmtNum(energy) : 'Chat energy: ' + fmtNum(energy));
   document.getElementById('fn-offer-extras').textContent = extras.join('  ·  ');
-  const renewalSummary = document.getElementById('fn-renewal-summary');
-  const hasCombinedRenewal = !!FN.plans?.[plan]?.renewal_terms_version;
-  renewalSummary.hidden = !hasCombinedRenewal;
-  renewalSummary.textContent = hasCombinedRenewal ? combinedRenewalDisclosure(ru) : '';
   document.getElementById('fn-checkout-title').textContent = ru ? 'Оформление' : 'Checkout';
   if(record && window.neoUxRec) window.neoUxRec('tier_pick', plan + ':' + price);
 }
@@ -9502,8 +9498,7 @@ function funnelCheckoutHtml(errText, topics = ''){
               placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err"
               oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on')">
           </div>
-          <p id="fn-renewal-summary" class="fn-lbl" hidden></p>
-          <label class="fn-agree"><input type="checkbox" id="fn-agree" aria-describedby="fn-renewal-summary" required>
+          <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
           <button type="submit" class="btn btn-brass btn-wide" id="fn-submit-btn"></button>
