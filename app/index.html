@@ -1583,6 +1583,10 @@ html[data-theme="dawn"] .fn-khole-warn{color:#8A3A1E}
 .fn-up:empty{display:none}
 
 
+.renewal-notice[hidden]{display:none}
+.renewal-notice{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 16px;padding:12px 16px;border:1px solid rgba(217,174,95,.35);border-radius:12px;line-height:1.45}
+.renewal-notice p{flex:1 1 270px;margin:0}
+
 .qa-tools[hidden],.qa-tools button[hidden]{display:none}
 .qa-tools{position:fixed;z-index:12000;bottom:max(12px,env(safe-area-inset-bottom));left:50%;
   transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);box-sizing:border-box;
@@ -2479,6 +2483,11 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
       <div class="wrap">
 
         <button class="vback" id="vback" type="button" onclick="goBack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg><span data-t="vback_practices">Практики</span></button>
+
+        <aside class="renewal-notice" id="renewal-notice" role="status" hidden>
+          <p id="renewal-notice-text"></p>
+          <button class="btn btn-quiet btn-sm" type="button" onclick="go('profile');openSheet('sub');" data-t="sub_open_btn"></button>
+        </aside>
 
         <!-- ============ СЕГОДНЯ ============ -->
         <section class="view" id="v-home">
@@ -4742,14 +4751,42 @@ async function memToggle(){
 /* ---------- подписка в профиле: статус и самостоятельная отмена ---------- */
 let SUB = null;
 
+function renderRenewalNotice(sub){
+  const notice = document.getElementById('renewal-notice');
+  const message = document.getElementById('renewal-notice-text');
+  if(!notice || !message) return;
+  const flex = sub?.flexible_renewal;
+  if(!sub?.autopay || !flex?.accepted || !flex.next_charge_at ||
+      !Number.isFinite(flex.pro_amount) || !Number.isFinite(flex.plus_amount)){
+    notice.hidden = true;
+    message.textContent = '';
+    return;
+  }
+  const date = new Date(flex.next_charge_at);
+  if(!Number.isFinite(date.getTime())){
+    notice.hidden = true;
+    message.textContent = '';
+    return;
+  }
+  const stamp = new Intl.DateTimeFormat(S.lang || 'ru', {
+    day:'numeric', month:'long', hour:'2-digit', minute:'2-digit', timeZone:'Europe/Moscow'
+  }).format(date);
+  const ru = (S.lang || 'ru').startsWith('ru');
+  message.textContent = ru
+    ? `Автопродление не раньше ${stamp} по Москве. Сначала ${flex.pro_amount} ₽ за 30 дней ПРО. При отказе из-за нехватки средств возможна одна попытка на ${flex.plus_amount} ₽ за 30 дней ПЛЮС. Управлять автопродлением можно в разделе «Подписка».`
+    : `Auto-renewal on or after ${stamp} Moscow time. First, ${flex.pro_amount} RUB for 30 days of PRO. If declined due to insufficient funds, one attempt may be made for ${flex.plus_amount} RUB for 30 days of PLUS. Manage auto-renewal in Subscription.`;
+  notice.hidden = false;
+}
+
 async function loadProfileSub(){
   const box = document.getElementById('pf-sub');
   if(!box) return;
-  if(isGuest()){ box.innerHTML = guestInviteHtml(true); return; }
+  if(isGuest()){ renderRenewalNotice(null); box.innerHTML = guestInviteHtml(true); return; }
   const d = await api('/subscription/status', 'GET', {}, true);
-  if(!d || !d.success || !d.access){ box.innerHTML = ''; SUB = null; return; }
+  if(!d || !d.success || !d.access){ renderRenewalNotice(null); box.innerHTML = ''; SUB = null; return; }
   S.recurring = !!d.recurring_enabled;
   SUB = d;
+  renderRenewalNotice(d.subscription);
   box.innerHTML = subRowHtml(d);
   renderSubSheet();
 }
@@ -6074,6 +6111,9 @@ async function boot(){
   showYnReading();
   funnelResume();
 }
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible' && !isGuest() && SUB) loadProfileSub();
+});
 document.addEventListener('DOMContentLoaded', () => { drawTicks(); applyStrings(); boot(); });
 </script>
 
@@ -7827,7 +7867,10 @@ function handleGate(d){
 /* После оплаты/триала обновляем доступы без перезагрузки страницы. */
 async function refreshAccess(){
   const d = await api('/subscription/status', 'GET', {}, true);
-  if(d && d.success) S.recurring = !!d.recurring_enabled;
+  if(d && d.success){
+    S.recurring = !!d.recurring_enabled;
+    renderRenewalNotice(d.subscription);
+  }
   if(d && d.success && d.access && d.access.features){
     S.access = d.access;
     if(typeof renderSpreads === 'function' && S.view === 'spreads') renderSpreads();
