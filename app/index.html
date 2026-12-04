@@ -10425,7 +10425,7 @@ async function fnLoadUpsell(){
     S.view === 'table' && FN.paidView;
   try {
     for(let i = 0; i < 24 && isCurrent(); i++){
-      const res = await api('/funnel/upsell/offer', 'POST', request, true);
+      const res = await api('/funnel/upsell/offer', 'POST', { ...request, retry_failed: i === 0 }, true);
       if(!isCurrent()) return;
       if(res?.pending){
         await new Promise(resolve => setTimeout(resolve, 5000));
