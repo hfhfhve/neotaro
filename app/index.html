@@ -4823,8 +4823,6 @@ function renderSubSheet(){
         <span class="label">${esc(tt('pm_autopay_cb'))}</span>
       </label>
       ${flex.accepted ? `<div class="label" style="margin-top:10px">${esc(combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru')))}</div>` : ''}
-      ${flex.combined_terms_version && flex.available && !flex.accepted && sub.autopay && sub.plan === 'pro' && Number(sub.next_charge_amount) === 990
-        ? `<button type="button" class="btn btn-quiet btn-sm" style="margin-top:10px" onclick="toggleAutopay(true)">${esc((S.lang || 'ru').startsWith('ru') ? 'Подтвердить условия автопродления' : 'Confirm renewal terms')}</button>` : ''}
       ${flex.legacy_terms ? `<button type="button" class="btn btn-quiet btn-sm" style="margin-top:10px" onclick="disableLegacyFallback(this)">${esc((S.lang || 'ru').startsWith('ru') ? 'Отключить резервное списание' : 'Disable fallback charge')}</button>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
         <button class="btn btn-quiet btn-sm" ${hasPm ? '' : 'disabled'} onclick="unbindPaymentMethod()">${esc(tt('pm_unbind_btn'))}</button>
