@@ -5,8 +5,8 @@
    опасно — люди застрянут на старой версии.
    ============================================================ */
 
-const SW_VERSION = 'neotaro-v2';
-const SHELL_CACHE = 'neotaro-shell-v2';
+const SW_VERSION = 'neotaro-v3';
+const SHELL_CACHE = 'neotaro-shell-v3';
 
 /* Что держим на случай обрыва связи. Только оболочка и иконки,
    никаких данных пользователя. */
@@ -59,7 +59,7 @@ self.addEventListener('fetch', event => {
 
   event.respondWith(
     fetch(req).catch(() =>
-      caches.match('/app/').then(hit => hit || new Response(
+      (url.pathname === '/app/' ? caches.match('/app/') : Promise.resolve()).then(hit => hit || new Response(
         '<!doctype html><meta charset="utf-8"><title>NEOTARO</title>' +
         '<body style="background:#0B0F1E;color:#D9AE5F;font:16px/1.5 system-ui;text-align:center;padding:80px 24px">' +
         '<h1>Нет связи</h1><p>Проверьте интернет и обновите страницу.</p>',
