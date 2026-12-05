@@ -41,6 +41,16 @@
   })();
   const localStorage = NEO_QA ? NEO_QA.storage : window.localStorage;
   const sessionStorage = NEO_QA ? NEO_QA.storage : window.sessionStorage;
+  const NEO_READING_LINK = (() => {
+    const url = new URL(location.href);
+    const id = url.searchParams.get('paid_spread') || url.searchParams.get('resume_spread');
+    const key = url.searchParams.get('k');
+    if(!id || !key || !/^\d+$/.test(id)) return null;
+    try { sessionStorage.setItem('neo_reading_key:' + id, key); } catch(e){}
+    url.searchParams.delete('k');
+    try { history.replaceState(history.state, '', url.pathname + url.search + url.hash); } catch(e){}
+    return { id: Number(id), key };
+  })();
   </script>
   <script type="text/javascript">
       if(!NEO_QA) (function(c,l,a,r,i,t,y){
@@ -262,7 +272,7 @@
        нет ни одной иконки оттуда. html2canvas тоже убран — его никто не вызывал. -->
   <!-- DOMPurify теперь defer: он нужен при выводе ответов, а не при загрузке.
        Функция clean() уже умеет работать без него. -->
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.8/dist/purify.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js" integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous" defer></script>
   <meta name="robots" content="noindex, nofollow">
   <style>/* home: library + prose + faq + footer (inline, no external file) */
 :root{--gold:#D9AE5F;--gold-pale:#E9D9AC;--gold-bright:#F0DDB0;--ivory:#F2EDE0;--mist:#9AA3BF;--blue:#8FA3DE;--ink-900:#0B0F1E;--ink-800:#121829;--ink-700:#1A2138;--ink-600:#232C47;--line:rgba(217,174,95,.22);--line-soft:rgba(217,174,95,.12);--serif:'Cormorant Garamond',Georgia,serif;--sans:'Manrope',system-ui,sans-serif}
@@ -1607,7 +1617,7 @@ html[data-theme="dawn"] .qa-payment{background:#fdf9f0}
 .fn-reading-state{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mist);white-space:nowrap}
 .fn-reading-state::before{content:"✓";color:var(--brass)}
 .fn-after{margin-top:28px;padding-top:18px;border-top:1px solid var(--line)}
-.fn-after:not(:has(.fn-cont:not(:empty), .fn-up:not(:empty))),.fn-after[hidden],#ho-open[hidden],#tb-reading-label[hidden],#tb-parent-reading[hidden],#tb-paid-heading[hidden],#tb-preview-head[hidden]{display:none}
+.fn-after:not(:has(.fn-cont:not(:empty), .fn-up:not(:empty))),.fn-after[hidden],#ho-open[hidden],#tb-reading-label[hidden],#tb-parent-reading[hidden],#tb-paid-login[hidden],#tb-paid-heading[hidden],#tb-preview-head[hidden]{display:none}
 .fn-after-kicker{margin:0 0 12px;font-size:12px;color:var(--mist)}
 .fn-after .fn-up-card{animation:none;border-color:var(--line)}
 .fn-after .fn-up{margin-top:14px}
@@ -2648,6 +2658,7 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
                 <button class="btn btn-line" onclick="tbDiscuss()" data-t="table_discuss">Обсудить с оракулом</button>
                 <button class="btn btn-quiet" onclick="go('spreads')" data-t="table_again">Другой расклад</button>
                 <button type="button" class="btn btn-quiet" id="tb-parent-reading" hidden></button>
+                <a class="btn btn-quiet" id="tb-paid-login" href="/login/?from=history" hidden></a>
               </div>
             </div>
           </div>
@@ -6103,7 +6114,11 @@ function mxName(k){
   const d = MXP[lang] || MXP.en;
   return d[k] || (MXP.en[k] || k);
 }
-function clean(html){ return (typeof DOMPurify !== 'undefined') ? DOMPurify.sanitize(html) : html; }
+function clean(html){
+  return window.DOMPurify?.isSupported
+    ? DOMPurify.sanitize(html, { USE_PROFILES: { html: true } })
+    : esc(html);
+}
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
 /* ---------- циферблат: 78 делений ---------- */
@@ -7635,7 +7650,9 @@ function paintAstro(d){
   document.getElementById('as-date').textContent = inp.date ? formatDate(inp.date) : '\u2014';
   document.getElementById('as-time').textContent = inp.time || '';
   document.getElementById('as-city-show').textContent = S.city || '\u2014';
-  document.getElementById('as-wheel').innerHTML = d.wheel_svg || '';
+  document.getElementById('as-wheel').innerHTML = d.wheel_svg && window.DOMPurify?.isSupported
+    ? DOMPurify.sanitize(d.wheel_svg, { USE_PROFILES: { svg: true } })
+    : '';
   document.getElementById('as-notime').style.display = inp.known_time ? 'none' : 'flex';
 
   /* Big Three: асцендент показываем только если он реально посчитан */
@@ -9957,7 +9974,9 @@ async function funnelResume(manual, fromHistory = false){
 
   const same = Number(saved.id) === id;
   const checkout = pending.find(item => item.id === id);
-  const key = p.get('k') || checkout?.k || (same ? saved.k : '');
+  let linkKey = NEO_READING_LINK?.id === id ? NEO_READING_LINK.key : '';
+  try { linkKey = linkKey || sessionStorage.getItem('neo_reading_key:' + id); } catch(e){}
+  const key = p.get('k') || linkKey || checkout?.k || (same ? saved.k : '');
   const paymentPending = !fromHistory && (!!paidId || !!checkout || (same && !!saved.paymentPending));
   if(paymentPending) fnRememberCheckout(id, key);
   await fnResumeReading(id, key, {paymentPending, focus: !!paidId});
@@ -10099,7 +10118,8 @@ function funnelRenderPaid(d){
       const url = new URL(location.href);
       url.searchParams.set('paid_spread', FN.id);
       url.searchParams.delete('resume_spread');
-      if(FN.k) url.searchParams.set('k', FN.k); else url.searchParams.delete('k');
+      if(FN.k) try { sessionStorage.setItem('neo_reading_key:' + FN.id, FN.k); } catch(e){}
+      url.searchParams.delete('k');
       url.hash = 'table';
       history.replaceState({v: 'table', tableType: FN.type}, '', url.pathname + url.search + url.hash);
     }
@@ -10153,11 +10173,15 @@ function funnelRenderPaid(d){
   if(window.neoUxRec) window.neoUxRec('paid_ok', 'id=' + (FN.id || '') + ' plan=' + (d.plan || ''));
   const parentId = Number(d.parent_id);
   const back = document.getElementById('tb-parent-reading');
-  back.hidden = !parentId;
-  if(parentId){
+  back.hidden = !parentId || isGuest();
+  if(!back.hidden){
     back.textContent = ru ? 'К предыдущему раскладу' : 'Previous reading';
     back.onclick = () => fnOpenPaidReading(parentId);
   }
+  const login = document.getElementById('tb-paid-login');
+  login.hidden = !isGuest() || !!NEO_QA;
+  login.textContent = ru ? 'Войти по почте оплаты' : 'Sign in with your checkout email';
+  login.href = '/login/?' + new URLSearchParams({ from: 'history', next: location.pathname + location.search + location.hash });
 
   const after = document.getElementById('fn-after');
   document.getElementById('fn-after-label').textContent = ru ? 'Дальше по вашей ситуации' : 'Continue exploring';
@@ -11499,6 +11523,7 @@ function fnActions(show){
   if(!show){
     document.getElementById('fn-after').hidden = true;
     document.getElementById('tb-parent-reading').hidden = true;
+    document.getElementById('tb-paid-login').hidden = true;
     document.getElementById('tb-reading-label').hidden = false;
     document.getElementById('tb-paid-heading').hidden = true;
     document.getElementById('tb-preview-head').hidden = false;

@@ -415,7 +415,12 @@ function safeNext(){
   try {
     const next = (new URLSearchParams(location.search)).get('next');
     /* Только свои пути внутри /app — защита от редиректа на чужой сайт. */
-    if(next && /^\/app(\/|\?|#|$)/.test(next)) return next;
+    if(next && /^\/app(\/|\?|#|$)/.test(next)){
+      const target = new URL(next, location.origin);
+      if(target.origin === location.origin && /^\/app(\/|$)/.test(target.pathname)){
+        return target.pathname + target.search + target.hash;
+      }
+    }
   } catch(e){}
   return APP_URL;
 }
@@ -450,9 +455,9 @@ const TITLES = {
       : 'Войдите по коду из письма, через Telegram или Google.'
   ],
   login:    ['Вход по паролю', 'Если вы задавали пароль. Нет пароля — войдите по коду из письма.'],
-  verify:   ['Проверьте почту', 'Мы отправили 6-значный код на <b>вашу почту</b>. Не видите письмо? Загляните в «Спам» или «Рассылки».'],
+  verify:   ['Проверьте почту', 'Мы отправили 6-значный код на <b data-login-email>вашу почту</b>. Не видите письмо? Загляните в «Спам» или «Рассылки».'],
   forgot:   ['Восстановление', 'Укажите почту — пришлём код для смены пароля.'],
-  reset:    ['Новый пароль', 'Код отправлен на <b>вашу почту</b>. Введите его и придумайте новый пароль.']
+  reset:    ['Новый пароль', 'Код отправлен на <b data-login-email>вашу почту</b>. Введите его и придумайте новый пароль.']
 };
 
 const ERRS = {
@@ -506,7 +511,10 @@ function aScreen(name, keepMsg){
   });
   const t = TITLES[name];
   document.getElementById('a-title').textContent = t[0];
-  document.getElementById('a-lede').innerHTML = t[1].replace('вашу почту', A.email || 'вашу почту');
+  const lede = document.getElementById('a-lede');
+  lede.innerHTML = t[1];
+  const emailText = lede.querySelector('[data-login-email]');
+  if(emailText && A.email) emailText.textContent = A.email;
 
   const soc = document.getElementById('soc-block');
   soc.style.display = (name === 'register' || name === 'login') ? '' : 'none';
