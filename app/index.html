@@ -1431,6 +1431,9 @@ html[data-theme="dawn"] .yn-s-card,html[data-theme="dawn"] .yn-s-lock{background
 }
 .daily-teaser-wrap{position:relative;margin-top:4px}
 .daily-teaser-text p{margin:0 0 12px;line-height:1.72}
+.fn-limit-notice{margin:0 0 18px}
+.fn-limit-notice h2{margin:0 0 8px;color:var(--ivory);font:650 clamp(25px,6vw,34px)/1.14 var(--sans);text-wrap:balance}
+.daily-teaser-text .fn-limit-notice p{margin:0;line-height:1.55}
 .daily-fog-box{
   position:relative;margin-top:6px;padding:18px 18px 20px;border-radius:14px;
   border:1px solid var(--line);
@@ -9681,10 +9684,12 @@ function fnRenderPreview(teaser, pair){
 
 function funnelRenderLocked(teaser, errText, pair){
   FN.teaser = teaser || '';
-  const limitNotice = FN.afterLimit ? '<p>' + esc(FN_RU()
-    ? 'Бесплатные расклады закончились. После оплаты откроется полный разбор этих карт.'
-    : 'You’ve used your free readings. Unlock the full interpretation of these cards after payment.') + '</p>' : '';
-  const { wrap, topics } = fnRenderPreview(FN.teaser || limitNotice, pair);
+  const ru = FN_RU();
+  const limitNotice = FN.afterLimit ? `<div class="fn-limit-notice">
+    <h2>${ru ? 'Бесплатные разборы закончились' : 'You’ve used your free readings'}</h2>
+    <p>${ru ? 'После оплаты откроется полный разбор этих карт.' : 'Payment unlocks the full interpretation of these cards.'}</p>
+  </div>` : '';
+  const { wrap, topics } = fnRenderPreview(limitNotice + FN.teaser, pair);
   wrap.insertAdjacentHTML('beforeend', funnelCheckoutHtml(errText, topics));
   FN_SELECTED_PLAN = 'tripwire';
   if(document.getElementById('fn-submit-btn')) fnPickTier('tripwire', false);
