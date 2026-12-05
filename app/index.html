@@ -9033,7 +9033,7 @@ const FN_LAST_READING = NEO_QA ? 'neo_qa_funnel' : 'neo_funnel';
 const FN_PENDING_CHECKOUTS = NEO_QA ? 'neo_qa_pending_checkouts' : 'neo_pending_checkouts';
 
 function fnSave(){
-  try{ localStorage.setItem(FN_LAST_READING, JSON.stringify({ id: FN.id, k: FN.k, q: FN.q, picked: FN.picked, type: FN.type || (S.spread && S.spread.id), matrixPts: FN.matrixPts, paymentPending: !!FN.paymentPending })); }catch(e){}
+  try{ localStorage.setItem(FN_LAST_READING, JSON.stringify({ id: FN.id, k: FN.k, q: FN.q, picked: FN.picked, type: FN.type || (S.spread && S.spread.id), matrixPts: FN.matrixPts, afterLimit: !!FN.afterLimit, paymentPending: !!FN.paymentPending })); }catch(e){}
 }
 function fnLoad(){
   try{ return JSON.parse(localStorage.getItem(FN_LAST_READING) || 'null'); }catch(e){ return null; }
@@ -9325,12 +9325,16 @@ async function funnelDeal(q, extra){
     S.spread.reqBase = null;
     FN.id = data.spread_id; FN.k = data.view_key; FN.q = shown; FN.picked = picked;
     FN.plans = data.plans || FN.plans || null;
+    FN.afterLimit = !!data.after_limit;
     FN.shownAt = Date.now(); FN.paidView = false; FN.paymentPending = false; FN.up = null;
     const previous = fnLoad();
     if(previous?.paymentPending) fnRememberCheckout(previous.id, previous.k);
     fnSave();
     funnelRenderLocked(data.teaser || '', '', extra?.compat);
-    if(window.neoGoal) neoGoal('funnel_teaser_shown', { spread: S.spread.id });
+    if(window.neoGoal){
+      neoGoal('funnel_teaser_shown', { spread: S.spread.id });
+      if(FN.afterLimit) neoGoal('funnel_limit', { checkout: 1 });
+    }
   } else if(data && data.message === 'limit'){
     /* Упёрся в лимит — самый горячий лид. Не тупик: ведём к его уже готовому раскладу. */
     const ru = FN_RU();
@@ -9521,7 +9525,7 @@ function funnelCheckoutHtml(errText, topics = ''){
           <button type="submit" class="btn btn-brass btn-wide" id="fn-submit-btn"></button>
         </form>
       </div>
-      <details class="fn-alternatives" ${proPrice ? '' : 'hidden'}><summary>${ru ? 'Сравнить с ПРО на месяц' : 'Compare monthly PRO'}</summary><fieldset class="fn-tier-switch">
+      <details class="fn-alternatives" ${proPrice ? (FN.afterLimit ? 'open' : '') : 'hidden'}><summary>${ru ? 'Сравнить с ПРО на месяц' : 'Compare monthly PRO'}</summary><fieldset class="fn-tier-switch">
         <legend>${ru ? 'Выберите вариант доступа' : 'Choose an access option'}</legend>
         ${tier('tripwire', complete, twPrice, [
           matrix ? (ru ? 'Деньги, отношения и предназначение по вашей матрице' : 'Money, relationships and purpose in your matrix')
@@ -9677,7 +9681,10 @@ function fnRenderPreview(teaser, pair){
 
 function funnelRenderLocked(teaser, errText, pair){
   FN.teaser = teaser || '';
-  const { wrap, topics } = fnRenderPreview(FN.teaser, pair);
+  const limitNotice = FN.afterLimit ? '<p>' + esc(FN_RU()
+    ? 'Бесплатные расклады закончились. После оплаты откроется полный разбор этих карт.'
+    : 'You’ve used your free readings. Unlock the full interpretation of these cards after payment.') + '</p>' : '';
+  const { wrap, topics } = fnRenderPreview(FN.teaser || limitNotice, pair);
   wrap.insertAdjacentHTML('beforeend', funnelCheckoutHtml(errText, topics));
   FN_SELECTED_PLAN = 'tripwire';
   if(document.getElementById('fn-submit-btn')) fnPickTier('tripwire', false);
@@ -9908,11 +9915,12 @@ async function fnResumeReading(id, k, {paymentPending = false, focus = false, st
     id, k,
     q: same ? saved.q : '', picked: same ? saved.picked || [] : [],
     type: same ? saved.type : '', matrixPts: same ? saved.matrixPts : null,
+    afterLimit: same && !!saved.afterLimit,
     paymentPending, focusPaidReading: focus,
     teaser: '', paidView: false, continuation: null, up: null
   });
   fnShowTable(FN.q, FN.picked, FN.matrixPts);
-  if(status?.paid){
+  if(status?.paid && !status.generation_pending){
     funnelRenderPaid(status);
     return;
   }
@@ -10003,8 +10011,11 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
   fnPaymentNotice(FN.teaser, checking, true);
   let data;
   let invoiceUrl = '';
+  let maxChecks = waitForPayment ? 8 : 1;
+  const generating = ru ? 'Оплата прошла. Готовим полный разбор…' : 'Payment confirmed. Preparing your full reading…';
+  let awaitingReading = false;
   try{
-    for(let i = 0; i < (waitForPayment ? 8 : 1); i++){
+    for(let i = 0; i < maxChecks; i++){
       data = (i === 0 && initialStatus) ||
         await api('/funnel/status/' + id + '?k=' + encodeURIComponent(k || ''), 'GET', null, true);
       if(FN.id !== id || S.view !== 'table') return;
@@ -10017,19 +10028,38 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
         FN.matrixPts = data.matrix_points || FN.matrixPts;
         FN.plans = data.plans || FN.plans;
         FN.teaser = data.teaser || FN.teaser;
+        FN.afterLimit = !!data.after_limit;
       }
-      if(data && (data.paid || data.canceled || data.message === 'not_found' ||
-          (data.success && data.payment_pending === false))) break;
+      if(data?.generation_pending){
+        awaitingReading = true;
+        if(maxChecks < 24 && waitForPayment){
+          maxChecks = 24;
+          fnShowTable(FN.q, FN.picked, FN.matrixPts);
+          fnPaymentNotice('', generating, true);
+        }
+      }else if(data && (data.paid || data.canceled || data.message === 'not_found' ||
+          (data.success && data.payment_pending === false))){
+        awaitingReading = false;
+        break;
+      }
       if(i === 0 && waitForPayment && data?.success && data.payment_pending){
         fnShowTable(FN.q, FN.picked, FN.matrixPts);
         fnPaymentNotice(FN.teaser, checking, true, invoiceUrl);
       }
-      if(i < 7 && waitForPayment) await new Promise(r => setTimeout(r, 2500));
+      if(i + 1 < maxChecks) await new Promise(r => setTimeout(r, 2500));
     }
   }finally{
     FN.polling = false;
   }
   if(FN.id !== id || S.view !== 'table') return;
+  if(awaitingReading){
+    FN.paymentPending = true;
+    fnSave();
+    fnRememberCheckout(id, k);
+    fnShowTable(FN.q, FN.picked, FN.matrixPts);
+    fnPaymentNotice('', generating, false);
+    return;
+  }
   if(data && data.success){
     if(data.paid){
       funnelRenderPaid(data);
