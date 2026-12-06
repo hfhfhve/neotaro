@@ -4826,8 +4826,6 @@ function renderSubSheet(){
     const nextLine = !hasPm
       ? esc(tt('pm_none_note'))
       : paused ? esc(tt('pm_pause_note'))
-      : flex.awaiting_notice ? esc((S.lang || 'ru').startsWith('ru')
-          ? 'Дата списания появится после отправки уведомления.' : 'The charge date will appear after the advance notice is sent.')
       : ended && sub.autopay && sub.next_charge_amount > 0 ? esc(tt('pm_due'))
       : ((sub.next_charge_at && sub.next_charge_amount)
           ? esc(tt('pm_next').replace('{date}', nextStr).replace('{sum}', Math.round(sub.next_charge_amount)))
@@ -4842,8 +4840,6 @@ function renderSubSheet(){
         <span class="label">${esc(tt('pm_autopay_cb'))}</span>
       </label>
       ${flex.accepted ? `<div class="label" style="margin-top:10px">${esc(combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), flex.accepted_terms_version))}</div>` : ''}
-      ${sub.autopay && flex.available && flex.general_decline_terms_version
-          && flex.accepted_terms_version !== flex.general_decline_terms_version ? `<button type="button" class="btn btn-quiet btn-sm" style="margin-top:10px" onclick="acceptUpdatedRenewalTerms(this)">${esc((S.lang || 'ru').startsWith('ru') ? 'Обновить условия гибкого продления' : 'Update flexible renewal terms')}</button>` : ''}
       ${flex.legacy_terms ? `<button type="button" class="btn btn-quiet btn-sm" style="margin-top:10px" onclick="disableLegacyFallback(this)">${esc((S.lang || 'ru').startsWith('ru') ? 'Отключить резервное списание' : 'Disable fallback charge')}</button>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
         <button class="btn btn-quiet btn-sm" ${hasPm ? '' : 'disabled'} onclick="unbindPaymentMethod()">${esc(tt('pm_unbind_btn'))}</button>
@@ -5050,43 +5046,17 @@ async function toggleAutopay(on){
   cb.disabled = false;
 }
 
-const GENERAL_DECLINE_TERMS_VERSION = '2026-12-06-flex-v3';
-
 function combinedRenewalDisclosure(ru, version){
-  const generalDecline = version === GENERAL_DECLINE_TERMS_VERSION;
+  const generalDecline = version === '2026-12-06-flex-v3';
   const condition = ru
     ? (generalDecline ? 'из-за нехватки средств или с общим отказом без уточнения причины' : 'из-за нехватки средств')
     : (generalDecline ? 'due to insufficient funds or with a general decline' : 'due to insufficient funds');
   if(ru){
     return 'Автопродление при сохранённом способе оплаты: 990 ₽ за 30 дней ПРО. Если ЮKassa окончательно отклонит оплату ' + condition +
-      ', попробуем один раз списать 490 ₽ за 30 дней ПЛЮС.' +
-      (generalDecline ? ' Перед списанием отправим уведомление не менее чем за три дня.' : '') +
-      ' За один период проходит одна оплата. Следующее продление снова начинается с ПРО. Отключить автопродление можно в профиле.';
+      ', попробуем один раз списать 490 ₽ за 30 дней ПЛЮС. За один период проходит одна оплата. Следующее продление снова начинается с ПРО. Отключить автопродление можно в профиле.';
   }
   return 'Auto-renewal with a saved payment method: 990 ₽ for 30 days of PRO. If YooKassa definitively declines the payment ' + condition +
-    ', we make one attempt to charge 490 ₽ for 30 days of PLUS.' +
-    (generalDecline ? ' We send a notice at least three days before charging.' : '') +
-    ' Only one payment succeeds per period. The next renewal starts with PRO again. You can turn off auto-renewal in your profile.';
-}
-
-async function acceptUpdatedRenewalTerms(button){
-  const flex = SUB?.subscription?.flexible_renewal;
-  const version = flex?.general_decline_terms_version;
-  if(version !== GENERAL_DECLINE_TERMS_VERSION || button.disabled) return;
-  if(!window.confirm(combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), version))) return;
-  button.disabled = true;
-  try{
-    const response = await api('/subscription/flexible-renewal/consent', 'POST', {
-      terms_version: version, pro_amount: flex.pro_amount, plus_amount: flex.plus_amount, accepted: true
-    }, true);
-    if(response?.success){
-      await loadProfileSub();
-    }else{
-      toast(tt(response?.detail === 'renewal_in_progress' ? 'sub_switch_busy' : 'err'));
-    }
-  }finally{
-    button.disabled = false;
-  }
+    ', we make one attempt to charge 490 ₽ for 30 days of PLUS. Only one payment succeeds per period. The next renewal starts with PRO again. You can turn off auto-renewal in your profile.';
 }
 
 async function disableLegacyFallback(button){
@@ -9497,13 +9467,6 @@ function fnPickTier(plan, record = true){
   if(energy > 0) extras.push(ru ? 'Энергия для чата: ' + fmtNum(energy) : 'Chat energy: ' + fmtNum(energy));
   document.getElementById('fn-offer-extras').textContent = extras.join('  ·  ');
   document.getElementById('fn-checkout-title').textContent = ru ? 'Оформление' : 'Checkout';
-  const renewalSummary = document.getElementById('fn-renewal-summary');
-  if(renewalSummary){
-    const renewal = FN.plans?.[plan];
-    const version = renewal?.general_decline_terms_version || renewal?.renewal_terms_version;
-    renewalSummary.textContent = version ? combinedRenewalDisclosure(ru, version) : '';
-    renewalSummary.hidden = !version;
-  }
   if(record && window.neoUxRec) window.neoUxRec('tier_pick', plan + ':' + price);
 }
 
@@ -9581,7 +9544,6 @@ function funnelCheckoutHtml(errText, topics = ''){
               placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err"
               oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on')">
           </div>
-          <p class="label" id="fn-renewal-summary" hidden></p>
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
