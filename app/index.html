@@ -9428,6 +9428,8 @@ function fnPickTier(plan, record = true){
   FN_SELECTED_PLAN = plan;
   const ru = FN_RU();
   const amount = fmtNum(price) + ' ₽';
+  const tierPrice = document.getElementById('fn-tier-total-' + plan)?.querySelector('[data-fn-price]');
+  if(tierPrice) tierPrice.textContent = amount;
   const matrixChapters = !!document.querySelector('#fn-fog .mx-chapters');
   document.getElementById('fn-submit-btn').textContent = (ru ? 'Перейти к оплате · ' : 'Continue to payment · ') + amount;
   document.getElementById('fn-unlock-btn').textContent = plan === 'pro'
