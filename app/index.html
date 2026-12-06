@@ -4826,6 +4826,8 @@ function renderSubSheet(){
     const nextLine = !hasPm
       ? esc(tt('pm_none_note'))
       : paused ? esc(tt('pm_pause_note'))
+      : flex.awaiting_notice ? esc((S.lang || 'ru').startsWith('ru')
+          ? 'Дата списания появится после отправки уведомления.' : 'The charge date will appear after the advance notice is sent.')
       : ended && sub.autopay && sub.next_charge_amount > 0 ? esc(tt('pm_due'))
       : ((sub.next_charge_at && sub.next_charge_amount)
           ? esc(tt('pm_next').replace('{date}', nextStr).replace('{sum}', Math.round(sub.next_charge_amount)))
@@ -4839,7 +4841,9 @@ function renderSubSheet(){
         <input type="checkbox" id="sub-autopay-cb" ${sub.autopay ? 'checked' : ''} ${canToggle ? '' : 'disabled'} onchange="toggleAutopay(this.checked)">
         <span class="label">${esc(tt('pm_autopay_cb'))}</span>
       </label>
-      ${flex.accepted ? `<div class="label" style="margin-top:10px">${esc(combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru')))}</div>` : ''}
+      ${flex.accepted ? `<div class="label" style="margin-top:10px">${esc(combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), flex.accepted_terms_version))}</div>` : ''}
+      ${sub.autopay && flex.available && flex.general_decline_terms_version
+          && flex.accepted_terms_version !== flex.general_decline_terms_version ? `<button type="button" class="btn btn-quiet btn-sm" style="margin-top:10px" onclick="acceptUpdatedRenewalTerms(this)">${esc((S.lang || 'ru').startsWith('ru') ? 'Обновить условия гибкого продления' : 'Update flexible renewal terms')}</button>` : ''}
       ${flex.legacy_terms ? `<button type="button" class="btn btn-quiet btn-sm" style="margin-top:10px" onclick="disableLegacyFallback(this)">${esc((S.lang || 'ru').startsWith('ru') ? 'Отключить резервное списание' : 'Disable fallback charge')}</button>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
         <button class="btn btn-quiet btn-sm" ${hasPm ? '' : 'disabled'} onclick="unbindPaymentMethod()">${esc(tt('pm_unbind_btn'))}</button>
@@ -5020,8 +5024,8 @@ async function toggleAutopay(on){
     const ended = new Date(sub.expires_at).getTime() <= Date.now();
     const flex = sub.flexible_renewal;
     const version = sub.plan === 'pro' && period === 'month' && Number(amount) === 990 && !sub.scheduled_plus_price
-      ? flex?.combined_terms_version : null;
-    const message = version ? combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'))
+      ? (flex?.general_decline_terms_version || flex?.combined_terms_version) : null;
+    const message = version ? combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), version)
       : tt(ended ? 'pm_resume_expired' : 'pm_resume_confirm')
           .replace('{sum}', amount.toLocaleString(S.lang || 'ru'))
           .replace('{per}', tt(period === 'year' ? 'per_year' : 'per_month'));
@@ -5046,10 +5050,43 @@ async function toggleAutopay(on){
   cb.disabled = false;
 }
 
-function combinedRenewalDisclosure(ru){
-  return ru
-    ? 'Автопродление при сохранённом способе оплаты: 990 ₽ за 30 дней ПРО. Если ЮKassa окончательно отклонит оплату из-за нехватки средств, попробуем один раз списать 490 ₽ за 30 дней ПЛЮС. За один период проходит одна оплата. Следующее продление снова начинается с ПРО. Отключить автопродление можно в профиле.'
-    : 'Auto-renewal with a saved payment method: 990 ₽ for 30 days of PRO. If YooKassa definitively declines the payment due to insufficient funds, we make one attempt to charge 490 ₽ for 30 days of PLUS. Only one payment succeeds per period. The next renewal starts with PRO again. You can turn off auto-renewal in your profile.';
+const GENERAL_DECLINE_TERMS_VERSION = '2026-12-06-flex-v3';
+
+function combinedRenewalDisclosure(ru, version){
+  const generalDecline = version === GENERAL_DECLINE_TERMS_VERSION;
+  const condition = ru
+    ? (generalDecline ? 'из-за нехватки средств или с общим отказом без уточнения причины' : 'из-за нехватки средств')
+    : (generalDecline ? 'due to insufficient funds or with a general decline' : 'due to insufficient funds');
+  if(ru){
+    return 'Автопродление при сохранённом способе оплаты: 990 ₽ за 30 дней ПРО. Если ЮKassa окончательно отклонит оплату ' + condition +
+      ', попробуем один раз списать 490 ₽ за 30 дней ПЛЮС.' +
+      (generalDecline ? ' Перед списанием отправим уведомление не менее чем за три дня.' : '') +
+      ' За один период проходит одна оплата. Следующее продление снова начинается с ПРО. Отключить автопродление можно в профиле.';
+  }
+  return 'Auto-renewal with a saved payment method: 990 ₽ for 30 days of PRO. If YooKassa definitively declines the payment ' + condition +
+    ', we make one attempt to charge 490 ₽ for 30 days of PLUS.' +
+    (generalDecline ? ' We send a notice at least three days before charging.' : '') +
+    ' Only one payment succeeds per period. The next renewal starts with PRO again. You can turn off auto-renewal in your profile.';
+}
+
+async function acceptUpdatedRenewalTerms(button){
+  const flex = SUB?.subscription?.flexible_renewal;
+  const version = flex?.general_decline_terms_version;
+  if(version !== GENERAL_DECLINE_TERMS_VERSION || button.disabled) return;
+  if(!window.confirm(combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), version))) return;
+  button.disabled = true;
+  try{
+    const response = await api('/subscription/flexible-renewal/consent', 'POST', {
+      terms_version: version, pro_amount: flex.pro_amount, plus_amount: flex.plus_amount, accepted: true
+    }, true);
+    if(response?.success){
+      await loadProfileSub();
+    }else{
+      toast(tt(response?.detail === 'renewal_in_progress' ? 'sub_switch_busy' : 'err'));
+    }
+  }finally{
+    button.disabled = false;
+  }
 }
 
 async function disableLegacyFallback(button){
@@ -5079,11 +5116,12 @@ function showSubTerms(){
   ov.onclick = function(e){ if(e.target === ov) ov.remove(); };
   ov.innerHTML = '<div style="background:var(--panel,#12172b);color:inherit;max-width:640px;width:100%;max-height:86vh;overflow:auto;border-radius:18px 18px 0 0;padding:22px 20px 30px;line-height:1.55;font-size:14px">' +
     '<div class="h3" style="margin-bottom:4px">Условия подписки NEOTARO</div>' +
-    '<div class="label" style="margin-bottom:14px">Редакция от 4 декабря 2026</div>' +
+    '<div class="label" style="margin-bottom:14px">Условия действуют в редакции, которую вы подтвердили</div>' +
     '<p><b>Что входит.</b> Подписка даёт доступ к закрытым разделам NEOTARO и начисление энергии каждый период. Состав тарифов и цены указаны на экране тарифов.</p>' +
     '<p><b>Стоимость и периодичность.</b> Сумма и срок (месяц или год) показываются до оплаты. Оплата проводится через ЮKassa; реквизиты карты сервис не получает и не хранит.</p>' +
     '<p><b>Автопродление.</b> Если вы подключили автопродление, сумма, срок и порядок повторных попыток зависят от подтверждённых условий. За один период допускается до шести циклов, включая первый.</p>' +
-    '<p>' + esc(combinedRenewalDisclosure(true)) + ' Полные условия описаны в <a href="/soglashenie/#p6-flex">оферте</a>.</p>' +
+    '<p>' + esc(combinedRenewalDisclosure(true, SUB?.subscription?.flexible_renewal?.accepted_terms_version
+      || SUB?.general_decline_terms_version)) + ' Полные условия описаны в <a href="/soglashenie/#p6-flex">оферте</a>.</p>' +
     '<p><b>Отмена и отвязка карты.</b> Отключить автопродление и отвязать способ оплаты можно самостоятельно и в любой момент: Профиль → Подписка → Способ оплаты → Отвязать. Обращаться в поддержку для этого не нужно. После отмены доступ сохраняется до конца уже оплаченного периода.</p>' +
     '<p><b>Возврат.</b> Если списание произошло ошибочно или сервис был недоступен, напишите нам — разберёмся и вернём средства.</p>' +
     '<p><b>Контакты.</b> support@neotaro.ru, Телеграм: @neurotarot_supportbot</p>' +
@@ -8036,9 +8074,9 @@ async function subscribeCheckout(plan, period, amount, recurring){
   if(recurring && !preservesPlus){
     const per = period === 'year' ? tt('per_year') : tt('per_month');
     if(plan === 'pro' && period === 'month' && Number(amount) === 990){
-      renewalTermsVersion = current.renewal_terms_version;
+      renewalTermsVersion = current.general_decline_terms_version || current.renewal_terms_version;
     }
-    const message = renewalTermsVersion ? combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'))
+    const message = renewalTermsVersion ? combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), renewalTermsVersion)
       : tt('sub_recurring_consent').replace('{per}', per);
     if(!confirm(message)) return;
   }
@@ -9459,6 +9497,13 @@ function fnPickTier(plan, record = true){
   if(energy > 0) extras.push(ru ? 'Энергия для чата: ' + fmtNum(energy) : 'Chat energy: ' + fmtNum(energy));
   document.getElementById('fn-offer-extras').textContent = extras.join('  ·  ');
   document.getElementById('fn-checkout-title').textContent = ru ? 'Оформление' : 'Checkout';
+  const renewalSummary = document.getElementById('fn-renewal-summary');
+  if(renewalSummary){
+    const renewal = FN.plans?.[plan];
+    const version = renewal?.general_decline_terms_version || renewal?.renewal_terms_version;
+    renewalSummary.textContent = version ? combinedRenewalDisclosure(ru, version) : '';
+    renewalSummary.hidden = !version;
+  }
   if(record && window.neoUxRec) window.neoUxRec('tier_pick', plan + ':' + price);
 }
 
@@ -9536,6 +9581,7 @@ function funnelCheckoutHtml(errText, topics = ''){
               placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err"
               oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on')">
           </div>
+          <p class="label" id="fn-renewal-summary" hidden></p>
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
@@ -9830,7 +9876,8 @@ async function funnelPay(plan){
   try{
     d = await api('/funnel/checkout', 'POST', {
       spread_id: id, view_key: key, email, plan, expected_amount: price, agree,
-      renewal_terms_version: FN.plans?.[plan]?.renewal_terms_version, utm: fnUtm()
+      renewal_terms_version: FN.plans?.[plan]?.general_decline_terms_version || FN.plans?.[plan]?.renewal_terms_version,
+      utm: fnUtm()
     }, true);
   }catch(e){
     d = null;
