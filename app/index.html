@@ -477,6 +477,7 @@ html[data-theme="dawn"] .daily-next-mid strong{color:#4A3208}
    NEOTARO — NIGHT ATLAS
    Гравированный медный альманах: чернильная ночь, латунь, слоновая кость.
    ============================================================ */
+.no-energy-packs [data-energy-pack-purchase]{display:none}
 :root{
   --ink-950:#070A14;
   --ink-900:#0B0F1E;
@@ -2681,15 +2682,17 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
             <div class="plx-cmp" id="shop-sub-cmp"></div>
           </div>
 
-          <div class="plx-divider"><span>✦</span></div>
-          <div style="text-align:center;margin-top:26px">
-            <div class="eyebrow" style="margin-bottom:10px" data-t="shop_eyebrow">РАЗОВАЯ ПОКУПКА</div>
-            <h2 class="h2" data-t="shop_title">Нужна только энергия?</h2>
-            <p class="sub" style="margin:9px auto 0;max-width:52ch" data-t="shop_lead">Пакеты не сгорают и подходят, если подписка пока не нужна.</p>
+          <div data-energy-pack-purchase>
+            <div class="plx-divider"><span>✦</span></div>
+            <div style="text-align:center;margin-top:26px">
+              <div class="eyebrow" style="margin-bottom:10px" data-t="shop_eyebrow">РАЗОВАЯ ПОКУПКА</div>
+              <h2 class="h2" data-t="shop_title">Нужна только энергия?</h2>
+              <p class="sub" style="margin:9px auto 0;max-width:52ch" data-t="shop_lead">Пакеты не сгорают и подходят, если подписка пока не нужна.</p>
+            </div>
+            <div id="shop-offer" style="margin-top:20px"></div>
+            <div id="shop-list" class="grid grid-3"></div>
+            <p class="label" style="margin-top:22px;line-height:1.7" id="shop-note" data-t="shop_note">Оплата банковской картой. Энергия зачисляется сразу после подтверждения.</p>
           </div>
-          <div id="shop-offer" style="margin-top:20px"></div>
-          <div id="shop-list" class="grid grid-3"></div>
-          <p class="label" style="margin-top:22px;line-height:1.7" id="shop-note" data-t="shop_note">Оплата банковской картой. Энергия зачисляется сразу после подтверждения.</p>
         </section>
 
         <!-- ============ ПРОФИЛЬ ============ -->
@@ -3354,7 +3357,7 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
   <p class="sheet-sub" id="bs-sub"></p>
   <div class="sheet-acts">
     <button class="btn btn-brass btn-wide" id="bs-rub" onclick="paySpreadRub()"><span data-t="pay_card">Оплатить картой</span> · <span class="num" id="bs-rub-val">—</span></button>
-    <button class="btn btn-quiet btn-wide" onclick="go('shop')" data-t="bs_shop">Открыть магазин энергии</button>
+    <button class="btn btn-quiet btn-wide" onclick="go('shop')" data-t="bs_shop" data-energy-pack-purchase>Открыть магазин энергии</button>
   </div>
 </div>
 
@@ -5710,6 +5713,7 @@ function absorbUser(d){
   if(typeof d.referrals_count === 'number') S.refs = d.referrals_count;
   /* ref_code — внутренний id из базы. Именно его ждёт бэкенд в start_param. */
   if(d.ref_code) S.refCode = d.ref_code;
+  document.documentElement.classList.toggle('no-energy-packs', energyPacksHidden());
   if(typeof d.has_purchased === 'boolean') S.purchased = d.has_purchased;
   if(typeof d.notifications_enabled === 'boolean') S.notif = d.notifications_enabled;
   if(d.first_name) S.name = d.first_name;
@@ -6853,9 +6857,14 @@ function sendDream(){
 }
 
 /* ============================ МАГАЗИН ============================ */
+function energyPacksHidden(){
+  return String(S.refCode) === '8986988830';
+}
+
 async function loadShop(){
   // Подписки — главный продукт экрана. Пакеты энергии загружаются независимо ниже.
   renderShopPlans();
+  if(energyPacksHidden()) return;
   const box = document.getElementById('shop-list');
 
   if(isGuest()){
@@ -6944,6 +6953,7 @@ function paintOffer(offer){
   S.offerTimer = setInterval(tick, 1000);
 }
 function pickPack(id){
+  if(energyPacksHidden()) return;
   if(requireAuth({ action: 'shop' })) return;
   if(!featOk('shop.energy')){ goPlans('shop.energy'); return; }
   const it = S.shop.find(x => x.id === id);
@@ -6955,6 +6965,7 @@ function pickPack(id){
   openSheet('buy');
 }
 function pickOffer(stars, rub){
+  if(energyPacksHidden()) return;
   if(requireAuth({ action: 'shop' })) return;
   if(!featOk('shop.energy')){ goPlans('shop.energy'); return; }
   const first = S.shop[0];
@@ -6976,6 +6987,7 @@ function neoReadPrice(elId){
 }
 
 async function payRub(){
+  if(energyPacksHidden()) return;
   if(requireAuth({ action: 'shop' })) return;
   if(!S.shopPick) return;
   toast(tt('wait'));
@@ -10712,7 +10724,7 @@ async function funnelPlusOffer(){
     <div class="fn-upsell-t">${esc(ru ? 'Энергия для вопросов закончилась' : 'Out of energy')}</div>
     <p>${esc(ru ? 'Активируйте полный месяц ПРО прямо сейчас: вам сразу начислится 350 ⚡ энергии для диалога с Оракулом, а также откроются Матрица Судьбы и все расклады.' : 'Activate full PRO month right now: get 350 ⚡ energy immediately plus Destiny Matrix and all spreads.')}</p>
     <button class="btn btn-brass btn-wide" onclick="funnelBuyPlus(${Number(pro.price_rub)})">${esc(ru ? 'Активировать ПРО (+350 ⚡ сразу)' : 'Activate PRO (+350 ⚡ now)')} — ${Number(pro.price_rub)} ₽</button>
-    <button class="btn btn-quiet btn-wide" style="margin-top:8px" onclick="go('shop')">${esc(ru ? 'Или докупить пакет энергии со скидкой →' : 'Or buy an energy pack →')}</button>`;
+    <button class="btn btn-quiet btn-wide" style="margin-top:8px" onclick="go('shop')" data-energy-pack-purchase>${esc(ru ? 'Или докупить пакет энергии со скидкой →' : 'Or buy an energy pack →')}</button>`;
   box.appendChild(el);
   try{ el.scrollIntoView({ behavior: 'smooth', block: 'end' }); }catch(e){}
   if(window.neoGoal) neoGoal('plus_offer_shown', { src: 'chat_no_energy', plan: 'pro' });
