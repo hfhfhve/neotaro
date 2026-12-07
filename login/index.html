@@ -479,6 +479,7 @@ const ERRS = {
   too_many_attempts:'Слишком много попыток входа. Повторите через 15 минут.',
   user_not_found:'Аккаунт с такой почтой не найден.',
   already_verified:'Почта уже подтверждена — просто войдите.',
+  email_verification_required:'Войдите по коду из письма. Укажите тот же адрес, что в Google.',
   network:'Сервер не ответил. Проверьте соединение и повторите.'
 };
 
@@ -584,6 +585,9 @@ async function post(endpoint, body){
     });
     d.status = r.status;
     let data = await r.json();
+    if(endpoint === '/auth/google' && r.status === 409 && data?.detail === 'email_verification_required'){
+      return { success: false, message: data.detail };
+    }
     if(!r.ok){
       const e = new Error('HTTP error');
       e.authDiagnostic = { ...d, kind:'http', ms:Math.round(performance.now()-started) };
@@ -756,6 +760,12 @@ async function socialVerify(endpoint, body){
   try {
     const d = await post(endpoint, body);
     if(d.success && d.token){ enter(d, 'register', { method: 'google' }); return; }
+    if(d.message === 'email_verification_required'){
+      aScreen('register');
+      err(d.message);
+      document.getElementById('rg-email').focus();
+      return;
+    }
     msg('Войти не удалось. Попробуйте другой способ.', 'err');
   } catch(e){ reportAuthError(e); }
   finally { busy(false); }
