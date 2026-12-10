@@ -1399,6 +1399,7 @@ html[data-theme="dawn"] .th-sw i{border-color:rgba(36,31,22,.18)}
 .yn-s-card{display:flex;gap:16px;align-items:center;padding:14px;border-radius:16px;border:1px solid var(--line-soft);background:rgba(217,174,95,.05);margin-bottom:16px}
 .yn-s-img{width:78px;aspect-ratio:7/12;object-fit:cover;border-radius:9px;flex:none;box-shadow:0 10px 26px rgba(0,0,0,.35)}
 .yn-s-img[hidden]{display:none!important}
+#sheet-support [hidden]{display:none!important}
 .yn-s-meta{min-width:0}
 .yn-s-pill{display:inline-flex;align-items:center;gap:7px;font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--mist)}
 .yn-s-pill i{width:7px;height:7px;border-radius:50%;background:var(--gold)}
@@ -3327,6 +3328,21 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
   </div>
   <button class="btn btn-brass btn-wide" type="button" id="yn-s-cta" onclick="ynUnlock()">Узнать сроки и спросить →</button>
   <button class="btn btn-quiet btn-wide yn-s-later" type="button" onclick="closeSheets()">Посмотреть кабинет</button>
+</div>
+
+<div class="sheet ym-hide-content" id="sheet-support" role="dialog" aria-labelledby="support-title" data-clarity-mask="true">
+  <div class="sheet-grip"></div>
+  <h3 id="support-title">Поддержка NeoTaro</h3>
+  <p class="sheet-sub" id="support-link-status" aria-live="polite"></p>
+  <a class="btn btn-brass btn-wide" id="support-telegram-link" target="_blank" rel="noopener noreferrer" hidden>Открыть Telegram</a>
+  <form id="support-code-form" onsubmit="confirmSupportLink(event)" hidden>
+    <input class="field" id="support-link-code" type="password" inputmode="numeric" autocomplete="off"
+           aria-label="Код из бота" placeholder="Код из бота" maxlength="8" required>
+    <div class="sheet-acts">
+      <button class="btn btn-line btn-wide" id="support-confirm-btn" type="submit">Подтвердить привязку</button>
+    </div>
+  </form>
+  <button class="btn btn-quiet btn-wide" id="support-new-link" onclick="loadSupportLink(true)" hidden>Новая ссылка</button>
 </div>
 
 <div class="sheet" id="sheet-bonus">
@@ -5606,7 +5622,105 @@ function logout(){
   if(bridge.isWeb){ location.replace(AUTH_REDIRECT_URL); return; }
   location.reload();
 }
-function openSupport(){ if(window.neoGoal) neoGoal('support_open'); /* neotaro-goal */ bridge.openTelegram(SUPPORT_LINK); }
+let supportLinkToken = null;
+let supportLinkRequest = 0;
+
+function supportLinkText(ru, en){
+  return (S.lang || 'ru').startsWith('ru') ? ru : en;
+}
+
+function openSupport(){
+  if(window.neoGoal) neoGoal('support_open'); /* neotaro-goal */
+  if(bridge.isTG || isGuest()){
+    bridge.openTelegram(SUPPORT_LINK);
+    return;
+  }
+  openSheet('support');
+  loadSupportLink(false);
+}
+
+async function loadSupportLink(newLink){
+  const request = ++supportLinkRequest;
+  supportLinkToken = null;
+  const status = document.getElementById('support-link-status');
+  const link = document.getElementById('support-telegram-link');
+  const form = document.getElementById('support-code-form');
+  const retry = document.getElementById('support-new-link');
+  const input = document.getElementById('support-link-code');
+  const confirm = document.getElementById('support-confirm-btn');
+  document.getElementById('support-title').textContent = supportLinkText('Поддержка NeoTaro', 'NeoTaro Support');
+  link.textContent = supportLinkText('Открыть Telegram', 'Open Telegram');
+  retry.textContent = supportLinkText('Получить новую ссылку', 'Get a new link');
+  confirm.textContent = supportLinkText('Подтвердить привязку', 'Confirm link');
+  confirm.disabled = false;
+  input.placeholder = supportLinkText('Код из бота', 'Code from the bot');
+  input.setAttribute('aria-label', input.placeholder);
+  input.value = '';
+  status.textContent = supportLinkText('Готовим ссылку…', 'Preparing the link…');
+  link.href = SUPPORT_LINK;
+  link.hidden = form.hidden = retry.hidden = true;
+
+  const result = await api('/support/link', 'POST', {new_link: newLink}, true);
+  if(request !== supportLinkRequest) return;
+  link.hidden = false;
+  if(result?.linked){
+    status.textContent = supportLinkText('Откройте бота и создайте обращение.', 'Open the bot and create a ticket.');
+    if(!result.native){
+      retry.textContent = supportLinkText('Привязать другой Telegram', 'Link another Telegram account');
+      retry.hidden = false;
+    }
+    return;
+  }
+  retry.hidden = false;
+  if(!/^[A-Za-z0-9_-]{32}$/.test(result?.token || '')){
+    status.textContent = supportLinkText(
+      'Ссылка для привязки недоступна. Можно написать в поддержку напрямую.',
+      'The account-linking URL is unavailable. You can still open support directly.'
+    );
+    return;
+  }
+  supportLinkToken = result.token;
+  link.href = SUPPORT_LINK + '?start=neo_' + supportLinkToken;
+  form.hidden = false;
+  status.textContent = supportLinkText(
+    'Нажмите «Старт» в Telegram, затем введите код из бота здесь. После подтверждения создайте обращение в боте.',
+    'Press Start in Telegram, then enter the bot’s code here. Create your ticket in the bot after confirming.'
+  );
+}
+
+async function confirmSupportLink(event){
+  event.preventDefault();
+  const input = document.getElementById('support-link-code');
+  const status = document.getElementById('support-link-status');
+  const confirm = document.getElementById('support-confirm-btn');
+  const token = supportLinkToken;
+  const code = input.value.trim();
+  if(!token || !/^[0-9]{8}$/.test(code)){
+    status.textContent = supportLinkText('Введите 8 цифр из сообщения бота.', 'Enter the 8 digits from the bot.');
+    return;
+  }
+  confirm.disabled = true;
+  const result = await api('/support/link/confirm', 'POST', {token, code}, true);
+  if(token !== supportLinkToken) return;
+  confirm.disabled = false;
+  if(!result?.success){
+    status.textContent = supportLinkText(
+      'Код не подошёл или ссылка устарела. Проверьте код либо получите новую ссылку.',
+      'The code did not match or the link expired. Check the code or get a new link.'
+    );
+    return;
+  }
+
+  supportLinkToken = null;
+  input.value = '';
+  document.getElementById('support-code-form').hidden = true;
+  document.getElementById('support-new-link').hidden = true;
+  document.getElementById('support-telegram-link').href = SUPPORT_LINK;
+  status.textContent = supportLinkText(
+    'Аккаунт привязан. Теперь создайте обращение в Telegram.',
+    'Account linked. You can now create a ticket in Telegram.'
+  );
+}
 
 /* ---------- радар оплаты ---------- */
 /* meta = { goal, price, kind, item } — чтобы в Метрику ушла сумма, а не голый факт оплаты. */
