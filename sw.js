@@ -5,8 +5,8 @@
    опасно — люди застрянут на старой версии.
    ============================================================ */
 
-const SW_VERSION = 'neotaro-v5';
-const SHELL_CACHE = 'neotaro-shell-v5';
+const SW_VERSION = 'neotaro-v6';
+const SHELL_CACHE = 'neotaro-shell-v6';
 
 /* Что держим на случай обрыва связи. Только оболочка и иконки,
    никаких данных пользователя. */

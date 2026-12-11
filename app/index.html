@@ -2435,7 +2435,7 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
         Проверить подключение сейчас ↻
       </button>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a href="mailto:support@neotaro.ru" class="btn btn-line btn-sm" style="flex:1;text-decoration:none">
+        <a href="https://e.mail.ru/compose/?mailto=mailto%3Asupport%40neotaro.ru" target="_blank" rel="noopener noreferrer" class="btn btn-line btn-sm" style="flex:1;text-decoration:none">
           Написать в поддержку
         </a>
         <a href="https://t.me/CosmicAstroTarot" target="_blank" rel="noopener" class="btn btn-quiet btn-sm" style="flex:1;text-decoration:none">
@@ -2782,7 +2782,7 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
               <span class="mid"><strong data-t="pf_settings">Настройки</strong><span data-t="pf_settings_hint">Имя, тон и длина ответов, язык, оформление</span></span>
               <span class="end">→</span>
             </button>
-            <a class="rowcard" href="mailto:support@neotaro.ru" onclick="trackSupportOpen()">
+            <a class="rowcard" href="https://e.mail.ru/compose/?mailto=mailto%3Asupport%40neotaro.ru" target="_blank" rel="noopener noreferrer" onclick="trackSupportOpen()">
               <span class="idx"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.2" y="5.6" width="17.6" height="12.8" rx="2"/><path d="M3.6 7l8.4 6 8.4-6"/></svg></span>
               <span class="mid"><strong data-t="pf_support">Написать в поддержку</strong><span>support@neotaro.ru</span></span>
               <span class="end">→</span>
@@ -3530,6 +3530,7 @@ const API_URL = "https://api.neotaro.ru/api";
 const SITE_URL = "/";
 const BOT_LINK = "https://t.me/tarot_neurobot";
 const SUPPORT_EMAIL = "support@neotaro.ru";
+const SUPPORT_COMPOSE_URL = "https://e.mail.ru/compose/?mailto=" + encodeURIComponent("mailto:" + SUPPORT_EMAIL);
 const ADMIN_IDS = [6546116205, 7672744848];
 
 /* ---------- словарь интерфейса ---------- */
@@ -5090,7 +5091,7 @@ function showSubTerms(){
       || SUB?.general_decline_terms_version)) + ' Полные условия описаны в <a href="/soglashenie/#p6-flex">оферте</a>.</p>' +
     '<p><b>Отмена и отвязка карты.</b> Отключить автопродление и отвязать способ оплаты можно самостоятельно и в любой момент: Профиль → Подписка → Способ оплаты → Отвязать. Обращаться в поддержку для этого не нужно. После отмены доступ сохраняется до конца уже оплаченного периода.</p>' +
     '<p><b>Возврат.</b> Если списание произошло ошибочно или сервис был недоступен, напишите нам — разберёмся и вернём средства.</p>' +
-    '<p><b>Контакты.</b> <a href="mailto:' + SUPPORT_EMAIL + '">' + SUPPORT_EMAIL + '</a></p>' +
+    '<p><b>Контакты.</b> <a href="' + SUPPORT_COMPOSE_URL + '" target="_blank" rel="noopener noreferrer">' + SUPPORT_EMAIL + '</a></p>' +
     '<button class="btn btn-line btn-wide" style="margin-top:16px" onclick="document.getElementById(\'sub-terms-ov\').remove()">Закрыть</button>' +
     '</div>';
   document.body.appendChild(ov);
@@ -6744,7 +6745,7 @@ function renderChat(){
           LANGUAGE:['pf_lang',"openSheet('lang')"]
         }[hit[1]];
         if(hit[1] === 'SUPPORT'){
-          act = `<div class="msg-act"><a class="btn btn-line btn-sm" href="mailto:${SUPPORT_EMAIL}" onclick="trackSupportOpen()">${esc(tt('pf_support'))}</a></div>`;
+          act = `<div class="msg-act"><a class="btn btn-line btn-sm" href="${SUPPORT_COMPOSE_URL}" target="_blank" rel="noopener noreferrer" onclick="trackSupportOpen()">${esc(tt('pf_support'))}</a></div>`;
         }else if(map){
           act = `<div class="msg-act"><button class="btn btn-line btn-sm" onclick="${map[1]}">${esc(tt(map[0]))}</button></div>`;
         }
