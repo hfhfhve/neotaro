@@ -7933,44 +7933,41 @@ function paintPlans(){
   const cardsBox = document.getElementById('shop-sub-plans');
   if(cardsBox){
     cardsBox.innerHTML = paidPlans.map(function(p){
-      const isCur = p.code === cur;
-      if(p.catalog){
-        const period = S.per;
-        const amount = p.catalog.prices[period];
-        if(!amount) return '';
-        const days = p.catalog.days[period];
-        const active = p.code === cur && d.access?.paid_term;
-        const schedulePlus = p.code === 'plus' && cur === 'pro' && d.access?.paid_term;
-        const ru = (S.lang || 'ru').startsWith('ru');
-        return `<div class="plx-card${p.best ? ' best' : ''}"><div class="plx-name">${esc(p.title)}</div>
-          <div class="plx-price"><span class="num">${fmtNum(amount)}</span><span class="cur"> ₽</span><span class="per">${esc(periodLabels[period])}</span></div>
-          <div class="plx-bill">${days} ${ru ? 'дн. доступа' : 'days of access'}</div>
-          ${p.monthly_energy ? `<div class="plx-bill">${esc(tt('pl_energy_mo').replace('{n}', p.monthly_energy))}</div>` : ''}
-          ${active ? `<div class="plx-current">${esc(tt('pl_current'))}</div>` : `<button type="button" class="btn btn-brass btn-wide" onclick="astroSubscribe(this.dataset.plan)" data-plan="${esc(p.code)}">${esc(tt(schedulePlus ? 'sub_switch_schedule' : 'as_plan_open'))}</button>`}
-          </div>`;
-      }
-      const yearly = S.per === 'year' && p.price_rub_year;
-      const price = yearly ? Math.round(p.year_month_rub || (p.price_rub_year / 12)) : Math.round(p.price_rub);
-      const scheduledChange = !yearly && p.code === 'plus' && cur === 'pro' && d.access?.paid_term;
-      const saved = yearly ? Math.max(0, Math.round(p.price_rub * 12 - p.price_rub_year)) : 0;
-      const bill = yearly
-        ? esc(tt('pl_year_note').replace('{sum}', Math.round(p.price_rub_year)))
-        : (p.trial_days ? esc(tt('pl_trial').replace('{n}', p.trial_days)) : '');
+      const catalog = p.catalog;
+      const period = S.per;
+      const yearly = period === 'year' && p.price_rub_year;
+      const price = catalog ? catalog.prices[period]
+        : yearly ? Math.round(p.year_month_rub || p.price_rub_year / 12) : Math.round(p.price_rub);
+      if(!Number.isFinite(price) || price <= 0) return '';
+      const isCur = p.code === cur && (!catalog || d.access?.paid_term);
+      const scheduledChange = (catalog || !yearly) && p.code === 'plus' && cur === 'pro' && d.access?.paid_term;
+      const weeks = { week: 1, month: 4, year: 48 }[period];
+      const referencePrice = catalog ? catalog.prices.week * weeks : (yearly ? p.price_rub : 0);
+      const saved = catalog ? Math.max(0, Math.round(referencePrice - price))
+        : yearly ? Math.max(0, Math.round(p.price_rub * 12 - p.price_rub_year)) : 0;
+      const showReference = catalog ? saved > 0 : Boolean(yearly);
+      const unit = catalog ? periodLabels[period] : tt('pl_month');
+      const days = catalog?.days[period];
+      const ru = (S.lang || 'ru').startsWith('ru');
+      const bill = days ? days + (ru ? ' дн. доступа' : ' days of access')
+        : yearly ? tt('pl_year_note').replace('{sum}', Math.round(p.price_rub_year))
+        : p.trial_days ? tt('pl_trial').replace('{n}', p.trial_days) : '';
       const hl = planHighlights(p.code, p.code === 'pro' ? 'plus' : 'free', 4);
       return '<div class="plx-card' + (p.best ? ' best' : '') + '">' +
         (p.best ? '<span class="plx-ribbon">' + esc(tt('as_plan_best')) + '</span>' : '') +
         '<div class="plx-name">' + esc(p.title) + '</div>' +
         '<div class="plx-price">' +
-          (yearly ? '<span class="plx-old">' + Math.round(p.price_rub) + ' \u20bd</span>' : '') +
-          '<span class="num">' + price + '</span><span class="cur">\u20bd</span><span class="per">' + esc(tt('pl_month')) + '</span></div>' +
-        '<div class="plx-bill">' + bill + '</div>' +
-        /* Главное содержание подписки — энергия. Число приходит из БД. */
+          (showReference ? '<span class="plx-old">' + esc(fmtNum(referencePrice)) + ' ₽</span>' : '') +
+          '<span class="num">' + esc(fmtNum(price)) + '</span><span class="cur"> ₽</span>' +
+          '<span class="per">' + esc(unit) + '</span></div>' +
+        '<div class="plx-bill">' + esc(bill) + '</div>' +
         (p.monthly_energy ? '<div class="plx-bill" style="color:var(--brass)">' + esc(tt('pl_energy_mo').replace('{n}', p.monthly_energy)) + '</div>' : '') +
-        (saved > 0 ? '<span class="plx-save">' + esc(tt('pl_save').replace('{sum}', saved)) + '</span>' : '') +
+        (saved > 0 ? '<span class="plx-save">' + esc(tt('pl_save').replace('{sum}', fmtNum(saved))) + '</span>' : '') +
         (hl.length ? '<ul class="plx-hl">' + hl.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') +
         (isCur
           ? '<div class="plx-current">' + esc(tt('pl_current')) + '</div>'
-          : '<button class="btn ' + (p.best ? 'btn-brass' : 'btn-line') + ' btn-wide" onclick="astroSubscribe(\'' + p.code + '\')">' + esc(tt(scheduledChange ? 'sub_switch_schedule' : 'as_plan_open')) + '</button>') +
+          : '<button type="button" class="btn ' + (p.best ? 'btn-brass' : 'btn-line') + ' btn-wide" onclick="astroSubscribe(this.dataset.plan)" data-plan="' + esc(p.code) + '">' +
+            esc(tt(scheduledChange ? 'sub_switch_schedule' : 'as_plan_open')) + '</button>') +
       '</div>';
     }).join('') +
     /* Постоянное уведомление об автопродлении рядом с кнопками оплаты.
