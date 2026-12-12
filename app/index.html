@@ -10994,13 +10994,11 @@ const FUNNEL_FORMS = {
       { id:'x_what', when: a => a.role === 'complicated', type:'chips', req:true, label:'Что происходит', q:'Что у вас происходит?',
         opts: a => [['onoff','Сходимся и расходимся'],['taken', qzG(a,'Он несвободен','Она несвободна')],['distance','Расстояние или пауза'],['status','Непонятный статус']] },
 
-      { id:'q', type:'ask', opt:true, display:true, max:200, label:'Главный вопрос к картам', q:'Что вы больше всего хотите узнать?', hint:'Нажмите на вариант или напишите свой вопрос',
-        sugg: a => {
-          const n = qzN(a), he = qzG(a,'он','она');
-          if(a.role === 'ex') return [`Думает ли ${n} обо мне?`, `Вернётся ли ${he}?`, 'Есть ли у нас будущее?'];
-          if(a.role === 'crush') return [`Нравлюсь ли я ${qzG(a,'ему','ей')}?`, `Сделает ли ${he} первый шаг?`, 'Есть ли у нас шанс?'];
-          return [`Что ${n} на самом деле чувствует ко мне?`, `Что ${he} от меня скрывает?`, 'Куда движутся наши отношения?'];
-        } }
+      { id:'q', type:'area', opt:true, display:true, max:500, label:'Главный вопрос к картам',
+        q:['Что вы хотели бы добавить?', 'Is there anything you’d like to add?'],
+        hint:['Опишите ситуацию своими словами или напишите, что хотите узнать. Этот вопрос можно пропустить.',
+              'Describe the situation in your own words or tell us what you’d like to know. You can skip this question.'],
+        ph:['Расскажите, что между вами происходит…', 'Tell us what’s happening between you…'] }
     ]
   },
 
@@ -11143,8 +11141,11 @@ const FUNNEL_FORMS = {
           ];
         }
       },
-      { id:'q', type:'ask', opt:true, display:true, max:200, when: a => Object.prototype.hasOwnProperty.call(a, 'q'),
-        label:'Главный вопрос к картам', q:'Ваш вопрос о совместимости', ph:'Напишите ваш вопрос' }
+      { id:'q', type:'area', opt:true, display:true, max:500, label:'Главный вопрос к картам',
+        q:['Что ещё важно знать о ваших отношениях?', 'What else should we know about your relationship?'],
+        hint:['Опишите ситуацию своими словами или напишите, что хотите узнать. Этот вопрос можно пропустить.',
+              'Describe the situation in your own words or tell us what you’d like to know. You can skip this question.'],
+        ph:['Расскажите немного о вашей ситуации…', 'Tell us a little about your situation…'] }
     ]
   },
 };
@@ -11445,7 +11446,7 @@ function qzRender(){
         html += `<div class="qz-dlive${liveTx ? ' is-on' : ''}" id="qz-dlive">${liveTx}</div>`;
       }
     } else if(st.type === 'area'){
-      html += `<textarea class="field qz-in" id="qz-in" rows="4" maxlength="${st.max || 500}" placeholder="${esc(qzVal(st.ph, a))}" oninput="qzInput(this.value)">${esc(v || '')}</textarea>`;
+      html += `<textarea class="field qz-in" id="qz-in" rows="4" maxlength="${st.max || 500}" aria-label="${esc(qzVal(st.q, a))}" placeholder="${esc(qzVal(st.ph, a))}" oninput="qzInput(this.value)">${esc(v || '')}</textarea>`;
     } else {
       const sg = st.type === 'ask' ? qzList(st.sugg, a) : [];
       if(sg.length){
@@ -11454,7 +11455,7 @@ function qzRender(){
       const askPh = sg.length ? qzR('Или напишите свой вопрос…', 'Or write your own question…') : qzVal(st.ph, a);
       html += `<input class="field qz-in" id="qz-in" type="text" maxlength="${st.max || 150}" placeholder="${esc(askPh)}" value="${esc(v || '')}" oninput="qzInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();qzNext()}">`;
     }
-    if(st.type !== 'chips' || (last && !(form.compat && st.id === 'pain'))){
+    if(st.type !== 'chips' || last){
       html += `<button type="button" class="btn btn-brass btn-wide qz-next" onclick="qzNext()">${esc(st.type === 'pair_dates' ? qzR('Продолжить расчёт →', 'Continue →') : nextTx)}</button>`;
     }
     if(st.opt && st.type !== 'chips'){
@@ -11485,10 +11486,6 @@ function qzPick(k){
   QZ.a[st.id] = o.v;
   if(typeof st.after === 'function'){ try{ st.after(QZ.a); }catch(e){} }
   qzSave(); qzRender();
-  if(form.compat && st.id === 'pain'){
-    qzNext();
-    return;
-  }
   if(qzNextIdx(form.steps, QZ.i) !== -1){
     const at = QZ.i;
     setTimeout(() => { if(QZ.i === at) qzAdvance(); }, 220);
@@ -11535,7 +11532,7 @@ function qzSkip(){ const st = qzStep(); if(!st) return; QZ.a[st.id] = ''; qzAdva
 function qzAdvance(){
   const form = qzForm(); if(!form) return;
   const curStep = form.steps[QZ.i];
-  const j = form.compat && curStep?.id === 'pain' ? -1 : qzNextIdx(form.steps, QZ.i);
+  const j = qzNextIdx(form.steps, QZ.i);
   const spread = S.spread;
   if(j === -1 && qzDealing.has(spread)) return;
   if(j === -1 && window.neoGoal && curStep && curStep.type !== 'echo'){
