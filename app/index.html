@@ -2315,7 +2315,6 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 #fn-offer-extras{margin:0;color:var(--brass-pale);font:500 13px/1.5 var(--sans)}
 #fn-offer-extras:empty{display:none}
 #fn-fog .fn-offer-entry{margin:14px 0 0}
-#fn-recurring-label[hidden]{display:none}
 #fn-fog :is(#fn-unlock-btn,#fn-submit-btn){min-height:48px;border-radius:12px;font:700 15px/1.35 var(--sans)}
 #fn-fog .fn-alternatives{margin:10px 0 0}
 #fn-fog .fn-alternatives summary{min-height:44px;box-sizing:border-box;border-radius:10px;background:transparent;padding:10px 14px;color:var(--brass-pale);font:500 14px/1.4 var(--sans)}
@@ -4794,14 +4793,6 @@ function subRowHtml(d){
 
 /* Шторка управления. Здесь живёт кнопка отвязки карты — требование ЮКассы:
    покупатель обязан уметь отвязать карту сам, без обращения в поддержку. */
-function billingConsentText(days, amount, fallback){
-  const ru = (S.lang || 'ru').startsWith('ru');
-  const term = ru ? days + ' дн.' : days + ' days';
-  const rate = amount == null ? '' : ' · ' + fmtNum(amount) + ' ₽ / ' + term;
-  const backup = !fallback ? '' : ' · ' + (ru ? 'ПЛЮС при отказе: ' : 'PLUS on decline: ') + fmtNum(fallback) + ' ₽ / ' + term;
-  return tt('pm_autopay_cb') + rate + backup;
-}
-
 function renderSubSheet(){
   const box = document.getElementById('sub-body');
   if(!box) return;
@@ -7948,18 +7939,13 @@ function paintPlans(){
         const amount = p.catalog.prices[period];
         if(!amount) return '';
         const days = p.catalog.days[period];
-        const plusPrice = paidPlans.find(x=>x.code === 'plus')?.catalog?.prices[period];
-        const fallback = p.code === 'pro' && plusPrice && plusPrice < amount ? plusPrice : null;
         const active = p.code === cur && d.access?.paid_term;
         const schedulePlus = p.code === 'plus' && cur === 'pro' && d.access?.paid_term;
         const ru = (S.lang || 'ru').startsWith('ru');
-        const choice = S.recurring && !active
-          ? `<label class="label" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="catalog-opt-${esc(p.code)}"><span>${esc(billingConsentText(days,null,fallback))}</span></label>` : '';
         return `<div class="plx-card${p.best ? ' best' : ''}"><div class="plx-name">${esc(p.title)}</div>
           <div class="plx-price"><span class="num">${fmtNum(amount)}</span><span class="cur"> ₽</span><span class="per">${esc(periodLabels[period])}</span></div>
           <div class="plx-bill">${days} ${ru ? 'дн. доступа' : 'days of access'}</div>
           ${p.monthly_energy ? `<div class="plx-bill">${esc(tt('pl_energy_mo').replace('{n}', p.monthly_energy))}</div>` : ''}
-          ${choice}
           ${active ? `<div class="plx-current">${esc(tt('pl_current'))}</div>` : `<button type="button" class="btn btn-brass btn-wide" onclick="astroSubscribe(this.dataset.plan)" data-plan="${esc(p.code)}">${esc(tt(schedulePlus ? 'sub_switch_schedule' : 'as_plan_open'))}</button>`}
           </div>`;
       }
@@ -8053,6 +8039,16 @@ async function renderShopPlans(force){
 /* Совместимость со старыми вызовами из натальной карты: данные те же, экран один. */
 async function renderAstroPlans(force){ return renderShopPlans(force); }
 
+function confirmCatalogRenewal(days, amount, fallback){
+  const ru = (S.lang || 'ru').startsWith('ru');
+  const term = ru ? days + ' дн.' : days + ' days';
+  const rate = fmtNum(amount) + ' ₽ / ' + term;
+  const start = ru ? 'После окончания оплаченного или пробного доступа. Отключение в профиле.'
+    : 'After the paid or trial period ends. Turn off renewal in your profile.';
+  const backup = fallback ? '\n' + (ru ? 'При отказе: ПЛЮС ' : 'On decline: PLUS ') + fmtNum(fallback) + ' ₽ / ' + term : '';
+  return window.confirm(tt('pm_autopay_cb') + '\n' + rate + '\n' + start + backup);
+}
+
 async function subscribeCheckout(plan, period, amount, recurring, catalog = null){
   const current = await api('/subscription/status', 'GET', {}, true);
   if(!current?.success){ toast(tt('sub_switch_wait')); return; }
@@ -8072,6 +8068,7 @@ async function subscribeCheckout(plan, period, amount, recurring, catalog = null
       toast(tt('sub_switch_manual').replace('{date}', stamp));
       return;
     }
+    if(!confirmCatalogRenewal(catalog.days, amount, null)) return;
     const change = await api('/subscription/billing-consent', 'POST', {
       version: catalog.version, enabled: true, plan, period, expected_amount: amount, expected_fallback: null,
     });
@@ -8100,8 +8097,11 @@ async function subscribeCheckout(plan, period, amount, recurring, catalog = null
   const preservesPlus = Boolean(sub?.paused_plus_until ||
     (sub?.paid_term && sub.plan === 'plus' && sub.period === 'year' && plan === 'pro'));
   if(preservesPlus && !confirm(tt('sub_switch_annual').replace('{sum}', amount))) return;
-  let renewalTermsVersion = catalog && recurring && !preservesPlus ? catalog.version : undefined;
-  if(!catalog && recurring && !preservesPlus){
+  let renewalTermsVersion;
+  if(catalog && recurring && !preservesPlus){
+    if(!confirmCatalogRenewal(catalog.days, amount, catalog.fallback)) return;
+    renewalTermsVersion = catalog.version;
+  } else if(recurring && !preservesPlus){
     const per = period === 'year' ? tt('per_year') : tt('per_month');
     if(plan === 'pro' && period === 'month' && Number(amount) === 990){
       renewalTermsVersion = current.general_decline_terms_version || current.renewal_terms_version;
@@ -8142,8 +8142,9 @@ async function astroSubscribe(plan){
     if(!expected){ toast(tt('err')); return; }
     const plus = S.plansData.plans.find(p=>p.code === 'plus')?.catalog?.prices[period];
     const fallback = plan === 'pro' && plus && plus < expected ? plus : null;
-    const recurring = Boolean(document.getElementById('catalog-opt-' + plan)?.checked);
-    await subscribeCheckout(plan, period, expected, recurring, {version:selected.catalog.version,fallback});
+    await subscribeCheckout(plan, period, expected, S.recurring, {
+      version: selected.catalog.version, fallback, days: selected.catalog.days[period],
+    });
     return;
   }
   const period = S.per === 'year' && selected.price_rub_year ? 'year' : 'month';
@@ -9510,14 +9511,6 @@ function fnPickTier(plan, record = true){
   const ru = FN_RU();
   const amount = fmtNum(price) + ' ₽';
   const catalog = FN.plans?.[plan]?.catalog;
-  const optIn = document.getElementById('fn-recurring');
-  if(optIn){
-    optIn.checked = false;
-    document.getElementById('fn-recurring-label').hidden = !(catalog?.recurring_available && bridge.isWeb);
-    if(catalog?.recurring_available && bridge.isWeb){
-      document.getElementById('fn-recurring-text').textContent = billingConsentText(7, catalog.amount, catalog.fallback_amount);
-    }
-  }
   const tierPrice = document.getElementById('fn-tier-total-' + plan)?.querySelector('[data-fn-price]');
   if(tierPrice) tierPrice.textContent = amount;
   const matrixChapters = !!document.querySelector('#fn-fog .mx-chapters');
@@ -9629,9 +9622,6 @@ function funnelCheckoutHtml(errText, topics = ''){
           </div>
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
-          </label>
-          <label class="fn-agree" id="fn-recurring-label" hidden><input type="checkbox" id="fn-recurring">
-            <span id="fn-recurring-text"></span>
           </label>
           <button type="submit" class="btn btn-brass btn-wide" id="fn-submit-btn"></button>
         </form>
@@ -9909,6 +9899,9 @@ async function funnelPay(plan){
   }
   if(!FN.id){ const s = fnLoad(); if(s){ FN.id = s.id; FN.k = s.k; } }
   if(!FN.id){ fnShowError(tt('err'), false); return; }
+  const catalog = FN.plans?.[plan]?.catalog;
+  const catalogRecurring = Boolean(catalog?.recurring_available && bridge.isWeb);
+  if(catalogRecurring && !confirmCatalogRenewal(7, catalog.amount, catalog.fallback_amount)) return;
   if(err){ err.textContent = ''; err.classList.remove('is-on'); }
 
   const id = FN.id;
@@ -9924,11 +9917,11 @@ async function funnelPay(plan){
   try{
     d = await api('/funnel/checkout', 'POST', {
       spread_id: id, view_key: key, email, plan, expected_amount: price, agree,
-      catalog_version: FN.plans?.[plan]?.catalog?.version,
-      expected_renewal: FN.plans?.[plan]?.catalog?.amount,
-      expected_fallback: FN.plans?.[plan]?.catalog?.fallback_amount,
-      renewal_terms_version: FN.plans?.[plan]?.catalog
-        ? (document.getElementById('fn-recurring')?.checked ? FN.plans[plan].catalog.version : undefined)
+      catalog_version: catalog?.version,
+      expected_renewal: catalog?.amount,
+      expected_fallback: catalog?.fallback_amount,
+      renewal_terms_version: catalog
+        ? (catalogRecurring ? catalog.version : undefined)
         : (FN.plans?.[plan]?.general_decline_terms_version || FN.plans?.[plan]?.renewal_terms_version),
       utm: fnUtm()
     }, true);
