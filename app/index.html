@@ -2320,6 +2320,7 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 #fn-fog .fn-alternatives summary{min-height:44px;box-sizing:border-box;border-radius:10px;background:transparent;padding:10px 14px;color:var(--brass-pale);font:500 14px/1.4 var(--sans)}
 #fn-fog .fn-alternatives summary::after{width:7px;height:7px}
 #fn-fog .fn-checkout-head{margin:0 0 8px;padding:0;border:0}
+#fn-fog .fn-checkout-inline{margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--line-soft)}
 @media(max-width:480px){#fn-fog .fn-tier-switch{grid-template-columns:minmax(0,1fr)}}
 /* Matrix preview */
 #v-table:has(.mx-preview) :is(#tb-preview-head,#tb-qshow,#tb-cards-out,#tb-reading-label){display:none}
@@ -9517,7 +9518,8 @@ function fnPickTier(plan, record = true){
   if(tierPrice) tierPrice.textContent = amount;
   const matrixChapters = !!document.querySelector('#fn-fog .mx-chapters');
   document.getElementById('fn-submit-btn').textContent = (ru ? 'Перейти к оплате · ' : 'Continue to payment · ') + amount;
-  document.getElementById('fn-unlock-btn').textContent = plan === 'pro'
+  const unlock = document.getElementById('fn-unlock-btn');
+  if(unlock) unlock.textContent = plan === 'pro'
     ? (ru ? 'Оформить ПРО за ' + amount + (catalog ? '/нед.' : '/мес.') : 'Get PRO for ' + amount + (catalog ? '/wk' : '/mo'))
     : matrixChapters ? (ru ? 'Открыть все три главы за ' : 'Unlock all three chapters for ') + amount
     : FN.type === 'matrix' ? (ru ? 'Открыть расшифровку за ' : 'Unlock my matrix for ') + amount
@@ -9552,6 +9554,7 @@ function fnToggleCheckout(open){
   const entry = document.getElementById('fn-offer-entry');
   const checkout = document.getElementById('fn-checkout');
   const button = document.getElementById('fn-unlock-btn');
+  if(!entry || !checkout || !button) return;
   entry.hidden = open;
   checkout.hidden = !open;
   button.setAttribute('aria-expanded', String(open));
@@ -9572,6 +9575,8 @@ function funnelCheckoutHtml(errText, topics = ''){
   const twPrice = fnPlanPrice('tripwire');
   const proPrice = fnPlanPrice('pro');
   const weekly = !!FN.plans?.pro?.catalog;
+  // Keep the web checkout open after a payment return too: checkout can sign the guest in.
+  const inlineCheckout = bridge.isWeb;
   if(!twPrice) return '<p role="status">' + esc(tt('err')) + '</p>';
   const compat = FN.type === 'compat';
   const matrix = FN.type === 'matrix';
@@ -9605,14 +9610,14 @@ function funnelCheckoutHtml(errText, topics = ''){
       </div>
       <p id="fn-offer-description"></p>
       <p id="fn-offer-extras"></p>
-      <div class="fn-offer-entry" id="fn-offer-entry" ${errText ? 'hidden' : ''}>
+      ${inlineCheckout ? '' : `<div class="fn-offer-entry" id="fn-offer-entry" ${errText ? 'hidden' : ''}>
         <button type="button" class="btn btn-brass btn-wide" id="fn-unlock-btn" aria-controls="fn-checkout"
           aria-expanded="${!!errText}" onclick="fnToggleCheckout(true)"></button>
-      </div>
-      <div id="fn-checkout" ${errText ? '' : 'hidden'}>
+      </div>`}
+      <div id="fn-checkout" ${inlineCheckout ? 'class="fn-checkout-inline"' : (errText ? '' : 'hidden')}>
         <div class="fn-checkout-head">
           <h3 id="fn-checkout-title" tabindex="-1"></h3>
-          <button type="button" class="fn-disclosure" onclick="fnToggleCheckout(false)">${esc(ru ? 'Свернуть' : 'Close')}</button>
+          ${inlineCheckout ? '' : `<button type="button" class="fn-disclosure" onclick="fnToggleCheckout(false)">${esc(ru ? 'Свернуть' : 'Close')}</button>`}
         </div>
         <form class="fn-form" id="fn-checkout-form" novalidate onsubmit="event.preventDefault(); funnelPay(FN_SELECTED_PLAN)">
           <div class="fn-email-wrap" id="fn-email-wrap">
