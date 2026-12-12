@@ -2321,6 +2321,14 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 #fn-fog .fn-alternatives summary::after{width:7px;height:7px}
 #fn-fog .fn-checkout-head{margin:0 0 8px;padding:0;border:0}
 #fn-fog .fn-checkout-inline{margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--line-soft)}
+#fn-fog.fn-offer-v2{background:linear-gradient(160deg,var(--ink-800),var(--ink-900));border-top-color:var(--brass);padding:clamp(14px,3vw,22px)}
+#fn-fog.fn-offer-v2 .fn-offer-heading{align-items:flex-start}
+#fn-fog.fn-offer-v2 #fn-offer-title{min-width:0;overflow-wrap:anywhere}
+#fn-fog.fn-offer-v2 .fn-offer-contents{list-style:none;margin:12px 0 0;padding:0;border-top:1px solid var(--line-soft)}
+#fn-fog.fn-offer-v2 .fn-offer-contents li{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:baseline;gap:8px;padding:8px 0;border-bottom:1px solid var(--line-soft);color:var(--ivory);font-size:14px;line-height:1.4}
+#fn-fog.fn-offer-v2 .fn-offer-step{color:var(--brass-pale);font:600 11px/1.4 var(--mono);font-variant-numeric:tabular-nums}
+#fn-fog.fn-offer-v2 .fn-checkout-inline{margin-top:13px;padding-top:0;border:0}
+html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#fffdf7,#f5eddf)}
 @media(max-width:480px){#fn-fog .fn-tier-switch{grid-template-columns:minmax(0,1fr)}}
 /* Matrix preview */
 #v-table:has(.mx-preview) :is(#tb-preview-head,#tb-qshow,#tb-cards-out,#tb-reading-label){display:none}
@@ -9506,6 +9514,43 @@ function tbBack(){
   go('spreads');
 }
 
+// One checkout template, with a tailored contents list for every web "Basic" reading.
+const FN_OFFER_CONTENTS = {
+  compat: {
+    ru: ['Полный разбор пары', 'В чём вы подходите друг другу', 'Что означают карты в вашем раскладе', 'Совет для ваших отношений'],
+    en: ['Full couple reading', 'Where you’re compatible', 'What the cards in your spread mean', 'Advice for your relationship']
+  },
+  matrix: {
+    ru: ['Полная матрица судьбы', 'Деньги: сильные стороны и точки роста', 'Отношения: как вы сближаетесь', 'Предназначение: какие задачи повторяются'],
+    en: ['Full destiny matrix', 'Money: strengths and room to grow', 'Relationships: how you connect', 'Purpose: patterns that keep coming up']
+  },
+  'past-present': {
+    ru: ['Прошлое, настоящее и будущее', 'Что из прошлого влияет на ситуацию', 'Что важно понять сейчас', 'Как может развиться ситуация'],
+    en: ['Past, present and future', 'How the past shapes the situation', 'What matters now', 'How things could unfold']
+  },
+  'one-card': {
+    ru: ['Полный ответ «Да или нет»', 'К чему склоняется карта: да или нет', 'Что означает выпавшая карта', 'Что учесть перед решением'],
+    en: ['Your full yes-or-no reading', 'Which way the card leans: yes or no', 'What the card you drew means', 'What to consider before deciding']
+  },
+  feelings: {
+    ru: ['Полный расклад на чувства', 'Что карты говорят о мыслях человека', 'Как они описывают его чувства', 'Что может скрываться за его поведением'],
+    en: ['Full feelings reading', 'What the cards suggest they’re thinking', 'How the cards describe their feelings', 'What may be behind their behaviour']
+  },
+  let_go: {
+    ru: ['Отпустить и принять', 'Что пора отпустить', 'Что стоит принять в свою жизнь', 'На что опереться, чтобы двигаться дальше'],
+    en: ['Let go and move forward', 'What to let go of', 'What to welcome into your life', 'What can help you move forward']
+  },
+  conflict_resolution: {
+    ru: ['Разрешение конфликта', 'Что могло привести к конфликту', 'Как ситуацию может видеть другой человек', 'Как сделать первый шаг к примирению'],
+    en: ['Conflict resolution', 'What may have led to the conflict', 'How the other person might see it', 'A first step toward reconciliation']
+  }
+};
+
+function fnOfferContents(type, ru){
+  const copy = Object.prototype.hasOwnProperty.call(FN_OFFER_CONTENTS, type) ? FN_OFFER_CONTENTS[type] : null;
+  return bridge.isWeb && copy ? copy[ru ? 'ru' : 'en'] : null;
+}
+
 function fnPickTier(plan, record = true){
   const price = fnPlanPrice(plan);
   if(!price) return;
@@ -9518,6 +9563,10 @@ function fnPickTier(plan, record = true){
   if(tierPrice) tierPrice.textContent = amount;
   const matrixChapters = !!document.querySelector('#fn-fog .mx-chapters');
   document.getElementById('fn-submit-btn').textContent = (ru ? 'Перейти к оплате · ' : 'Continue to payment · ') + amount;
+  const priceLabel = document.getElementById('fn-offer-price');
+  priceLabel.textContent = amount;
+  priceLabel.dataset.fnPrice = plan;
+  if(document.getElementById('fn-fog').classList.contains('fn-offer-v2')) return;
   const unlock = document.getElementById('fn-unlock-btn');
   if(unlock) unlock.textContent = plan === 'pro'
     ? (ru ? 'Оформить ПРО за ' + amount + (catalog ? '/нед.' : '/мес.') : 'Get PRO for ' + amount + (catalog ? '/wk' : '/mo'))
@@ -9536,8 +9585,6 @@ function fnPickTier(plan, record = true){
     feelings: ru ? 'Что карты говорят о чувствах и какой шаг можно сделать дальше.' : 'What the cards suggest about their feelings and your next step.'
   };
   document.getElementById('fn-offer-title').textContent = title;
-  document.getElementById('fn-offer-price').textContent = amount;
-  document.getElementById('fn-offer-price').dataset.fnPrice = plan;
   document.getElementById('fn-offer-description').textContent = pro
     ? (catalog ? (ru ? 'Этот разбор и доступ ко всем раскладам на 7 дней.' : 'This reading and 7 days of access to all spreads.') : (ru ? 'Этот разбор и доступ ко всем раскладам на месяц.' : 'This reading and access to all spreads for a month.'))
     : descriptions[FN.type] || (ru ? 'Толкование карт, ответ на ваш вопрос и итоговый совет.' : 'The meaning of your cards, an answer to your question and practical advice.');
@@ -9577,6 +9624,7 @@ function funnelCheckoutHtml(errText, topics = ''){
   const weekly = !!FN.plans?.pro?.catalog;
   // Keep the web checkout open after a payment return too: checkout can sign the guest in.
   const inlineCheckout = bridge.isWeb;
+  const contents = fnOfferContents(FN.type, ru);
   if(!twPrice) return '<p role="status">' + esc(tt('err')) + '</p>';
   const compat = FN.type === 'compat';
   const matrix = FN.type === 'matrix';
@@ -9601,24 +9649,26 @@ function funnelCheckoutHtml(errText, topics = ''){
     </label>`;
 
   return `
-    <section class="fn-unlock" id="fn-fog" aria-label="${esc(ru ? 'Доступ к полному раскладу' : 'Access to the full reading')}">
+    ${contents ? topics : ''}
+    <section class="fn-unlock${contents ? ' fn-offer-v2' : ''}" id="fn-fog" aria-label="${esc(ru ? 'Доступ к полному раскладу' : 'Access to the full reading')}">
 
-      ${topics}
+      ${contents ? '' : topics}
       <div class="fn-offer-heading">
-        <h3 id="fn-offer-title"></h3>
+        <h3 id="fn-offer-title">${contents ? esc(contents[0]) : ''}</h3>
         <div class="fn-offer-amount"><span>${ru ? 'Сегодня' : 'Today'}</span><strong id="fn-offer-price"></strong></div>
       </div>
-      <p id="fn-offer-description"></p>
-      <p id="fn-offer-extras"></p>
+      ${contents ? `<ol class="fn-offer-contents" role="list">${contents.slice(1).map((line, i) =>
+        `<li><span class="fn-offer-step" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span><span>${esc(line)}</span></li>`).join('')}</ol>`
+        : '<p id="fn-offer-description"></p><p id="fn-offer-extras"></p>'}
       ${inlineCheckout ? '' : `<div class="fn-offer-entry" id="fn-offer-entry" ${errText ? 'hidden' : ''}>
         <button type="button" class="btn btn-brass btn-wide" id="fn-unlock-btn" aria-controls="fn-checkout"
           aria-expanded="${!!errText}" onclick="fnToggleCheckout(true)"></button>
       </div>`}
       <div id="fn-checkout" ${inlineCheckout ? 'class="fn-checkout-inline"' : (errText ? '' : 'hidden')}>
-        <div class="fn-checkout-head">
+        ${contents ? '' : `<div class="fn-checkout-head">
           <h3 id="fn-checkout-title" tabindex="-1"></h3>
           ${inlineCheckout ? '' : `<button type="button" class="fn-disclosure" onclick="fnToggleCheckout(false)">${esc(ru ? 'Свернуть' : 'Close')}</button>`}
-        </div>
+        </div>`}
         <form class="fn-form" id="fn-checkout-form" novalidate onsubmit="event.preventDefault(); funnelPay(FN_SELECTED_PLAN)">
           <div class="fn-email-wrap" id="fn-email-wrap">
             <div class="fn-err-top${errText ? ' is-on' : ''}" id="fn-err" role="status">${esc(errText || '')}</div>
@@ -9633,7 +9683,7 @@ function funnelCheckoutHtml(errText, topics = ''){
           <button type="submit" class="btn btn-brass btn-wide" id="fn-submit-btn"></button>
         </form>
       </div>
-      <details class="fn-alternatives" ${proPrice ? (FN.afterLimit ? 'open' : '') : 'hidden'}><summary>${weekly ? (ru ? 'Сравнить с ПРО на 7 дней' : 'Compare weekly PRO') : (ru ? 'Сравнить с ПРО на месяц' : 'Compare monthly PRO')}</summary><fieldset class="fn-tier-switch">
+      ${contents ? '' : `<details class="fn-alternatives" ${proPrice ? (FN.afterLimit ? 'open' : '') : 'hidden'}><summary>${weekly ? (ru ? 'Сравнить с ПРО на 7 дней' : 'Compare weekly PRO') : (ru ? 'Сравнить с ПРО на месяц' : 'Compare monthly PRO')}</summary><fieldset class="fn-tier-switch">
         <legend>${ru ? 'Выберите вариант доступа' : 'Choose an access option'}</legend>
         ${tier('tripwire', complete, twPrice, [
           matrix ? (ru ? 'Деньги, отношения и предназначение по вашей матрице' : 'Money, relationships and purpose in your matrix')
@@ -9646,7 +9696,7 @@ function funnelCheckoutHtml(errText, topics = ''){
           ru ? 'Матрица Судьбы и натальная карта целиком' : 'Full Destiny Matrix and natal chart',
           proEnergy > 0 && (ru ? fmtNum(proEnergy) + ' ⚡ на месяц для раскладов и чата' : fmtNum(proEnergy) + ' ⚡ each month for readings and chat'),
         ], !weekly) : ''}
-      </fieldset></details>
+      </fieldset></details>`}
     </section>`;
 }
 
