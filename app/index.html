@@ -9898,7 +9898,6 @@ async function funnelPay(plan){
   if(!FN.id){ fnShowError(tt('err'), false); return; }
   const catalog = FN.plans?.[plan]?.catalog;
   const catalogRecurring = Boolean(catalog?.recurring_available && bridge.isWeb);
-  if(catalogRecurring && !confirmCatalogRenewal(7, catalog.amount, catalog.fallback_amount)) return;
   if(err){ err.textContent = ''; err.classList.remove('is-on'); }
 
   const id = FN.id;
