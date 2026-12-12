@@ -3703,6 +3703,11 @@ const STR = {
   sub_terms_btn:{ru:'Условия подписки',en:'Subscription terms',es:'Condiciones de suscripción',fr:'Conditions d’abonnement',de:'Abo-Bedingungen'},
   pm_none:{ru:'Карта не привязана',en:'No card saved',es:'Sin tarjeta guardada',fr:'Aucune carte enregistrée',de:'Keine Karte gespeichert'},
   pm_none_note:{ru:'При следующей оплате можно сохранить карту для автопродления и отвязать её здесь в любой момент',en:'On your next payment you can save the card for auto-renewal and unbind it here anytime',es:'En el próximo pago puede guardar la tarjeta para la renovación automática y desvincularla aquí cuando quiera',fr:'Lors du prochain paiement, vous pouvez enregistrer la carte pour le renouvellement automatique et la délier ici à tout moment',de:'Bei der nächsten Zahlung kannst du die Karte für die automatische Verlängerung speichern und hier jederzeit entfernen'},
+  sub_weekly_switch:{ru:'Перейти на еженедельное продление',en:'Switch to weekly renewal',es:'Cambiar a renovación semanal',fr:'Passer au renouvellement hebdomadaire',de:'Zu wöchentlicher Verlängerung wechseln'},
+  sub_weekly_rate:{ru:'{sum} ₽ каждые 7 дней',en:'{sum} ₽ every 7 days',es:'{sum} ₽ cada 7 días',fr:'{sum} ₽ tous les 7 jours',de:'{sum} ₽ alle 7 Tage'},
+  sub_weekly_first_charge:{ru:'Первое списание не раньше {date}, после окончания оплаченного срока и уведомления.',en:'First charge no earlier than {date}, after the paid period ends and you receive a reminder.',es:'El primer cobro será a partir del {date}, al terminar el período pagado y tras el aviso.',fr:'Premier prélèvement au plus tôt le {date}, après la fin de la période payée et après notification.',de:'Erste Abbuchung frühestens am {date}, nach Ende des bezahlten Zeitraums und nach einer Benachrichtigung.'},
+  sub_weekly_scheduled:{ru:'Еженедельное продление подключено',en:'Weekly renewal is on',es:'Renovación semanal activada',fr:'Renouvellement hebdomadaire activé',de:'Wöchentliche Verlängerung aktiviert'},
+  sub_weekly_email_required:{ru:'Добавьте почту для напоминаний об оплате.',en:'Add an email address for payment reminders.',es:'Añade un correo electrónico para los avisos de pago.',fr:'Ajoutez une adresse e-mail pour les rappels de paiement.',de:'Füge eine E-Mail-Adresse für Zahlungserinnerungen hinzu.'},
   pm_autopay_cb:{ru:'Автоматически продлевать подписку',en:'Renew the subscription automatically',es:'Renovar la suscripción automáticamente',fr:'Renouveler l’abonnement automatiquement',de:'Abo automatisch verlängern'},
   pm_pause_done:{ru:'Автопродление на паузе',en:'Auto-renewal paused',es:'Renovación automática pausada',fr:'Renouvellement automatique en pause',de:'Automatische Verlängerung pausiert'},
   pm_pause_note:{ru:'Способ оплаты сохранён. Нажмите на галочку, чтобы возобновить автопродление.',en:'Your payment method is saved. Check the box to resume auto-renewal.',es:'Tu método de pago sigue guardado. Marca la casilla para reactivar la renovación automática.',fr:'Votre moyen de paiement est conservé. Cochez la case pour réactiver le renouvellement automatique.',de:'Deine Zahlungsmethode bleibt gespeichert. Aktiviere das Kästchen, um das Abo wieder automatisch zu verlängern.'},
@@ -4793,6 +4798,17 @@ function subRowHtml(d){
 
 /* Шторка управления. Здесь живёт кнопка отвязки карты — требование ЮКассы:
    покупатель обязан уметь отвязать карту сам, без обращения в поддержку. */
+function weeklyRenewalOffer(data){
+  const sub = data?.subscription;
+  if(!data?.recurring_enabled || !sub?.paid_term || sub.status !== 'active' || sub.period !== 'month'
+      || !sub.autopay || sub.autopay_paused || sub.paused_plus_until || sub.scheduled_plus_price != null
+      || Date.parse(sub.expires_at) <= Date.now()
+      || (sub.billing_agreement?.active && sub.billing_agreement.period !== 'month')){
+    return null;
+  }
+  return sub.weekly_offer || null;
+}
+
 function renderSubSheet(){
   const box = document.getElementById('sub-body');
   if(!box) return;
@@ -4812,6 +4828,7 @@ function renderSubSheet(){
 
   const flex = sub.flexible_renewal || {};
   const agreement = sub.billing_agreement;
+  const weekly = weeklyRenewalOffer(d);
   let pmHtml = '';
   if(sub.has_payment_method || S.recurring){
     const hasPm = !!sub.has_payment_method;
@@ -4836,6 +4853,10 @@ function renderSubSheet(){
         <input type="checkbox" id="sub-autopay-cb" ${sub.autopay ? 'checked' : ''} ${canToggle ? '' : 'disabled'} onchange="toggleAutopay(this.checked)">
         <span class="label">${esc(tt('pm_autopay_cb'))}</span>
       </label>
+      ${agreement?.active && agreement.period === 'week'
+        ? `<div class="label" style="margin-top:10px">${esc(tt('sub_weekly_rate').replace('{sum}', fmtNum(agreement.amount)))}</div>` : ''}
+      ${weekly
+        ? `<button type="button" class="btn btn-quiet btn-sm" style="margin-top:10px" onclick="switchToWeeklyRenewal(this)">${esc(tt('sub_weekly_switch'))} · ${esc(tt('sub_weekly_rate').replace('{sum}', fmtNum(weekly.amount)))}</button>` : ''}
       ${flex.accepted && !agreement ? `<div class="label" style="margin-top:10px">${esc(combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), flex.accepted_terms_version))}</div>` : ''}
       ${flex.legacy_terms ? `<button type="button" class="btn btn-quiet btn-sm" style="margin-top:10px" onclick="disableLegacyFallback(this)">${esc((S.lang || 'ru').startsWith('ru') ? 'Отключить резервное списание' : 'Disable fallback charge')}</button>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
@@ -5002,6 +5023,38 @@ async function confirmCancelSub(mode){
 function cancelSub(){
   if(bridge.haptic) bridge.haptic();
   openSubRetention('cancel');
+}
+
+async function switchToWeeklyRenewal(button){
+  const offer = weeklyRenewalOffer(SUB);
+  if(!offer || button.disabled) return;
+
+  const date = new Date(offer.starts_no_earlier_than).toLocaleString(S.lang || 'ru', {
+    dateStyle:'long', timeStyle:'short'
+  });
+  const start = tt('sub_weekly_first_charge').replace('{date}', date);
+  if(!confirmCatalogRenewal(7, offer.amount, offer.fallback_amount, start)) return;
+
+  button.disabled = true;
+  try {
+    const result = await api('/subscription/billing-consent', 'POST', {
+      version: offer.version,
+      enabled: true,
+      period: 'week',
+      expected_amount: offer.amount,
+      expected_fallback: offer.fallback_amount ?? null
+    }, true);
+    if(result?.success){
+      toast(tt('sub_weekly_scheduled'));
+    } else {
+      const detail = result?.detail;
+      toast(tt(detail === 'billing_email_required' ? 'sub_weekly_email_required' :
+        detail === 'renewal_in_progress' ? 'sub_switch_busy' : 'sub_switch_wait'));
+    }
+    await loadProfileSub();
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function toggleAutopay(on){
@@ -8036,12 +8089,14 @@ async function renderShopPlans(force){
 /* Совместимость со старыми вызовами из натальной карты: данные те же, экран один. */
 async function renderAstroPlans(force){ return renderShopPlans(force); }
 
-function confirmCatalogRenewal(days, amount, fallback){
+function confirmCatalogRenewal(days, amount, fallback, firstCharge){
   const ru = (S.lang || 'ru').startsWith('ru');
   const term = ru ? days + ' дн.' : days + ' days';
   const rate = fmtNum(amount) + ' ₽ / ' + term;
-  const start = ru ? 'После окончания оплаченного или пробного доступа. Отключение в профиле.'
-    : 'After the paid or trial period ends. Turn off renewal in your profile.';
+  const start = firstCharge
+    ? firstCharge + ' ' + (ru ? 'Отключить автопродление можно в профиле.' : 'Turn off renewal in your profile.')
+    : (ru ? 'После окончания оплаченного или пробного доступа. Отключение в профиле.'
+      : 'After the paid or trial period ends. Turn off renewal in your profile.');
   const backup = fallback ? '\n' + (ru ? 'При отказе: ПЛЮС ' : 'On decline: PLUS ') + fmtNum(fallback) + ' ₽ / ' + term : '';
   return window.confirm(tt('pm_autopay_cb') + '\n' + rate + '\n' + start + backup);
 }
