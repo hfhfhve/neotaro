@@ -270,9 +270,9 @@
   <meta property="og:image" content="https://neotaro.ru/og-cover.png">
   <!-- Убраны три шрифта иконок Phosphor: блокировали отрисовку, а на странице
        нет ни одной иконки оттуда. html2canvas тоже убран — его никто не вызывал. -->
-  <!-- DOMPurify теперь defer: он нужен при выводе ответов, а не при загрузке.
+  <!-- DOMPurify загружается независимо от запуска: он нужен при выводе ответов, а не при загрузке.
        Функция clean() уже умеет работать без него. -->
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js" integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js" integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous" async></script>
   <meta name="robots" content="noindex, nofollow">
   <style>/* home: library + prose + faq + footer (inline, no external file) */
 :root{--gold:#D9AE5F;--gold-pale:#E9D9AC;--gold-bright:#F0DDB0;--ivory:#F2EDE0;--mist:#9AA3BF;--blue:#8FA3DE;--ink-900:#0B0F1E;--ink-800:#121829;--ink-700:#1A2138;--ink-600:#232C47;--line:rgba(217,174,95,.22);--line-soft:rgba(217,174,95,.12);--serif:'Cormorant Garamond',Georgia,serif;--sans:'Manrope',system-ui,sans-serif}
