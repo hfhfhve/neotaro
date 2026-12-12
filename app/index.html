@@ -4794,14 +4794,12 @@ function subRowHtml(d){
 
 /* Шторка управления. Здесь живёт кнопка отвязки карты — требование ЮКассы:
    покупатель обязан уметь отвязать карту сам, без обращения в поддержку. */
-function billingConsentText(days, amount, fallback, startDate){
+function billingConsentText(days, amount, fallback){
   const ru = (S.lang || 'ru').startsWith('ru');
-  const from = startDate ? new Date(startDate).toLocaleString(ru ? 'ru-RU' : 'en', { timeZone:'Europe/Moscow', day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' }) + ' MSK' : '';
-  let line = ru ? `Автопродление ${fmtNum(amount)} ₽ каждые ${days} дн.` : `Auto-renew for ${fmtNum(amount)} RUB every ${days} days.`;
-  if(from) line += ru ? ` Первое списание не раньше ${from}.` : ` First charge no earlier than ${from}.`;
-  else line += ru ? ' Первое списание после оплаченного доступа. Напомним за 3 дня.' : ' First charge after paid access ends. We will remind you 3 days ahead.';
-  if(fallback) line += ru ? ` При отказе банка возможен ПЛЮС за ${fmtNum(fallback)} ₽ на ${days} дн.` : ` If the bank declines, PLUS may be charged at ${fmtNum(fallback)} RUB for ${days} days.`;
-  return line;
+  const term = ru ? days + ' дн.' : days + ' days';
+  const rate = amount == null ? '' : ' · ' + fmtNum(amount) + ' ₽ / ' + term;
+  const backup = !fallback ? '' : ' · ' + (ru ? 'ПЛЮС при отказе: ' : 'PLUS on decline: ') + fmtNum(fallback) + ' ₽ / ' + term;
+  return tt('pm_autopay_cb') + rate + backup;
 }
 
 function renderSubSheet(){
@@ -7956,7 +7954,7 @@ function paintPlans(){
         const schedulePlus = p.code === 'plus' && cur === 'pro' && d.access?.paid_term;
         const ru = (S.lang || 'ru').startsWith('ru');
         const choice = S.recurring && !active
-          ? `<label class="label" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="catalog-opt-${esc(p.code)}"><span>${esc(billingConsentText(days,amount,fallback,null))}</span></label>` : '';
+          ? `<label class="label" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="catalog-opt-${esc(p.code)}"><span>${esc(billingConsentText(days,null,fallback))}</span></label>` : '';
         return `<div class="plx-card${p.best ? ' best' : ''}"><div class="plx-name">${esc(p.title)}</div>
           <div class="plx-price"><span class="num">${fmtNum(amount)}</span><span class="cur"> ₽</span><span class="per">${esc(periodLabels[period])}</span></div>
           <div class="plx-bill">${days} ${ru ? 'дн. доступа' : 'days of access'}</div>
@@ -9517,7 +9515,7 @@ function fnPickTier(plan, record = true){
     optIn.checked = false;
     document.getElementById('fn-recurring-label').hidden = !(catalog?.recurring_available && bridge.isWeb);
     if(catalog?.recurring_available && bridge.isWeb){
-      document.getElementById('fn-recurring-text').textContent = billingConsentText(7, catalog.amount, catalog.fallback_amount, null);
+      document.getElementById('fn-recurring-text').textContent = billingConsentText(7, catalog.amount, catalog.fallback_amount);
     }
   }
   const tierPrice = document.getElementById('fn-tier-total-' + plan)?.querySelector('[data-fn-price]');
