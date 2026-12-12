@@ -2048,6 +2048,27 @@ html[data-theme="dawn"] .qz-din{background:#FFF;color:#241F16}
 html[data-theme="dawn"] .qz-dlive{background:rgba(217,174,95,.14);color:#2A1E08}
 html[data-theme="dawn"] .fn-compat-lock{background:rgba(255,255,255,.85)}
 html[data-theme="dawn"] .fn-compat-blur,html[data-theme="dawn"] .fn-compat-ltxt,html[data-theme="dawn"] .fn-compat-arc{color:#5C3D08}
+.ret-choice{display:grid;gap:10px;line-height:1.5;color:var(--ivory);font-size:14px}
+.ret-choice .btn{white-space:normal;line-height:1.35;padding:10px 14px;color:var(--ivory)}
+.ret-choice .btn-brass{color:#100f10}
+.ret-choice button:focus-visible,.ret-check:focus-within{outline:2px solid var(--brass);outline-offset:2px}
+.ret-choice fieldset{min-width:0;border:0;padding:0;margin:4px 0}
+.ret-choice legend{font:20px/1.3 var(--serif);padding:0 0 2px}
+.ret-choice small{display:block;font-size:13px;color:var(--mist)}
+.ret-reasons{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.ret-reasons .btn{font-size:13px;min-height:44px}
+.ret-reasons [aria-pressed=true]{border-color:var(--brass);background:rgba(217,174,95,.14)}
+.ret-detail:not(:empty){padding:14px;border:1px solid var(--line);border-radius:14px;background:rgba(217,174,95,.06);display:grid;gap:10px}
+.ret-detail h4{font:21px/1.3 var(--serif)}
+.ret-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;cursor:pointer}
+.ret-check input{min-width:18px;width:18px;height:18px;accent-color:var(--brass)}
+.ret-choice button:disabled{opacity:.6;cursor:wait}
+.ret-detail p,.ret-detail h4{margin:0}
+.ret-choice [role=alert]:empty{display:none}
+.ret-choice .ret-back{font-size:14px;min-height:44px;color:var(--ivory)}
+.ret-choice .ret-top{display:flex;flex-wrap:wrap;gap:8px}
+.ret-choice .ret-top button{flex:auto}
+
 /* === RETENTION-ОКНО СОХРАНЕНИЯ ПОДПИСКИ === */
 .ret-wrap{animation:qzIn .26s ease both}
 .ret-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;border:1px solid var(--line);background:rgba(217,174,95,.12);font-family:var(--mono);font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--brass-pale);margin-bottom:10px}
@@ -2622,6 +2643,7 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
             </div>
 
             <div id="tb-ask" style="margin-top:28px">
+              <div id="tb-credit"></div>
               <div id="tb-form"></div>
               <div id="tb-free">
               <label class="field-lab" for="tb-q" data-t="table_q_label">Ваш вопрос</label>
@@ -4341,7 +4363,11 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
   }
   const isHeavy = /\/funnel\/(spread|checkout|upsell)|\/tarot\/(daily|spread|synastry)|\/free\/(daily|yesno)|\/chat\/send|\/astro\/(chart|reading)|\/matrix\/(get|reading|compat)|\/stt\//.test(endpoint);
   const timeoutMs = isHeavy ? 45000 : 18000;
-  const maxAttempts = isHeavy ? 2 : 3;
+  // Оплату не повторяем автоматически. Расклад из пакета можно безопасно
+  // повторить с тем же UUID: сервер вернёт сохранённый результат без расхода.
+  const nonRepeatable = endpoint === '/subscription/retention/accept' ||
+    (endpoint === '/tarot/spread' && data?.use_retention_reading === true && !data.reading_request_id);
+  const maxAttempts = nonRepeatable ? 1 : (isHeavy ? 2 : 3);
 
   for(let attempt = 0; attempt < maxAttempts; attempt++){
     const ctrl = new AbortController();
@@ -4418,7 +4444,7 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
 
 /* ---------- состояние ---------- */
 const S = {
-  energy: 0, energyMax: 30, streak: 0, refs: 0,
+  energy: 0, energyMax: 30, streak: 0, refs: 0, retentionReadings: 0,
   purchased: false, notif: true,
   name: '', since: '', birth: null, city: null,
   daily: null, chart: null,
@@ -4819,8 +4845,12 @@ function renderSubSheet(){
     const nextStr = sub.next_charge_at
       ? new Date(sub.next_charge_at).toLocaleDateString(S.lang || 'ru', { day:'numeric', month:'long' })
       : '';
+    const deferred = sub.autopay && !cancelled && Date.parse(sub.retention_pause_until) > Date.now()
+      ? retentionDate(sub.retention_pause_until, lang === 'ru') : '';
     const nextLine = !hasPm
       ? esc(tt('pm_none_note'))
+      : deferred ? esc((lang === 'ru' ? 'Пауза до ' : 'Paused until ') + deferred +
+        (lang === 'ru' ? '. Затем 990 ₽ за каждые 30 дней ПРО.' : '. Then 990 ₽ per 30 days of PRO.'))
       : paused ? esc(tt('pm_pause_note'))
       : ended && sub.autopay && sub.next_charge_amount > 0 ? esc(tt('pm_due'))
       : ((sub.next_charge_at && sub.next_charge_amount)
@@ -4858,6 +4888,164 @@ function renderSubSheet(){
       <button class="btn btn-quiet btn-wide" onclick="closeSheets();goPlans()">${esc(tt('sub_manage_btn'))}</button>
     </div>
     <div class="label" style="margin-top:14px"><a href="#" onclick="showSubTerms();return false">${esc(tt('sub_terms_btn'))}</a></div>`;
+}
+
+/* Предложение — только для варианта, назначенного сервером. До ответа
+   доступно обычное подтверждение; уже начатую отмену не перерисовываем. */
+function retentionDate(iso, ru){
+  if(typeof iso !== 'string' || !/(Z|[+-]\d\d:\d\d)$/i.test(iso) || !Number.isFinite(Date.parse(iso))) return '';
+  return new Date(iso).toLocaleString(ru ? 'ru-RU' : 'en-GB', {
+    timeZone:'Europe/Moscow', day:'numeric', month:'long', year:'numeric', hour:'2-digit', minute:'2-digit'
+  }) + (ru ? ' МСК' : ' MSK');
+}
+
+async function loadRetentionChoices(box, sub, ru){
+  const original = box.querySelector('.ret-wrap');
+  let interacted = false;
+  const mark = () => { interacted = true; };
+  original.addEventListener('pointerdown', mark, {once:true});
+  original.addEventListener('keydown', mark, {once:true});
+  const untouched = () => !interacted && original?.isConnected && SUB?.subscription === sub &&
+    box.closest('.sheet')?.classList.contains('is-on') &&
+    !original.querySelector('button:disabled,button:active,button:focus');
+  const d = await api('/subscription/retention/offer', 'POST', {}, true);
+  if(!untouched() || d?.success !== true || d.variant !== 'treatment' ||
+     typeof d.token !== 'string' || !d.token.trim() || !retentionDate(d.expires_at, ru) ||
+     !(Date.parse(d.expires_at) > Date.now()) || !d.offers) return;
+  const {pro590, pause14, pack199} = d.offers;
+  const paidUntil = retentionDate(sub.expires_at, ru);
+  const paid = paidUntil && Date.parse(sub.expires_at) > Date.now();
+  const available = [];
+  if(pro590?.amount === 590 && pro590.days === 30){
+    available.push({
+      id:'pro590', reason:'expensive', label:ru ? 'Дорого' : 'Too expensive',
+      title:ru ? '30 дней ПРО за 590 ₽' : '30 days of PRO for 590 ₽',
+      terms:ru
+        ? 'Автопродление отключится до перехода к оплате, даже если вы не оплатите заказ. После разовой оплаты добавим 30 дней к оставшемуся сроку ПРО. Если доступ закончился, отсчёт начнётся с оплаты.'
+        : 'Auto-renewal will be turned off before checkout, even if you do not pay. A single payment adds 30 days to your remaining PRO access, or starts it on payment if your plan has ended.',
+      cta:ru ? 'Отключить продление и перейти к оплате 590 ₽' : 'Stop renewal and go to checkout · 590 ₽'
+    });
+  }
+  const charge = retentionDate(pause14?.charge_at, ru);
+  if(paid && charge && pause14.amount === 990 && pause14.days === 14 &&
+     Date.parse(pause14.charge_at) === Date.parse(sub.expires_at) + 14*86400000){
+    available.push({
+      id:'pause14', reason:'not_now', label:ru ? 'Сейчас не нужно' : 'Not right now',
+      title:ru ? 'Пауза на 14 дней' : '14-day pause',
+      terms:ru
+        ? `До ${paidUntil} доступ сохранится. Затем 14 дней без ПРО и списаний. С ${charge} автопродление возобновится: 990 ₽ за каждые 30 дней ПРО, без перехода на ПЛЮС. Отменить можно в профиле.`
+        : `Access remains until ${paidUntil}. Then 14 days without PRO or charges. Automatic billing resumes on ${charge} at 990 ₽ per 30 days of PRO, with no switch to PLUS. Cancel in your profile.`,
+      consent:ru ? 'Согласен на автопродление по 990 ₽ за 30 дней после паузы' : 'I agree to automatic renewal at 990 ₽ every 30 days after the pause',
+      cta:ru ? 'Перенести списание на 14 дней' : 'Defer billing by 14 days'
+    });
+  }
+  if(pack199?.amount === 199 && pack199.readings === 3){
+    available.push({
+      id:'pack199', reason:'one_reading', label:ru ? 'Нужен только расклад' : 'Just a reading',
+      title:ru ? '3 обычных расклада за 199 ₽' : '3 standard readings for 199 ₽',
+      terms:ru
+        ? 'Разовая покупка без продления. Пакет не включает премиум-расклады, совместимость и Матрицу. Покупка не отключает вашу текущую подписку. Чтобы остановить списания, отмените подписку отдельно.'
+        : 'One payment, no renewal for this pack. Excludes premium readings, compatibility and Matrix. Buying this pack does not stop your existing subscription. Cancel it separately to stop its charges.',
+      cta:ru ? 'Перейти к оплате 199 ₽' : 'Go to checkout · 199 ₽'
+    });
+  }
+  if(!available.length) return;
+  box.innerHTML = `<div class="ret-choice">
+    <div>${esc(paid ? (ru ? 'После отмены доступ сохранится до ' : 'If you cancel, access stays until ') + paidUntil + '.' :
+        (ru ? 'Отмена отключит автопродление.' : 'Cancelling stops automatic renewal.'))}</div>
+    <div class="ret-top">
+      <button class="btn btn-line" type="button" id="ret-confirm-btn">${esc(tt('sub_cancel_btn'))}</button>
+      ${sub.has_payment_method ? '<button class="btn btn-quiet" type="button" id="ret-unbind">' +
+        esc(ru ? 'Отвязать карту и отключить продление' : 'Unbind card and stop renewal') + '</button>' : ''}
+    </div>
+    <fieldset>
+      <legend>${ru ? 'Почему хотите отменить подписку?' : 'Why are you cancelling?'}</legend>
+      <small>${ru ? 'Отвечать необязательно. Выбор ответа ничего не меняет.' : 'Optional. Choosing a reason does not change your plan.'}</small>
+      <div class="ret-reasons">${available.map(a => `<button type="button" class="btn btn-quiet" data-reason="${a.reason}" aria-pressed="false" aria-controls="ret-detail">${esc(a.label)}</button>`).join('')}</div>
+    </fieldset>
+    <div id="ret-detail" class="ret-detail" aria-live="polite"></div>
+    <p role="alert"></p>
+    <button type="button" class="ret-back">${ru ? '← Назад к подписке' : '← Back to subscription'}</button>
+  </div>`;
+  const view = box.firstElementChild;
+  const detail = view.querySelector('#ret-detail');
+  const error = view.querySelector('[role=alert]');
+  const sheet = view.closest('.sheet');
+  sheet.scrollTop = 0;
+  let stopping = false;
+  const current = () => !stopping && view.isConnected && sheet.classList.contains('is-on') && SUB?.subscription === sub;
+  const busy = on => view.querySelectorAll('button,input').forEach(b => b.disabled = on);
+  const offersBusy = on => view.querySelectorAll('fieldset button,#ret-detail button,#ret-detail input').forEach(b => b.disabled = on);
+  async function stop(mode){
+    stopping = true;
+    busy(true);
+    try{ await confirmCancelSub(mode); }
+    finally{ if(view.isConnected) stopping = false; busy(false); }
+  }
+  view.querySelector('#ret-confirm-btn').onclick = () => stop('cancel');
+  const unbind = view.querySelector('#ret-unbind');
+  if(unbind) unbind.onclick = () => stop('unbind');
+  view.querySelector('.ret-back').onclick = () => {
+    renderSubSheet();
+    box.querySelector('[onclick="cancelSub()"]')?.focus();
+  };
+  const reasons = view.querySelectorAll('[data-reason]');
+  reasons.forEach((button, index) => {
+    button.onclick = () => {
+      const a = available[index];
+      reasons.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+      error.textContent = '';
+      detail.innerHTML = `<h4>${esc(a.title)}</h4><p>${esc(a.terms)}</p>
+        <form>${a.consent ? '<label class="ret-check"><input type="checkbox" required><span>' + esc(a.consent) + '</span></label>' : ''}
+          <button type="submit" class="btn btn-brass btn-wide">${esc(a.cta)}</button>
+        </form>`;
+      const update = api('/subscription/retention/offer', 'POST', {reason:a.reason}, true);
+      detail.querySelector('form').onsubmit = async event => {
+        event.preventDefault();
+        if(!current() || button.disabled) return;
+        const form = event.currentTarget;
+        const submit = form.querySelector('button');
+        if(submit.disabled) return;
+        submit.disabled = true;
+        const fresh = await update;
+        if(!current() || !form.isConnected || button.disabled) return;
+        const terms = fresh?.offers?.[a.id];
+        if(fresh?.success !== true || fresh.variant !== 'treatment' ||
+           typeof fresh.token !== 'string' || !fresh.token.trim() ||
+           !retentionDate(fresh.expires_at, ru) || Date.parse(fresh.expires_at) <= Date.now() ||
+           !terms || ['amount','days','readings','charge_at'].some(k => terms[k] !== d.offers[a.id][k])){
+          error.textContent = ru ? 'Предложение истекло. Откройте подписку заново.' : 'Offer expired. Reopen your subscription.';
+          return;
+        }
+        if(!form.reportValidity()){ submit.disabled = false; return; }
+        offersBusy(true);
+        const payload = { token:fresh.token, offer:a.id, accepted:true, expected_amount:terms.amount, expected_expiry:fresh.expires_at };
+        if(a.id === 'pause14') payload.expected_charge_at = pause14.charge_at;
+        const r = await api('/subscription/retention/accept', 'POST', payload, true);
+        if(!current()){ loadProfileSub(); return; }
+        if(r?.success === true){
+          if(a.id === 'pause14' && Date.parse(r.charge_at) === Date.parse(pause14.charge_at)){
+            toast((ru ? 'Пауза оформлена. Списание 990 ₽: ' : 'Paused. Next charge of 990 ₽: ') + charge);
+            renderSubSheet();
+            await loadProfileSub();
+            return;
+          }
+          if(a.id !== 'pause14' && openRetentionCheckout(r, a.id)) return;
+        }
+        offersBusy(false);
+        detail.replaceChildren();
+        reasons.forEach(b => b.disabled = true);
+        if(r?.detail === 'autopay_off_payment_unavailable'){
+          toast(ru ? 'Автопродление отключено. Касса недоступна.' : 'Renewal is off. Checkout is unavailable.');
+          await loadProfileSub();
+          return;
+        }
+        error.textContent = ru ? 'Не удалось подтвердить условия. Проверьте статус подписки перед повторной попыткой.' :
+          'Could not confirm terms. Check your subscription status before trying again.';
+        view.querySelector('.ret-back').onclick = () => { renderSubSheet(); loadProfileSub(); };
+      };
+    };
+  });
 }
 
 function openSubRetention(mode){
@@ -4939,6 +5127,9 @@ function openSubRetention(mode){
         </button>
       </div>
     </div>`;
+  if(mode === 'cancel' && !sub.cancel_at_period_end && !sub.retention_pause_until){
+    loadRetentionChoices(box, sub, ru);
+  }
 }
 
 function keepSubActive(){
@@ -5641,8 +5832,40 @@ const subPaymentPrefix = 'neo_pending_sub:';
 const subPaymentsInMemory = new Map();
 const subPaymentWatchers = new Set();
 
-function rememberSubPayment(id){
-  const key = subPaymentPrefix + id;
+/* Для разовых покупок не создаём событие покупки подписки.
+   Не храним ни токен предложения, ни платёжную ссылку. */
+const retentionPaymentPrefix = 'neo_pending_retention:';
+function openRetentionCheckout(result, offer){
+  let url;
+  try{ url = new URL(result.url); }catch(e){ return false; }
+  if(url.protocol !== 'https:' || url.port || url.username || url.password ||
+    !/(^|\.)(yookassa|yoomoney)\.ru$/i.test(url.hostname) ||
+    typeof result.payment_id !== 'string' || !result.payment_id) return false;
+  const id = result.payment_id;
+  rememberSubPayment(id, retentionPaymentPrefix);
+  if(bridge.isWeb) location.assign(url.href);
+  else {
+    closeSheets();
+    bridge.openLink(url.href);
+    if(offer === 'pro590') loadProfileSub();
+    watchSubscription(id, true);
+  }
+  return true;
+}
+
+function finishRetentionPayment(d){
+  if(d.offer === 'pack199'){
+    if(Number.isSafeInteger(d.retention_readings) && d.retention_readings >= 0) S.retentionReadings = d.retention_readings;
+    toast(lang === 'ru' ? 'Оплата подтверждена. Пакет доступен в раскладах.' : 'Payment confirmed. Your pack is available in Readings.');
+  } else {
+    toast(lang === 'ru' ? 'Оплата подтверждена. ПРО на 30 дней без автопродления.' : 'Payment confirmed. 30 days of PRO without renewal.');
+  }
+  refreshAccess();
+  loadProfileSub();
+}
+
+function rememberSubPayment(id, prefix = subPaymentPrefix){
+  const key = prefix + id;
   const started = Date.now();
   try { localStorage.setItem(key, String(started)); }
   catch(e){ subPaymentsInMemory.set(key, started); }
@@ -5658,10 +5881,10 @@ function forgetSubPayment(key){
   try { localStorage.removeItem(key); } catch(e){}
 }
 
-async function watchSubscription(id){
-  if(!id || isGuest() || subPaymentWatchers.has(id)) return;
-  const key = subPaymentPrefix + id;
-  subPaymentWatchers.add(id);
+async function watchSubscription(id, retention = false){
+  const key = (retention ? retentionPaymentPrefix : subPaymentPrefix) + id;
+  if(!id || isGuest() || subPaymentWatchers.has(key)) return;
+  subPaymentWatchers.add(key);
   try {
     for(let i = 0; i < 75; i++){
       const started = pendingSubTime(key);
@@ -5670,12 +5893,25 @@ async function watchSubscription(id){
         forgetSubPayment(key);
         return;
       }
-      const d = await api('/subscription/payments/' + encodeURIComponent(id), 'GET', {}, true);
+      const route = retention ? '/subscription/retention/payments/' : '/subscription/payments/';
+      const d = await api(route + encodeURIComponent(id), 'GET', {}, true);
       if(d?.unauthorized) return;
-      if(d?.success && d.confirmed && d.payment_id === id){
+      const matches = retention ? ['pro590','pack199'].includes(d?.offer) && (!d.payment_id || d.payment_id === id)
+        : d?.payment_id === id;
+      if(retention && d?.success && matches && ['review','cancelled'].includes(d.state)){
+        forgetSubPayment(key);
+        const ru = lang === 'ru';
+        toast(d.state === 'review'
+          ? (ru ? 'Оплата получена, требуется сверка. Напишите на support@neotaro.ru.' : 'Payment received. Contact support@neotaro.ru for review.')
+          : (ru ? 'Оплата не прошла.' : 'The payment was not completed.'));
+        loadProfileSub();
+        return;
+      }
+      if(d?.success && d.confirmed && matches){
         const finish = () => {
           if(!pendingSubTime(key)) return;
           forgetSubPayment(key);
+          if(retention) return finishRetentionPayment(d);
           const parts = (d.item_id || '').split('_');
           const meta = {kind: 'subscription', plan: parts[1], period: parts[2], payment_id: id};
           if(window.neoPurchase){
@@ -5699,21 +5935,25 @@ async function watchSubscription(id){
       }
       await new Promise(resolve => setTimeout(resolve, 4000));
     }
-  } finally { subPaymentWatchers.delete(id); }
+  } finally { subPaymentWatchers.delete(key); }
 }
 
 function resumeSubPayments(){
   const keys = new Set(subPaymentsInMemory.keys());
   try {
     for(const key of Object.keys(localStorage)){
-      if(key.startsWith(subPaymentPrefix)) keys.add(key);
+      if(key.startsWith(subPaymentPrefix) || key.startsWith(retentionPaymentPrefix)) keys.add(key);
     }
   } catch(e){}
-  for(const key of keys) watchSubscription(key.slice(subPaymentPrefix.length));
+  for(const key of keys){
+    const retention = key.startsWith(retentionPaymentPrefix);
+    watchSubscription(key.slice(retention ? retentionPaymentPrefix.length : subPaymentPrefix.length), retention);
+  }
 }
 
 /* ---------- загрузка кабинета ---------- */
 function absorbUser(d){
+  if(Number.isSafeInteger(d.retention_readings) && d.retention_readings >= 0) S.retentionReadings = d.retention_readings;
   if(typeof d.energy === 'number') S.energy = d.energy;
   if(typeof d.streak === 'number') S.streak = d.streak;
   if(typeof d.referrals_count === 'number') S.refs = d.referrals_count;
@@ -6419,6 +6659,27 @@ function cardsWord(n){
   return tt('cards_word');
 }
 
+function canUseReading(s){
+  return !isGuest() && S.retentionReadings > 0 && s?.price > 0 &&
+    !s.feature && !s.is_premium && !['matrix','compat'].includes(s.id);
+}
+
+function renderReadingChoice(s){
+  const box = document.getElementById('tb-credit');
+  box.replaceChildren();
+  if(!canUseReading(s)) return;
+  const count = S.retentionReadings;
+  box.innerHTML = `<label class="ret-check"><input type="checkbox" value="${esc(s.id)}">
+    <span>${lang === 'ru' ? 'Использовать 1 расклад из пакета вместо энергии. Осталось: ' : 'Use 1 pack reading instead of energy. Remaining: '}${count}</span>
+  </label>`;
+  const cb = box.querySelector('input');
+  const price = document.getElementById('tb-price');
+  const normal = price.textContent;
+  cb.onchange = () => {
+    price.textContent = cb.checked ? (lang === 'ru' ? '1 из пакета' : '1 pack reading') : normal;
+  };
+}
+
 async function renderSpreads(){
   const box = document.getElementById('spreads-list');
   if(!S.spreads.length){
@@ -6454,7 +6715,9 @@ async function renderSpreads(){
   const resume = saved && saved.id && saved.k
     ? `<button type="button" class="btn btn-brass btn-wide" onclick="fnResumeLast()">${esc(FN_RU() ? 'Продолжить последний расклад' : 'Continue your last reading')}</button>`
     : '';
-  box.innerHTML = resume + pendingQHtml() + html;
+  const balance = !guest && S.retentionReadings > 0
+    ? '<p class="sub">' + (lang === 'ru' ? 'Обычных раскладов в пакете: ' : 'Standard readings left: ') + S.retentionReadings + '</p>' : '';
+  box.innerHTML = resume + balance + pendingQHtml() + html;
 }
 function lockedSpread(){ toast(tt('premium_note')); go('shop'); }
 function pickSpread(id, fromPop = false){
@@ -6467,6 +6730,7 @@ function pickSpread(id, fromPop = false){
   document.getElementById('tb-price').textContent = isGuest()
     ? (lang === 'ru' ? 'личный расклад' : 'personal reading')
     : (s.price === 0 ? tt('free') : (s.price + ' ' + energyWord(s.price)));
+  renderReadingChoice(s);
   const question = fnStartQuestion(id) || S.pendingQ || '';
   document.getElementById('tb-q').value = question;
   fnRenderForm(question);
@@ -6507,7 +6771,12 @@ async function dealSpread(){
   }
   const price = S.spread.price || 0;
   /* Новая воронка: никаких bounceToAuth до оплаты. */
-  if(form?.matrix || isGuest() || S.energy < price || (!price && !S.purchased)){ return funnelDeal(q, extra); }
+  const credit = document.querySelector('#tb-credit input:checked');
+  const useCredit = credit?.value === S.spread.id && !form?.matrix;
+  if(useCredit && !canUseReading(S.spreads.find(s => s.id === S.spread.id))){
+    return toast(lang === 'ru' ? 'Проверьте остаток раскладов в пакете.' : 'Check your pack balance.');
+  }
+  if(!useCredit && (form?.matrix || isGuest() || S.energy < price || (!price && !S.purchased))){ return funnelDeal(q, extra); }
   FN.paidView = false;
   const picked = [];
   while(picked.length < S.spread.cards){
@@ -6516,9 +6785,15 @@ async function dealSpread(){
   }
   S.spread.picked = picked;
   S.spread.question = q;
-  const data = await withSpreadRitual(picked.length, extra?.subject, 2600, () =>
-    api('/tarot/spread', 'POST', { spread_type: S.spread.id, cards: picked, question: q, compat: extra?.compat || null })
-  );
+  const requestId = useCredit ? crypto.randomUUID() : null;
+  const data = await withSpreadRitual(picked.length, extra?.subject, 2600, async () => {
+    const d = await api('/tarot/spread', 'POST', {
+      spread_type:S.spread.id, cards:picked, question:q, compat:extra?.compat || null,
+      ...(useCredit ? {use_retention_reading:true, reading_request_id:requestId} : {})
+    });
+    if(Number.isSafeInteger(d?.retention_readings) && d.retention_readings >= 0) S.retentionReadings = d.retention_readings;
+    return d;
+  });
   if(data === undefined) return;
 
   document.getElementById('tb-result').style.display = 'block';
@@ -6528,6 +6803,10 @@ async function dealSpread(){
   fnActions(true);
   if(data && data.success){
     if(form) fnDraftClear(S.spread.id);
+    if(useCredit && Number.isSafeInteger(data.retention_readings)){
+      document.getElementById('tb-price').textContent =
+        (lang === 'ru' ? 'Осталось в пакете: ' : 'Pack remaining: ') + S.retentionReadings;
+    }
     out.innerHTML = clean(data.interpretation || '');
     if(typeof data.energy === 'number'){ S.energy = data.energy; paintEnergy(); }
     bridge.haptic('ok');
@@ -6540,6 +6819,10 @@ async function dealSpread(){
         }
       }catch(e){}
     }
+  } else if(useCredit && data?.message === 'reading_unavailable'){
+    out.textContent = lang === 'ru' ? 'Расклад из пакета недоступен. Энергия не списана.' :
+      'Pack reading unavailable. No energy was used.';
+    api('/get-user','POST',{start_param:null},true).then(d => { if(d?.success) absorbUser(d); });
   } else if(data && data.message === 'no_energy'){
     out.innerHTML = '<p>' + esc(tt('no_energy')) + '</p>';
   } else {
@@ -9163,6 +9446,11 @@ async function funnelFromQuestion(q){
   const cnt = t => t.cards_count || t.cards || 1;
   const pick = list.find(t => t.id === 'past-present') || list.find(t => cnt(t) === 3) || list.find(t => cnt(t) <= 3) || list[0];
   if(pick){
+    if(canUseReading(pick)){
+      S.pendingQ = q || '';
+      return pickSpread(pick.id);
+    }
+    renderReadingChoice(null);
     const c = cnt(pick);
     S.spread = { id: pick.id, cards: c, price: pick.price, name: pick.name, question: q || '', picked: [] };
     document.getElementById('tb-name').textContent = pick.name || '';
