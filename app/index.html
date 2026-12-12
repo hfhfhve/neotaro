@@ -11263,7 +11263,7 @@ function qzDateRowHtml(key, lbl, nextKey){
   return `<div class="qz-dblock">` +
     (lbl ? `<span class="qz-dlbl">${esc(lbl)}</span>` : '') +
     `<div class="qz-drow">
-      <input class="qz-din" id="qzd-${key}-d" aria-label="${esc([lbl, qzR('День', 'Day')].filter(Boolean).join(', '))}" type="tel" inputmode="numeric" maxlength="2" placeholder="ДД" value="${esc(p.d)}" oninput="qzDateIn('${key}','d',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','d',event,this)">
+      <input class="qz-din" id="qzd-${key}-d" aria-label="${esc([lbl, qzR('День', 'Day')].filter(Boolean).join(', '))}" type="tel" inputmode="numeric" maxlength="2" placeholder="ДД" value="${esc(p.d)}" oninput="qzDateIn('${key}','d',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','d',event,this)" ${['mydate','pdate'].includes(key) ? `onpaste="qzPairDatePaste('${key}',event,this,'${nextKey||''}')"` : ''}>
       <input class="qz-din" id="qzd-${key}-m" aria-label="${esc([lbl, qzR('Месяц', 'Month')].filter(Boolean).join(', '))}" type="tel" inputmode="numeric" maxlength="2" placeholder="ММ" value="${esc(p.m)}" oninput="qzDateIn('${key}','m',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','m',event,this)">
       <input class="qz-din" id="qzd-${key}-y" aria-label="${esc([lbl, qzR('Год', 'Year')].filter(Boolean).join(', '))}" type="tel" inputmode="numeric" maxlength="4" placeholder="ГГГГ" value="${esc(p.y)}" oninput="qzDateIn('${key}','y',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','y',event,this)">
     </div></div>`;
@@ -11300,7 +11300,21 @@ function qzUpdateLive(){
   el.innerHTML = txt;
   el.classList.toggle('is-on', !!txt);
 }
+function qzPairDatePaste(key, event, dayField, nextKey){
+  const raw = event.clipboardData?.getData('text')?.trim() || '';
+  const iso = /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})$/.exec(raw);
+  const dmy = /^(\d{1,2})[. /-](\d{1,2})[. /-](\d{4})$/.exec(raw);
+  const compact = /^\d{8}$/.test(raw) ? raw : '';
+  const digits = iso ? pad(iso[3]) + pad(iso[2]) + iso[1]
+    : dmy ? pad(dmy[1]) + pad(dmy[2]) + dmy[3] : compact;
+  if(!digits) return;
+  event.preventDefault();
+  dayField.value = digits;
+  qzDateIn(key, 'd', dayField, nextKey);
+}
+
 function qzDateIn(key, part, el, nextKey){
+  const wasValid = qzIsoOk(QZ.a[key], key);
   let digits = String(el.value || '').replace(/\D/g, '');
   const dp = qzGetDp(key);
   if(part === 'd' && digits.length >= 6){
@@ -11323,14 +11337,21 @@ function qzDateIn(key, part, el, nextKey){
   }
   qzSave();
   qzUpdateLive();
+  if(key === 'mydate' || key === 'pdate') qzUpdatePairDatesAction();
+
+  // Keep this synchronous with typing/paste so the mobile keyboard can stay open.
+  if(!wasValid && QZ.a[key] && nextKey && !qzIsoOk(QZ.a[nextKey], nextKey)){
+    const firstMissing = ['d','m','y'].map(p => document.getElementById('qzd-' + nextKey + '-' + p))
+      .find(input => input && input.value.length < input.maxLength);
+    if(firstMissing){ firstMissing.focus(); return; }
+    const day = document.getElementById('qzd-' + nextKey + '-d');
+    if(day){ day.focus(); return; }
+  }
 
   if(part === 'd' && dp.d.length === 2){
     const mEl = document.getElementById('qzd-' + key + '-m'); if(mEl) mEl.focus();
   } else if(part === 'm' && dp.m.length === 2){
     const yEl = document.getElementById('qzd-' + key + '-y'); if(yEl) yEl.focus();
-  } else if(part === 'y' && dp.y.length === 4 && QZ.a[key] && nextKey){
-    const nEl = document.getElementById('qzd-' + nextKey + '-d');
-    if(nEl && !nEl.value) nEl.focus();
   }
 }
 function qzDateBack(key, part, e, el){
@@ -11341,9 +11362,25 @@ function qzDateBack(key, part, e, el){
     e.preventDefault(); qzNext();
   }
 }
-function qzPartnerDateValid(a){
-  const parts = a._dp_pdate || {};
-  return qzIsoOk(a.pdate) || !(a.pdate || parts.d || parts.m || parts.y);
+function qzPairDatesActionText(){
+  return qzIsoOk(QZ.a.mydate) && !qzIsoOk(QZ.a.pdate)
+    ? qzR('Продолжить без даты партнёра', 'Continue without partner’s date')
+    : qzR('Продолжить', 'Continue');
+}
+function qzPartnerDateNote(){
+  const p = qzGetDp('pdate');
+  return p.d.length === 2 && p.m.length === 2 && p.y.length === 4 && !qzIsoOk(QZ.a.pdate)
+    ? qzR('Проверьте дату партнёра или продолжите без неё.', 'Check your partner’s date or continue without it.') : '';
+}
+function qzUpdatePairDatesAction(){
+  const button = document.getElementById('qz-pair-next');
+  if(button) button.textContent = qzPairDatesActionText();
+  const note = document.getElementById('qz-partner-date-note');
+  if(note){
+    const message = qzPartnerDateNote();
+    if(note.textContent !== message) note.textContent = message;
+    note.hidden = !message;
+  }
 }
 
 function qzForm(){ return fnFormFor(S.spread); }
@@ -11360,7 +11397,6 @@ function qzNextIdx(steps, from){
 function qzHuman(st, a){
   if(st.type === 'pair_dates'){
     if(!qzIsoOk(a.mydate)) return '';
-    if(!qzPartnerDateValid(a)) return '';
     return a.mydate + (qzIsoOk(a.pdate) ? (' / ' + a.pdate) : '');
   }
   const v = a[st.id];
@@ -11374,10 +11410,7 @@ function qzHuman(st, a){
 }
 function qzValid(st, a){
   if(st.type === 'echo') return true;
-  if(st.type === 'pair_dates'){
-    if(!qzIsoOk(a.mydate)) return false;
-    return qzPartnerDateValid(a);
-  }
+  if(st.type === 'pair_dates') return qzIsoOk(a.mydate);
   if(st.type === 'date'){
     const v = a[st.id] || '';
     if(!v) return !st.need;
@@ -11483,8 +11516,10 @@ function qzRender(){
         return `<button type="button" class="qz-opt${on ? ' on' : ''}" onclick="qzPick(${k})">${esc(o.l)}</button>`;
       }).join('') + `</div>`;
     } else if(st.type === 'pair_dates'){
-      html += qzDateRowHtml('mydate', qzR('Ваша дата рождения', 'Your birth date'), '');
+      html += qzDateRowHtml('mydate', qzR('Ваша дата рождения', 'Your birth date'), 'pdate');
       html += qzDateRowHtml('pdate', qzR('Дата партнёра · необязательно', 'Partner’s birth date · optional'), '');
+      const dateNote = qzPartnerDateNote();
+      html += `<p class="qz-h" id="qz-partner-date-note" role="status" ${dateNote ? '' : 'hidden'}>${esc(dateNote)}</p>`;
       const liveTx = qzBuildLiveText(st);
       html += `<div class="qz-dlive${liveTx ? ' is-on' : ''}" id="qz-dlive">${liveTx}</div>`;
     } else if(st.type === 'date'){
@@ -11511,7 +11546,7 @@ function qzRender(){
       html += `<input class="field qz-in" id="qz-in" type="text" maxlength="${st.max || 150}" placeholder="${esc(askPh)}" value="${esc(v || '')}" oninput="qzInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();qzNext()}">`;
     }
     if(st.type !== 'chips' || last){
-      html += `<button type="button" class="btn btn-brass btn-wide qz-next" onclick="qzNext()">${esc(st.type === 'pair_dates' ? qzR('Продолжить расчёт →', 'Continue →') : nextTx)}</button>`;
+      html += `<button type="button" class="btn btn-brass btn-wide qz-next" ${st.type === 'pair_dates' ? 'id="qz-pair-next"' : ''} onclick="qzNext()">${esc(st.type === 'pair_dates' ? qzPairDatesActionText() : nextTx)}</button>`;
     }
     if(st.opt && st.type !== 'chips'){
       html += `<button type="button" class="qz-skip" onclick="qzSkip()">${esc(last ? qzR('Разложить без этого', 'Skip and deal') : qzR('Пропустить', 'Skip'))}</button>`;
@@ -11570,16 +11605,17 @@ function qzNext(){
     let msg = qzR('Ответьте, чтобы продолжить', 'Answer to continue');
     if(st.type === 'date') msg = qzR('Проверьте дату рождения (день, месяц и 4 цифры года)', 'Check the birth date');
     else if(st.type === 'pair_dates'){
-      const key = qzIsoOk(QZ.a.mydate) ? 'pdate' : 'mydate';
-      const parts = qzGetDp(key);
-      const part = !parts.d ? 'd' : !parts.m ? 'm' : parts.y.length < 4 ? 'y' : 'd';
-      document.getElementById('qzd-' + key + '-' + part)?.focus();
-      msg = key === 'mydate'
-      ? qzR('Проверьте вашу дату рождения (ДД, ММ и 4 цифры года)', 'Check your birth date')
-      : qzR('Введите дату партнёра полностью или оставьте все три поля пустыми', 'Complete the partner’s date or leave all three fields empty');
+      const parts = qzGetDp('mydate');
+      const part = parts.d.length < 2 ? 'd' : parts.m.length < 2 ? 'm' : parts.y.length < 4 ? 'y' : 'd';
+      document.getElementById('qzd-mydate-' + part)?.focus();
+      msg = qzR('Проверьте вашу дату рождения (ДД, ММ и 4 цифры года)', 'Check your birth date');
     }
     toast(msg);
     return;
+  }
+  if(st.type === 'pair_dates' && !qzIsoOk(QZ.a.pdate)){
+    delete QZ.a.pdate;
+    delete QZ.a._dp_pdate;
   }
   qzAdvance();
 }
