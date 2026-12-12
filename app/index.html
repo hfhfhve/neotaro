@@ -3736,6 +3736,11 @@ const STR = {
   sub_switch_schedule:{ru:'PLUS после окончания PRO',en:'Switch to PLUS after PRO',es:'Cambiar a PLUS al terminar PRO',fr:'Passer à PLUS après PRO',de:'Nach PRO zu PLUS wechseln'},
   sub_switch_terms:{ru:'Условия смены тарифа',en:'Plan change terms',es:'Condiciones de cambio de plan',fr:'Conditions de changement d’offre',de:'Bedingungen für den Tarifwechsel'},
   sub_switch_due:{ru:"После {date} подключится PLUS за {sum} ₽.",en:"PLUS for {sum} ₽ is scheduled after {date}.",es:"PLUS por {sum} ₽ está programado después de {date}.",fr:"PLUS à {sum} ₽ est prévu après le {date}.",de:"PLUS für {sum} ₽ ist nach dem {date} eingeplant."},
+  sub_week_switch:{ru:'Перейти на недельное продление',en:'Switch to weekly renewal',es:'Cambiar a renovación semanal',fr:'Passer au renouvellement hebdomadaire',de:'Auf wöchentliche Verlängerung wechseln'},
+  sub_week_switch_terms:{ru:'Текущий доступ сохранится. Первое списание не раньше {date}. Отключение в профиле.',en:'Your current access continues. The first charge will be no earlier than {date}. You can turn off renewal in your profile.',es:'Conservarás el acceso actual. El primer cobro no será antes del {date}. Puedes desactivar la renovación en tu perfil.',fr:'Votre accès actuel est conservé. Le premier prélèvement aura lieu au plus tôt le {date}. Vous pouvez désactiver le renouvellement dans votre profil.',de:'Dein aktueller Zugang bleibt bestehen. Die erste Abbuchung erfolgt frühestens am {date}. Du kannst die Verlängerung im Profil ausschalten.'},
+  sub_week_switch_done:{ru:'Недельное продление подключено. Сейчас списания нет.',en:'Weekly renewal is set. There is no charge now.',es:'Renovación semanal activada. Ahora no se hará ningún cargo.',fr:'Renouvellement hebdomadaire activé. Aucun prélèvement immédiat.',de:'Wöchentliche Verlängerung aktiviert. Jetzt wird nichts abgebucht.'},
+  sub_week_switch_changed:{ru:'Условия изменились. Проверьте тариф ещё раз.',en:'The terms have changed. Review the plan again.',es:'Las condiciones han cambiado. Revisa el plan.',fr:'Les conditions ont changé. Vérifiez l’offre.',de:'Die Bedingungen haben sich geändert. Prüfe den Tarif.'},
+  sub_week_switch_email:{ru:'Добавьте почту в профиле для напоминаний о списании.',en:'Add an email address in your profile for payment reminders.',es:'Añade un correo a tu perfil para recibir recordatorios de pago.',fr:'Ajoutez une adresse e-mail à votre profil pour recevoir les rappels de paiement.',de:'Hinterlege im Profil eine E-Mail-Adresse für Zahlungserinnerungen.'},
   sub_switch_busy:{ru:"Продление уже обрабатывается. Проверьте подписку чуть позже.",en:"A renewal is being processed. Check your subscription again shortly.",es:"Ya se está procesando una renovación. Consulta la suscripción más tarde.",fr:"Un renouvellement est en cours. Consultez votre abonnement un peu plus tard.",de:"Eine Verlängerung wird bearbeitet. Prüfe dein Abo später erneut."},
   sub_payment_done:{ru:'Оплата подписки подтверждена',en:'Subscription payment confirmed',es:'Pago de suscripción confirmado',fr:'Paiement de l’abonnement confirmé',de:'Abonnementzahlung bestätigt'},
   pay_done:{ru:'Энергия зачислена',en:'Energy added',es:'Energía añadida',fr:'Énergie ajoutée',de:'Energie gutgeschrieben'},
@@ -6878,7 +6883,7 @@ function energyPacksHidden(){
 
 async function loadShop(){
   // Подписки — главный продукт экрана. Пакеты энергии загружаются независимо ниже.
-  renderShopPlans();
+  renderShopPlans(!isGuest());
   if(energyPacksHidden()) return;
   const box = document.getElementById('shop-list');
 
@@ -7903,6 +7908,17 @@ function planHighlights(code, below, limit){
   return rows.slice(0, limit || 4);
 }
 
+function weeklyRenewalOffer(data, plan){
+  const sub = data?.subscription;
+  if(!data?.recurring_enabled || !sub || sub.plan !== plan || !sub.autopay
+      || sub.status !== 'active' || Date.parse(sub.expires_at) <= Date.now()
+      || sub.paused_plus_until || sub.scheduled_plus_price != null
+      || (sub.billing_agreement?.active && sub.billing_agreement.period === 'week')){
+    return null;
+  }
+  return sub.weekly_offer || null;
+}
+
 function paintPlans(){
   const d = S.plansData;
   if(!d) return;
@@ -7939,7 +7955,12 @@ function paintPlans(){
       const price = catalog ? catalog.prices[period]
         : yearly ? Math.round(p.year_month_rub || p.price_rub_year / 12) : Math.round(p.price_rub);
       if(!Number.isFinite(price) || price <= 0) return '';
-      const isCur = p.code === cur && (!catalog || d.access?.paid_term);
+      const weekly = catalog && period === 'week';
+      const activeWeekly = weekly && d.subscription?.plan === p.code
+        && d.subscription.billing_agreement?.active && d.subscription.billing_agreement.period === 'week';
+      const offer = weekly ? weeklyRenewalOffer(d, p.code) : null;
+      const canSwitchToWeek = offer?.version === catalog?.version && offer?.amount === price;
+      const isCur = p.code === cur && (!catalog || d.access?.paid_term || activeWeekly);
       const scheduledChange = (catalog || !yearly) && p.code === 'plus' && cur === 'pro' && d.access?.paid_term;
       const weeks = { week: 1, month: 4, year: 48 }[period];
       const referencePrice = catalog ? catalog.prices.week * weeks : (yearly ? p.price_rub : 0);
@@ -7964,7 +7985,10 @@ function paintPlans(){
         (p.monthly_energy ? '<div class="plx-bill" style="color:var(--brass)">' + esc(tt('pl_energy_mo').replace('{n}', p.monthly_energy)) + '</div>' : '') +
         (saved > 0 ? '<span class="plx-save">' + esc(tt('pl_save').replace('{sum}', fmtNum(saved))) + '</span>' : '') +
         (hl.length ? '<ul class="plx-hl">' + hl.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') +
-        (isCur
+        (canSwitchToWeek
+          ? '<button type="button" class="btn ' + (p.best ? 'btn-brass' : 'btn-line') + ' btn-wide" onclick="switchToWeeklyRenewal(this)" data-plan="' + esc(p.code) + '">' +
+            esc(tt('sub_week_switch')) + '</button>'
+          : isCur
           ? '<div class="plx-current">' + esc(tt('pl_current')) + '</div>'
           : '<button type="button" class="btn ' + (p.best ? 'btn-brass' : 'btn-line') + ' btn-wide" onclick="astroSubscribe(this.dataset.plan)" data-plan="' + esc(p.code) + '">' +
             esc(tt(scheduledChange ? 'sub_switch_schedule' : 'as_plan_open')) + '</button>') +
@@ -8020,14 +8044,17 @@ async function renderShopPlans(force){
   S.plansLoading = true;
   const box = document.getElementById('shop-sub-plans');
   if(box && !S.plansData) box.innerHTML = '<div class="shimmer" style="height:280px;grid-column:1/-1"></div>'.repeat(1);
-  const d = await api('/subscription/plans?lang_code=' + encodeURIComponent(S.lang || lang || 'ru'), 'GET', {}, true);
+  const [d, current] = await Promise.all([
+    api('/subscription/plans?lang_code=' + encodeURIComponent(S.lang || lang || 'ru'), 'GET', {}, true),
+    isGuest() ? null : api('/subscription/status', 'GET', {}, true),
+  ]);
   S.plansLoading = false;
   if(!d || !d.success || !d.plans){
     if(box && !S.plansData) box.innerHTML = '<div class="empty" style="grid-column:1/-1"><p>' + esc(tt('err')) + '</p></div>';
     return;
   }
   if(!S.plansData && d.plans.some(p=>p.catalog)) S.per = 'week';
-  S.plansData = d;
+  S.plansData = { ...d, subscription: current?.success ? current.subscription : null };
   S.recurring = !!d.recurring_enabled;
   if(d.access && d.access.features) S.access = d.access;
   paintPlans();
@@ -8036,14 +8063,58 @@ async function renderShopPlans(force){
 /* Совместимость со старыми вызовами из натальной карты: данные те же, экран один. */
 async function renderAstroPlans(force){ return renderShopPlans(force); }
 
-function confirmCatalogRenewal(days, amount, fallback){
+function confirmCatalogRenewal(days, amount, fallback, startMessage){
   const ru = (S.lang || 'ru').startsWith('ru');
   const term = ru ? days + ' дн.' : days + ' days';
   const rate = fmtNum(amount) + ' ₽ / ' + term;
-  const start = ru ? 'После окончания оплаченного или пробного доступа. Отключение в профиле.'
-    : 'After the paid or trial period ends. Turn off renewal in your profile.';
+  const start = startMessage || (ru ? 'После окончания оплаченного или пробного доступа. Отключение в профиле.'
+    : 'After the paid or trial period ends. Turn off renewal in your profile.');
   const backup = fallback ? '\n' + (ru ? 'При отказе: ПЛЮС ' : 'On decline: PLUS ') + fmtNum(fallback) + ' ₽ / ' + term : '';
   return window.confirm(tt('pm_autopay_cb') + '\n' + rate + '\n' + start + backup);
+}
+
+async function switchToWeeklyRenewal(button){
+  const plan = button.dataset.plan;
+  const shown = weeklyRenewalOffer(S.plansData, plan);
+  if(!shown || button.disabled || requireAuth({action:'shop'})) return;
+  button.disabled = true;
+  try{
+    const current = await api('/subscription/status', 'GET', {}, true);
+    if(!current?.success){ toast(tt('sub_switch_wait')); return; }
+    const offer = weeklyRenewalOffer(current, plan);
+    if(!offer || offer.version !== shown.version || offer.amount !== shown.amount
+        || offer.fallback_amount !== shown.fallback_amount){
+      toast(tt('sub_week_switch_changed'));
+      await renderShopPlans(true);
+      return;
+    }
+    const date = new Date(offer.starts_no_earlier_than).toLocaleString(S.lang || 'ru');
+    if(!confirmCatalogRenewal(7, offer.amount, offer.fallback_amount,
+        tt('sub_week_switch_terms').replace('{date}', date))) return;
+
+    const result = await api('/subscription/billing-consent', 'POST', {
+      enabled: true,
+      version: offer.version,
+      plan,
+      period: 'week',
+      expected_amount: offer.amount,
+      expected_fallback: offer.fallback_amount,
+    }, true);
+    if(result?.success){
+      toast(tt('sub_week_switch_done'));
+      await renderShopPlans(true);
+    } else if(result?.detail === 'billing_email_required'){
+      toast(tt('sub_week_switch_email'));
+    } else if(result?.detail === 'price_changed' || result?.detail === 'catalog_terms_required'
+        || result?.detail === 'subscription_changed'){
+      toast(tt('sub_week_switch_changed'));
+      await renderShopPlans(true);
+    } else {
+      toast(tt(result?.detail === 'renewal_in_progress' ? 'sub_switch_busy' : 'sub_switch_wait'));
+    }
+  } finally{
+    button.disabled = false;
+  }
 }
 
 async function subscribeCheckout(plan, period, amount, recurring, catalog = null){
