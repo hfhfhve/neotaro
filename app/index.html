@@ -4822,15 +4822,12 @@ function renderSubSheet(){
   const ended = !sub.expires_at || new Date(sub.expires_at).getTime() <= Date.now();
 
   const flex = sub.flexible_renewal || {};
-  const offer = sub.weekly_offer;
   const agreement = sub.billing_agreement;
-  const offerCheckbox = offer && (!agreement?.active || agreement.period !== 'week')
-    ? `<label style="display:flex;gap:9px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="sub-weekly-cb" onchange="toggleWeeklyBilling(this)"><span class="label">${esc(billingConsentText(7, offer.amount, offer.fallback_amount, offer.starts_no_earlier_than))}</span></label>` : '';
   let pmHtml = '';
   if(sub.has_payment_method || S.recurring){
     const hasPm = !!sub.has_payment_method;
     const canToggle = hasPm && !sub.paused_plus_until && typeof sub.autopay_paused === 'boolean'
-      && (!paused || sub.next_charge_amount > 0);
+      && (!paused || sub.next_charge_amount > 0) && (!agreement || sub.autopay);
     const nextStr = sub.next_charge_at
       ? new Date(sub.next_charge_at).toLocaleDateString(S.lang || 'ru', { day:'numeric', month:'long' })
       : '';
@@ -4850,7 +4847,6 @@ function renderSubSheet(){
         <input type="checkbox" id="sub-autopay-cb" ${sub.autopay ? 'checked' : ''} ${canToggle ? '' : 'disabled'} onchange="toggleAutopay(this.checked)">
         <span class="label">${esc(tt('pm_autopay_cb'))}</span>
       </label>
-      ${offerCheckbox}
       ${flex.accepted && !agreement ? `<div class="label" style="margin-top:10px">${esc(combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), flex.accepted_terms_version))}</div>` : ''}
       ${flex.legacy_terms ? `<button type="button" class="btn btn-quiet btn-sm" style="margin-top:10px" onclick="disableLegacyFallback(this)">${esc((S.lang || 'ru').startsWith('ru') ? 'Отключить резервное списание' : 'Disable fallback charge')}</button>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
@@ -5019,23 +5015,6 @@ function cancelSub(){
   openSubRetention('cancel');
 }
 
-async function toggleWeeklyBilling(checkbox){
-  const offer = SUB?.subscription?.weekly_offer;
-  if(!offer || !checkbox.checked) return;
-  checkbox.disabled = true;
-  const result = await api('/subscription/billing-consent', 'POST', {
-    version: offer.version, enabled: true, period: 'week',
-    expected_amount: offer.amount, expected_fallback: offer.fallback_amount,
-  }, true);
-  if(!result?.success){
-    checkbox.checked = false;
-    checkbox.disabled = false;
-    toast(result?.detail === 'renewal_in_progress' ? tt('sub_switch_busy') : tt('err'));
-    return;
-  }
-  await loadProfileSub();
-}
-
 async function toggleAutopay(on){
   const cb = document.getElementById('sub-autopay-cb');
   const sub = SUB?.subscription;
@@ -5044,7 +5023,6 @@ async function toggleAutopay(on){
 
   if(on && sub.billing_agreement){
     cb.checked = false;
-    if(sub.weekly_offer) toast((S.lang || 'ru').startsWith('ru') ? 'Выберите недельное продление ниже.' : 'Use the weekly renewal option below.');
     return;
   }
   const payload = {};
