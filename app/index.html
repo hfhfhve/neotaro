@@ -2315,6 +2315,7 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 #fn-offer-extras{margin:0;color:var(--brass-pale);font:500 13px/1.5 var(--sans)}
 #fn-offer-extras:empty{display:none}
 #fn-fog .fn-offer-entry{margin:14px 0 0}
+#fn-recurring-label[hidden]{display:none}
 #fn-fog :is(#fn-unlock-btn,#fn-submit-btn){min-height:48px;border-radius:12px;font:700 15px/1.35 var(--sans)}
 #fn-fog .fn-alternatives{margin:10px 0 0}
 #fn-fog .fn-alternatives summary{min-height:44px;box-sizing:border-box;border-radius:10px;background:transparent;padding:10px 14px;color:var(--brass-pale);font:500 14px/1.4 var(--sans)}
@@ -4793,6 +4794,16 @@ function subRowHtml(d){
 
 /* Шторка управления. Здесь живёт кнопка отвязки карты — требование ЮКассы:
    покупатель обязан уметь отвязать карту сам, без обращения в поддержку. */
+function billingConsentText(days, amount, fallback, startDate){
+  const ru = (S.lang || 'ru').startsWith('ru');
+  const from = startDate ? new Date(startDate).toLocaleString(ru ? 'ru-RU' : 'en', { timeZone:'Europe/Moscow', day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' }) + ' MSK' : '';
+  let line = ru ? `Автопродление ${fmtNum(amount)} ₽ каждые ${days} дн.` : `Auto-renew for ${fmtNum(amount)} RUB every ${days} days.`;
+  if(from) line += ru ? ` Первое списание не раньше ${from}.` : ` First charge no earlier than ${from}.`;
+  else line += ru ? ' Первое списание после оплаченного доступа. Напомним за 3 дня.' : ' First charge after paid access ends. We will remind you 3 days ahead.';
+  if(fallback) line += ru ? ` При отказе банка возможен ПЛЮС за ${fmtNum(fallback)} ₽ на ${days} дн.` : ` If the bank declines, PLUS may be charged at ${fmtNum(fallback)} RUB for ${days} days.`;
+  return line;
+}
+
 function renderSubSheet(){
   const box = document.getElementById('sub-body');
   if(!box) return;
@@ -4811,6 +4822,10 @@ function renderSubSheet(){
   const ended = !sub.expires_at || new Date(sub.expires_at).getTime() <= Date.now();
 
   const flex = sub.flexible_renewal || {};
+  const offer = sub.weekly_offer;
+  const agreement = sub.billing_agreement;
+  const offerCheckbox = offer && (!agreement?.active || agreement.period !== 'week')
+    ? `<label style="display:flex;gap:9px;align-items:flex-start;margin-top:12px"><input type="checkbox" id="sub-weekly-cb" onchange="toggleWeeklyBilling(this)"><span class="label">${esc(billingConsentText(7, offer.amount, offer.fallback_amount, offer.starts_no_earlier_than))}</span></label>` : '';
   let pmHtml = '';
   if(sub.has_payment_method || S.recurring){
     const hasPm = !!sub.has_payment_method;
@@ -4835,7 +4850,8 @@ function renderSubSheet(){
         <input type="checkbox" id="sub-autopay-cb" ${sub.autopay ? 'checked' : ''} ${canToggle ? '' : 'disabled'} onchange="toggleAutopay(this.checked)">
         <span class="label">${esc(tt('pm_autopay_cb'))}</span>
       </label>
-      ${flex.accepted ? `<div class="label" style="margin-top:10px">${esc(combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), flex.accepted_terms_version))}</div>` : ''}
+      ${offerCheckbox}
+      ${flex.accepted && !agreement ? `<div class="label" style="margin-top:10px">${esc(combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), flex.accepted_terms_version))}</div>` : ''}
       ${flex.legacy_terms ? `<button type="button" class="btn btn-quiet btn-sm" style="margin-top:10px" onclick="disableLegacyFallback(this)">${esc((S.lang || 'ru').startsWith('ru') ? 'Отключить резервное списание' : 'Disable fallback charge')}</button>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
         <button class="btn btn-quiet btn-sm" ${hasPm ? '' : 'disabled'} onclick="unbindPaymentMethod()">${esc(tt('pm_unbind_btn'))}</button>
@@ -5003,12 +5019,34 @@ function cancelSub(){
   openSubRetention('cancel');
 }
 
+async function toggleWeeklyBilling(checkbox){
+  const offer = SUB?.subscription?.weekly_offer;
+  if(!offer || !checkbox.checked) return;
+  checkbox.disabled = true;
+  const result = await api('/subscription/billing-consent', 'POST', {
+    version: offer.version, enabled: true, period: 'week',
+    expected_amount: offer.amount, expected_fallback: offer.fallback_amount,
+  }, true);
+  if(!result?.success){
+    checkbox.checked = false;
+    checkbox.disabled = false;
+    toast(result?.detail === 'renewal_in_progress' ? tt('sub_switch_busy') : tt('err'));
+    return;
+  }
+  await loadProfileSub();
+}
+
 async function toggleAutopay(on){
   const cb = document.getElementById('sub-autopay-cb');
   const sub = SUB?.subscription;
   if(!cb || !sub) return;
   if(bridge.haptic) bridge.haptic();
 
+  if(on && sub.billing_agreement){
+    cb.checked = false;
+    if(sub.weekly_offer) toast((S.lang || 'ru').startsWith('ru') ? 'Выберите недельное продление ниже.' : 'Use the weekly renewal option below.');
+    return;
+  }
   const payload = {};
   if(on){
     const amount = sub.next_charge_amount;
@@ -5084,7 +5122,7 @@ function showSubTerms(){
     '<div class="h3" style="margin-bottom:4px">Условия подписки NEOTARO</div>' +
     '<div class="label" style="margin-bottom:14px">Условия действуют в редакции, которую вы подтвердили</div>' +
     '<p><b>Что входит.</b> Подписка даёт доступ к закрытым разделам NEOTARO и начисление энергии каждый период. Состав тарифов и цены указаны на экране тарифов.</p>' +
-    '<p><b>Стоимость и периодичность.</b> Сумма и срок (месяц или год) показываются до оплаты. Оплата проводится через ЮKassa; реквизиты карты сервис не получает и не хранит.</p>' +
+    '<p><b>Стоимость и периодичность.</b> Сумма и срок (7, 30 или 365 дней) показываются до оплаты. Оплата проводится через ЮKassa; реквизиты карты сервис не получает и не хранит.</p>' +
     '<p><b>Автопродление.</b> Если вы подключили автопродление, сумма, срок и порядок повторных попыток зависят от подтверждённых условий. За один период допускается до шести циклов, включая первый.</p>' +
     '<p>' + esc(combinedRenewalDisclosure(true, SUB?.subscription?.flexible_renewal?.accepted_terms_version
       || SUB?.general_decline_terms_version)) + ' Полные условия описаны в <a href="/soglashenie/#p6-flex">оферте</a>.</p>' +
@@ -7906,8 +7944,17 @@ function paintPlans(){
   const disc = Math.max.apply(null, paidPlans.map(function(p){ return p.year_discount_pct || 0; }).concat([0]));
 
   /* Переключатель периода */
+  const hasCatalog = paidPlans.some(p => p.catalog);
   const perBox = document.getElementById('shop-per');
-  if(perBox){
+  const periodLabels = {week: '7 дн.', month: tt('per_month'), year: tt('per_year')};
+  if(perBox && hasCatalog){
+    perBox.innerHTML = '<div class="plx-seg">' + ['week','month','year'].map(period => {
+      const discount = period === 'month' ? paidPlans.find(p=>p.catalog).catalog.month_discount_pct
+        : period === 'year' ? paidPlans.find(p=>p.catalog).catalog.annual_discount_pct : 0;
+      return '<button class="' + (S.per === period ? 'on' : '') + '" onclick="setPeriod(this.dataset.period)" data-period="' +
+        period + '">' + esc(periodLabels[period]) + (discount ? '<span class="save">−' + discount + '%</span>' : '') + '</button>';
+    }).join('') + '</div>';
+  } else if(perBox){
     perBox.innerHTML = '<div class="plx-seg">' +
       '<button class="' + (S.per === 'month' ? 'on' : '') + '" onclick="setPeriod(\'month\')">' + esc(tt('per_month')) + '</button>' +
       '<button class="' + (S.per === 'year' ? 'on' : '') + '" onclick="setPeriod(\'year\')">' + esc(tt('per_year')) +
@@ -7920,6 +7967,26 @@ function paintPlans(){
   if(cardsBox){
     cardsBox.innerHTML = paidPlans.map(function(p){
       const isCur = p.code === cur;
+      if(p.catalog){
+        const period = S.per;
+        const amount = p.catalog.prices[period];
+        if(!amount) return '';
+        const days = p.catalog.days[period];
+        const plusPrice = paidPlans.find(x=>x.code === 'plus')?.catalog?.prices[period];
+        const fallback = p.code === 'pro' && plusPrice && plusPrice < amount ? plusPrice : null;
+        const active = p.code === cur && d.access?.paid_term;
+        const schedulePlus = p.code === 'plus' && cur === 'pro' && d.access?.paid_term;
+        const ru = (S.lang || 'ru').startsWith('ru');
+        const choice = S.recurring && !active
+          ? `<label class="label" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="catalog-opt-${esc(p.code)}"><span>${esc(billingConsentText(days,amount,fallback,null))}</span></label>` : '';
+        return `<div class="plx-card${p.best ? ' best' : ''}"><div class="plx-name">${esc(p.title)}</div>
+          <div class="plx-price"><span class="num">${fmtNum(amount)}</span><span class="cur"> ₽</span><span class="per">${esc(periodLabels[period])}</span></div>
+          <div class="plx-bill">${days} ${ru ? 'дн. доступа' : 'days of access'}</div>
+          ${p.monthly_energy ? `<div class="plx-bill">${esc(tt('pl_energy_mo').replace('{n}', p.monthly_energy))}</div>` : ''}
+          ${choice}
+          ${active ? `<div class="plx-current">${esc(tt('pl_current'))}</div>` : `<button type="button" class="btn btn-brass btn-wide" onclick="astroSubscribe(this.dataset.plan)" data-plan="${esc(p.code)}">${esc(tt(schedulePlus ? 'sub_switch_schedule' : 'as_plan_open'))}</button>`}
+          </div>`;
+      }
       const yearly = S.per === 'year' && p.price_rub_year;
       const price = yearly ? Math.round(p.year_month_rub || (p.price_rub_year / 12)) : Math.round(p.price_rub);
       const scheduledChange = !yearly && p.code === 'plus' && cur === 'pro' && d.access?.paid_term;
@@ -7946,7 +8013,7 @@ function paintPlans(){
     }).join('') +
     /* Постоянное уведомление об автопродлении рядом с кнопками оплаты.
        Показываем только когда автоплатежи реально включены: иначе это ложь. */
-    (S.recurring
+    (S.recurring && !hasCatalog
       ? '<div class="label" style="grid-column:1/-1;margin-top:2px;text-align:center;opacity:.75">' +
           esc(tt('sub_autopay_note')) +
           ' <a href="#" onclick="showSubTerms();return false">' + esc(tt('sub_terms_btn')) + '</a></div>'
@@ -7982,7 +8049,7 @@ function paintPlans(){
 }
 
 function setPeriod(p){
-  if(p !== 'month' && p !== 'year') return;
+  if(!['week','month','year'].includes(p)) return;
   S.per = p;
   if(bridge.haptic) bridge.haptic();
   paintPlans();
@@ -8000,6 +8067,7 @@ async function renderShopPlans(force){
     if(box && !S.plansData) box.innerHTML = '<div class="empty" style="grid-column:1/-1"><p>' + esc(tt('err')) + '</p></div>';
     return;
   }
+  if(!S.plansData && d.plans.some(p=>p.catalog)) S.per = 'week';
   S.plansData = d;
   S.recurring = !!d.recurring_enabled;
   if(d.access && d.access.features) S.access = d.access;
@@ -8009,7 +8077,7 @@ async function renderShopPlans(force){
 /* Совместимость со старыми вызовами из натальной карты: данные те же, экран один. */
 async function renderAstroPlans(force){ return renderShopPlans(force); }
 
-async function subscribeCheckout(plan, period, amount, recurring){
+async function subscribeCheckout(plan, period, amount, recurring, catalog = null){
   const current = await api('/subscription/status', 'GET', {}, true);
   if(!current?.success){ toast(tt('sub_switch_wait')); return; }
   const sub = current.subscription;
@@ -8021,6 +8089,20 @@ async function subscribeCheckout(plan, period, amount, recurring){
   const stamp = sub?.expires_at ? new Date(sub.expires_at).toLocaleString(S.lang || 'ru') : '';
   if(sub?.paused_plus_until && plan === 'plus'){
     toast(tt('sub_switch_restores'));
+    return;
+  }
+  if(sub?.paid_term && sub.plan === 'pro' && plan === 'plus' && catalog){
+    if(!recurring || !sub.has_payment_method){
+      toast(tt('sub_switch_manual').replace('{date}', stamp));
+      return;
+    }
+    const change = await api('/subscription/billing-consent', 'POST', {
+      version: catalog.version, enabled: true, plan, period, expected_amount: amount, expected_fallback: null,
+    });
+    if(change?.success){
+      toast(tt('sub_switch_due').replace('{date}', stamp).replace('{sum}', amount));
+      await loadProfileSub();
+    } else toast(tt('sub_switch_busy'));
     return;
   }
   if(sub?.paid_term && sub.plan === 'pro' && plan === 'plus' && period === 'month'){
@@ -8042,8 +8124,8 @@ async function subscribeCheckout(plan, period, amount, recurring){
   const preservesPlus = Boolean(sub?.paused_plus_until ||
     (sub?.paid_term && sub.plan === 'plus' && sub.period === 'year' && plan === 'pro'));
   if(preservesPlus && !confirm(tt('sub_switch_annual').replace('{sum}', amount))) return;
-  let renewalTermsVersion;
-  if(recurring && !preservesPlus){
+  let renewalTermsVersion = catalog && recurring && !preservesPlus ? catalog.version : undefined;
+  if(!catalog && recurring && !preservesPlus){
     const per = period === 'year' ? tt('per_year') : tt('per_month');
     if(plan === 'pro' && period === 'month' && Number(amount) === 990){
       renewalTermsVersion = current.general_decline_terms_version || current.renewal_terms_version;
@@ -8055,7 +8137,8 @@ async function subscribeCheckout(plan, period, amount, recurring){
   toast(tt('wait'));
   if(window.neoGoal) neoGoal('purchase_start', { kind: 'subscription', plan, period });
   const result = await api('/subscription/invoice-rub', 'POST', {
-    plan, period, expected_amount: amount, preserve_annual_plus: preservesPlus, renewal_terms_version: renewalTermsVersion
+    plan, period, expected_amount: amount, preserve_annual_plus: preservesPlus, renewal_terms_version: renewalTermsVersion,
+    catalog_version: catalog?.version, expected_fallback: catalog?.fallback
   });
   hideToast();
   if(result?.success && result.url && result.payment_id){
@@ -8068,6 +8151,7 @@ async function subscribeCheckout(plan, period, amount, recurring){
     return;
   }
   if(result?.detail === 'renewal_in_progress') toast(tt('sub_switch_busy'));
+  else if(result?.detail === 'billing_email_required') toast((S.lang || 'ru').startsWith('ru') ? 'Добавьте почту для напоминаний об оплате.' : 'Add an email address for payment reminders.');
   else toast(tt(result?.detail === 'annual_plus_confirmation_required' ||
     result?.detail === 'schedule_plus_required' ? 'sub_switch_wait' : 'err'));
 }
@@ -8076,6 +8160,16 @@ async function astroSubscribe(plan){
   if(requireAuth({ action: 'shop' })) return;
   const selected = S.plansData?.plans?.find(p => p.code === plan);
   if(!selected){ toast(tt('err')); return; }
+  if(selected.catalog){
+    const period = S.per;
+    const expected = selected.catalog.prices[period];
+    if(!expected){ toast(tt('err')); return; }
+    const plus = S.plansData.plans.find(p=>p.code === 'plus')?.catalog?.prices[period];
+    const fallback = plan === 'pro' && plus && plus < expected ? plus : null;
+    const recurring = Boolean(document.getElementById('catalog-opt-' + plan)?.checked);
+    await subscribeCheckout(plan, period, expected, recurring, {version:selected.catalog.version,fallback});
+    return;
+  }
   const period = S.per === 'year' && selected.price_rub_year ? 'year' : 'month';
   const expected = period === 'year' ? selected.price_rub_year : selected.price_rub;
   await subscribeCheckout(plan, period, expected, S.recurring);
@@ -9406,7 +9500,8 @@ let fnCheckoutRequest = false;
 const fnPaidOfferSeen = new Set();
 
 function fnPlanPrice(plan){
-  const price = Number(FN.plans?.[plan]?.price);
+  const offer = FN.plans?.[plan];
+  const price = Number((plan === 'pro' || plan === 'plus') && offer?.catalog ? offer.catalog.amount : offer?.price);
   return Number.isFinite(price) && price > 0 ? price : null;
 }
 
@@ -9438,18 +9533,27 @@ function fnPickTier(plan, record = true){
   FN_SELECTED_PLAN = plan;
   const ru = FN_RU();
   const amount = fmtNum(price) + ' ₽';
+  const catalog = FN.plans?.[plan]?.catalog;
+  const optIn = document.getElementById('fn-recurring');
+  if(optIn){
+    optIn.checked = false;
+    document.getElementById('fn-recurring-label').hidden = !(catalog?.recurring_available && bridge.isWeb);
+    if(catalog?.recurring_available && bridge.isWeb){
+      document.getElementById('fn-recurring-text').textContent = billingConsentText(7, catalog.amount, catalog.fallback_amount, null);
+    }
+  }
   const tierPrice = document.getElementById('fn-tier-total-' + plan)?.querySelector('[data-fn-price]');
   if(tierPrice) tierPrice.textContent = amount;
   const matrixChapters = !!document.querySelector('#fn-fog .mx-chapters');
   document.getElementById('fn-submit-btn').textContent = (ru ? 'Перейти к оплате · ' : 'Continue to payment · ') + amount;
   document.getElementById('fn-unlock-btn').textContent = plan === 'pro'
-    ? (ru ? 'Оформить ПРО за ' + amount + '/мес.' : 'Get PRO for ' + amount + '/mo')
+    ? (ru ? 'Оформить ПРО за ' + amount + (catalog ? '/нед.' : '/мес.') : 'Get PRO for ' + amount + (catalog ? '/wk' : '/mo'))
     : matrixChapters ? (ru ? 'Открыть все три главы за ' : 'Unlock all three chapters for ') + amount
     : FN.type === 'matrix' ? (ru ? 'Открыть расшифровку за ' : 'Unlock my matrix for ') + amount
     : (ru ? 'Открыть мой разбор за ' + amount : 'Unlock my reading for ' + amount);
   const pro = plan === 'pro';
   const energy = Number(FN.plans?.[plan]?.energy) || 0;
-  const title = pro ? (ru ? 'ПРО на месяц' : 'Monthly PRO')
+  const title = pro ? (catalog ? (ru ? 'ПРО на 7 дней' : '7 days of PRO') : (ru ? 'ПРО на месяц' : 'Monthly PRO'))
     : document.getElementById('fn-tier-name-tripwire').textContent;
   const descriptions = {
     compat: ru ? 'Совместимость вашей пары, разбор карт и совет для отношений.' : 'Your compatibility, card interpretations and relationship advice.',
@@ -9462,7 +9566,7 @@ function fnPickTier(plan, record = true){
   document.getElementById('fn-offer-price').textContent = amount;
   document.getElementById('fn-offer-price').dataset.fnPrice = plan;
   document.getElementById('fn-offer-description').textContent = pro
-    ? (ru ? 'Этот разбор и доступ ко всем раскладам на месяц.' : 'This reading and access to all spreads for a month.')
+    ? (catalog ? (ru ? 'Этот разбор и доступ ко всем раскладам на 7 дней.' : 'This reading and 7 days of access to all spreads.') : (ru ? 'Этот разбор и доступ ко всем раскладам на месяц.' : 'This reading and access to all spreads for a month.'))
     : descriptions[FN.type] || (ru ? 'Толкование карт, ответ на ваш вопрос и итоговый совет.' : 'The meaning of your cards, an answer to your question and practical advice.');
   const extras = [];
   if(!pro) extras.push(ru ? '3 дня ПРО' : '3 days of PRO');
@@ -9496,6 +9600,7 @@ function funnelCheckoutHtml(errText, topics = ''){
   try{ saved = localStorage.getItem('neo_email') || bridge.webUser?.email || saved; }catch(e){}
   const twPrice = fnPlanPrice('tripwire');
   const proPrice = fnPlanPrice('pro');
+  const weekly = !!FN.plans?.pro?.catalog;
   if(!twPrice) return '<p role="status">' + esc(tt('err')) + '</p>';
   const compat = FN.type === 'compat';
   const matrix = FN.type === 'matrix';
@@ -9549,10 +9654,13 @@ function funnelCheckoutHtml(errText, topics = ''){
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
+          <label class="fn-agree" id="fn-recurring-label" hidden><input type="checkbox" id="fn-recurring">
+            <span id="fn-recurring-text"></span>
+          </label>
           <button type="submit" class="btn btn-brass btn-wide" id="fn-submit-btn"></button>
         </form>
       </div>
-      <details class="fn-alternatives" ${proPrice ? (FN.afterLimit ? 'open' : '') : 'hidden'}><summary>${ru ? 'Сравнить с ПРО на месяц' : 'Compare monthly PRO'}</summary><fieldset class="fn-tier-switch">
+      <details class="fn-alternatives" ${proPrice ? (FN.afterLimit ? 'open' : '') : 'hidden'}><summary>${weekly ? (ru ? 'Сравнить с ПРО на 7 дней' : 'Compare weekly PRO') : (ru ? 'Сравнить с ПРО на месяц' : 'Compare monthly PRO')}</summary><fieldset class="fn-tier-switch">
         <legend>${ru ? 'Выберите вариант доступа' : 'Choose an access option'}</legend>
         ${tier('tripwire', complete, twPrice, [
           matrix ? (ru ? 'Деньги, отношения и предназначение по вашей матрице' : 'Money, relationships and purpose in your matrix')
@@ -9560,11 +9668,11 @@ function funnelCheckoutHtml(errText, topics = ''){
           twEnergy > 0 && (ru ? fmtNum(twEnergy) + ' ⚡ для вопросов в чате' : fmtNum(twEnergy) + ' ⚡ for questions in chat'),
           ru ? '3 дня доступа ПРО' : '3 days of PRO access',
         ])}
-        ${proPrice ? tier('pro', ru ? 'ПРО на месяц' : '1 month of PRO', proPrice, [
+        ${proPrice ? tier('pro', weekly ? (ru ? 'ПРО на 7 дней' : '7 days of PRO') : (ru ? 'ПРО на месяц' : '1 month of PRO'), proPrice, [
           ru ? 'Этот разбор и доступ ко всем раскладам' : 'This reading and access to all spreads',
           ru ? 'Матрица Судьбы и натальная карта целиком' : 'Full Destiny Matrix and natal chart',
           proEnergy > 0 && (ru ? fmtNum(proEnergy) + ' ⚡ на месяц для раскладов и чата' : fmtNum(proEnergy) + ' ⚡ each month for readings and chat'),
-        ], true) : ''}
+        ], !weekly) : ''}
       </fieldset></details>
     </section>`;
 }
@@ -9840,7 +9948,12 @@ async function funnelPay(plan){
   try{
     d = await api('/funnel/checkout', 'POST', {
       spread_id: id, view_key: key, email, plan, expected_amount: price, agree,
-      renewal_terms_version: FN.plans?.[plan]?.general_decline_terms_version || FN.plans?.[plan]?.renewal_terms_version,
+      catalog_version: FN.plans?.[plan]?.catalog?.version,
+      expected_renewal: FN.plans?.[plan]?.catalog?.amount,
+      expected_fallback: FN.plans?.[plan]?.catalog?.fallback_amount,
+      renewal_terms_version: FN.plans?.[plan]?.catalog
+        ? (document.getElementById('fn-recurring')?.checked ? FN.plans[plan].catalog.version : undefined)
+        : (FN.plans?.[plan]?.general_decline_terms_version || FN.plans?.[plan]?.renewal_terms_version),
       utm: fnUtm()
     }, true);
   }catch(e){
@@ -10735,17 +10848,17 @@ async function funnelPlusOffer(){
   el.className = 'fn-upsell';
   el.innerHTML = `
     <div class="fn-upsell-t">${esc(ru ? 'Энергия для вопросов закончилась' : 'Out of energy')}</div>
-    <p>${esc(ru ? 'Активируйте полный месяц ПРО прямо сейчас: вам сразу начислится 350 ⚡ энергии для диалога с Оракулом, а также откроются Матрица Судьбы и все расклады.' : 'Activate full PRO month right now: get 350 ⚡ energy immediately plus Destiny Matrix and all spreads.')}</p>
-    <button class="btn btn-brass btn-wide" onclick="funnelBuyPlus(${Number(pro.price_rub)})">${esc(ru ? 'Активировать ПРО (+350 ⚡ сразу)' : 'Activate PRO (+350 ⚡ now)')} — ${Number(pro.price_rub)} ₽</button>
+    <p>${esc(ru ? 'Посмотрите тарифы ПРО для доступа к Оракулу, Матрице Судьбы и всем раскладам.' : 'View PRO plans for access to the Oracle, Destiny Matrix and all spreads.')}</p>
+    <button class="btn btn-brass btn-wide" onclick="funnelBuyPlus()">${esc(ru ? 'Смотреть тарифы ПРО' : 'View PRO plans')}</button>
     <button class="btn btn-quiet btn-wide" style="margin-top:8px" onclick="go('shop')" data-energy-pack-purchase>${esc(ru ? 'Или докупить пакет энергии со скидкой →' : 'Or buy an energy pack →')}</button>`;
   box.appendChild(el);
   try{ el.scrollIntoView({ behavior: 'smooth', block: 'end' }); }catch(e){}
   if(window.neoGoal) neoGoal('plus_offer_shown', { src: 'chat_no_energy', plan: 'pro' });
 }
 
-async function funnelBuyPlus(expected){
+async function funnelBuyPlus(){
   if(requireAuth({ action: 'profile' })) return;
-  await subscribeCheckout('pro', 'month', expected, S.recurring);
+  goPlans('pro');
 }
 
 /* ============================================================
