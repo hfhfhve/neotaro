@@ -4281,7 +4281,8 @@ function showYnReading(){
     // Цена разбора берётся из БД (system_config.tripwire_price_rub), 199 в разметке — запасной текст.
     api('/funnel/prices', 'GET', null, true).then(d => {
       const p = Number(d?.tripwire);
-      if(p > 0) $id('yn-s-lock-s').textContent = `Сроки по вашему вопросу и полный разбор — от ${p} ₽, без регистрации`;
+      if(d?.tripwire === 0) $id('yn-s-lock-s').textContent = 'Полный разбор за 0 ₽ при привязке карты на условиях пробного доступа.';
+      else if(p > 0) $id('yn-s-lock-s').textContent = `Сроки по вашему вопросу и полный разбор — от ${p} ₽, без регистрации`;
     }).catch(() => {});
   }
   if(!isGuest()){
@@ -4622,6 +4623,11 @@ function loginUrl(action){
     try { sessionStorage.setItem('neo_reading_key:' + FN.id, FN.k); } catch(e){}
     next = '/app/?' + new URLSearchParams({resume_spread: FN.id, use_energy: '1'});
     query.set('from', 'reading');
+  }
+  if(action === 'card_trial'){
+    try { sessionStorage.setItem('neo_reading_key:' + FN.id, FN.k); } catch(e){}
+    next = '/app/?' + new URLSearchParams({resume_spread: FN.id});
+    query.set('from', 'card_trial');
   }
   query.set('next', next);
   return AUTH_REDIRECT_URL + '?' + query;
@@ -9157,7 +9163,7 @@ const FN_LAST_READING = NEO_QA ? 'neo_qa_funnel' : 'neo_funnel';
 const FN_PENDING_CHECKOUTS = NEO_QA ? 'neo_qa_pending_checkouts' : 'neo_pending_checkouts';
 
 function fnSave(){
-  try{ localStorage.setItem(FN_LAST_READING, JSON.stringify({ id: FN.id, k: FN.k, q: FN.q, picked: FN.picked, type: FN.type || (S.spread && S.spread.id), matrixPts: FN.matrixPts, afterLimit: !!FN.afterLimit, paymentPending: !!FN.paymentPending })); }catch(e){}
+  try{ localStorage.setItem(FN_LAST_READING, JSON.stringify({ id: FN.id, k: FN.k, q: FN.q, picked: FN.picked, type: FN.type || (S.spread && S.spread.id), matrixPts: FN.matrixPts, afterLimit: !!FN.afterLimit, paymentPending: !!FN.paymentPending, cardBinding: !!FN.cardBinding })); }catch(e){}
 }
 function fnLoad(){
   try{ return JSON.parse(localStorage.getItem(FN_LAST_READING) || 'null'); }catch(e){ return null; }
@@ -9451,7 +9457,7 @@ async function funnelDeal(q, extra){
     FN.plans = data.plans || FN.plans || null;
     FN.energyCost = Number(data.energy_cost) || 0;
     FN.afterLimit = !!data.after_limit;
-    FN.shownAt = Date.now(); FN.paidView = false; FN.paymentPending = false; FN.up = null;
+    FN.shownAt = Date.now(); FN.paidView = false; FN.paymentPending = false; FN.cardBinding = false; FN.up = null;
     const previous = fnLoad();
     if(previous?.paymentPending) fnRememberCheckout(previous.id, previous.k);
     fnSave();
@@ -9507,8 +9513,9 @@ const fnPaidOfferSeen = new Set();
 
 function fnPlanPrice(plan){
   const offer = FN.plans?.[plan];
-  const price = Number((plan === 'pro' || plan === 'plus') && offer?.catalog ? offer.catalog.amount : offer?.price);
-  return Number.isFinite(price) && price > 0 ? price : null;
+  const raw = (plan === 'pro' || plan === 'plus') && offer?.catalog ? offer.catalog.amount : offer?.price;
+  const price = Number(raw);
+  return raw != null && Number.isFinite(price) && (price > 0 || (plan === 'tripwire' && price === 0)) ? price : null;
 }
 
 function fnTrackPaidOffer(event, plan){
@@ -9571,7 +9578,7 @@ function fnOfferContents(type, ru){
 
 function fnPickTier(plan, record = true){
   const price = fnPlanPrice(plan);
-  if(!price) return;
+  if(price === null) return;
   if(plan !== FN_SELECTED_PLAN) document.getElementById('fn-agree').checked = false;
   FN_SELECTED_PLAN = plan;
   const ru = FN_RU();
@@ -9580,7 +9587,27 @@ function fnPickTier(plan, record = true){
   const tierPrice = document.getElementById('fn-tier-total-' + plan)?.querySelector('[data-fn-price]');
   if(tierPrice) tierPrice.textContent = amount;
   const matrixChapters = !!document.querySelector('#fn-fog .mx-chapters');
-  document.getElementById('fn-submit-btn').textContent = (ru ? 'Перейти к оплате · ' : 'Continue to payment · ') + amount;
+  const binding = price === 0;
+  const canBind = binding && !!FN.plans?.[plan]?.card_binding && !!catalog?.amount;
+  const submit = document.getElementById('fn-submit-btn');
+  submit.disabled = binding && !canBind;
+  submit.textContent = binding
+    ? (ru ? 'Привязать карту и открыть расклад' : 'Link a card and open the reading')
+    : (ru ? 'Перейти к оплате · ' : 'Continue to payment · ') + amount;
+  const bindingTerms = document.getElementById('fn-card-binding-terms');
+  bindingTerms.hidden = !binding;
+  bindingTerms.textContent = !binding ? '' : !canBind
+    ? (ru ? 'Привязка карты сейчас недоступна.' : 'Card linking is currently unavailable.')
+    : (ru
+      ? `Сегодня 0 ₽. После привязки откроется расклад и начнутся 3 дня ПРО. Затем — ${fmtNum(catalog.amount)} ₽ в неделю.`
+        + (catalog.fallback_amount ? ` При отказе основного списания возможен переход на ПЛЮС за ${fmtNum(catalog.fallback_amount)} ₽ в неделю по условиям.` : '')
+        + ' Автопродление можно отключить в профиле.'
+      : `Today ₽0. Linking your card unlocks the reading and starts 3 days of PRO. Then ₽${fmtNum(catalog.amount)} per week.`
+        + (catalog.fallback_amount ? ` The terms allow PLUS at ₽${fmtNum(catalog.fallback_amount)} per week if the primary charge is declined.` : '')
+        + ' You can turn off auto-renewal in your profile.');
+  document.getElementById('fn-email-label').textContent = binding
+    ? (ru ? 'Почта для аккаунта и ссылки на расклад' : 'Email for your account and reading link')
+    : (ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link');
   const priceLabel = document.getElementById('fn-offer-price');
   priceLabel.textContent = amount;
   priceLabel.dataset.fnPrice = plan;
@@ -9704,13 +9731,13 @@ function funnelCheckoutHtml(errText, topics = ''){
   const proPrice = fnPlanPrice('pro');
   const weekly = !!FN.plans?.pro?.catalog;
   // Keep the web checkout open after a payment return too: checkout can sign the guest in.
-  const inlineCheckout = bridge.isWeb;
+  const inlineCheckout = bridge.isWeb || twPrice === 0;
   const accountLogin = !NEO_QA && isGuest() && FN.energyCost && FN.id && FN.k
     ? `<p class="fn-account-login">${ru ? 'Уже есть аккаунт?' : 'Already have an account?'}
         <a href="${esc(loginUrl('reading'))}">${ru ? 'Войти' : 'Sign in'}</a></p>`
     : '';
   const contents = fnOfferContents(FN.type, ru);
-  if(!twPrice) return '<p role="status">' + esc(tt('err')) + '</p>';
+  if(twPrice === null) return '<p role="status">' + esc(tt('err')) + '</p>';
   const compat = FN.type === 'compat';
   const matrix = FN.type === 'matrix';
   const complete = matrix ? (ru ? 'Полная матрица' : 'Full matrix reading')
@@ -9758,12 +9785,13 @@ function funnelCheckoutHtml(errText, topics = ''){
         <form class="fn-form" id="fn-checkout-form" novalidate onsubmit="event.preventDefault(); funnelPay(FN_SELECTED_PLAN)">
           <div class="fn-email-wrap" id="fn-email-wrap">
             <div class="fn-err-top${errText ? ' is-on' : ''}" id="fn-err" role="status">${esc(errText || '')}</div>
-            <label class="fn-lbl" for="fn-email">${esc(ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link')}</label>
+            <label class="fn-lbl" id="fn-email-label" for="fn-email">${esc(ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link')}</label>
             <input class="fn-email" id="fn-email" type="email" inputmode="email" autocomplete="email" required
               placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err"
               oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on')">
           </div>
-          <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
+          <p id="fn-card-binding-terms" class="fn-lbl" hidden></p>
+          <label class="fn-agree"><input type="checkbox" id="fn-agree" required aria-describedby="fn-card-binding-terms">
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
           <button type="submit" class="btn btn-brass btn-wide" id="fn-submit-btn"></button>
@@ -10026,25 +10054,31 @@ async function funnelPay(plan){
   const ru = FN_RU();
   const form = document.getElementById('fn-checkout-form');
   const price = fnPlanPrice(plan);
-  if(!form || !price) return;
+  if(!form || price === null) return;
+  const binding = price === 0;
+  if(binding && !FN.plans?.[plan]?.card_binding) return;
   const err = document.getElementById('fn-err');
   const email = ((document.getElementById('fn-email') || {}).value || '').trim().toLowerCase();
   const agree = !!(document.getElementById('fn-agree') || {}).checked;
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){
-    if(window.neoUxRec) window.neoUxRec('pay_blocked', 'email_invalid');
-    fnShowError(ru ? 'Введите почту, чтобы получить чек и ссылку на расклад' : 'Enter a valid email address for your receipt and reading link', true);
+    if(window.neoUxRec) window.neoUxRec(binding ? 'card_bind_blocked' : 'pay_blocked', 'email_invalid');
+    fnShowError(binding
+      ? (ru ? 'Введите почту, чтобы получить ссылку на расклад' : 'Enter an email address for your reading link')
+      : (ru ? 'Введите почту, чтобы получить чек и ссылку на расклад' : 'Enter a valid email address for your receipt and reading link'), true);
     return;
   }
   if(!agree){
-    if(window.neoUxRec) window.neoUxRec('pay_blocked', 'offer_missing');
-    fnShowError(ru ? 'Подтвердите согласие с условиями перед оплатой' : 'Please accept the terms before paying', false);
+    if(window.neoUxRec) window.neoUxRec(binding ? 'card_bind_blocked' : 'pay_blocked', 'offer_missing');
+    fnShowError(binding
+      ? (ru ? 'Подтвердите условия пробного доступа и продления' : 'Please accept the trial and auto-renewal terms')
+      : (ru ? 'Подтвердите согласие с условиями перед оплатой' : 'Please accept the terms before paying'), false);
     document.getElementById('fn-agree').focus();
     return;
   }
   if(!FN.id){ const s = fnLoad(); if(s){ FN.id = s.id; FN.k = s.k; } }
   if(!FN.id){ fnShowError(tt('err'), false); return; }
   const catalog = FN.plans?.[plan]?.catalog;
-  const catalogRecurring = Boolean(catalog?.recurring_available && bridge.isWeb);
+  const catalogRecurring = Boolean(catalog?.recurring_available && (binding || bridge.isWeb));
   if(err){ err.textContent = ''; err.classList.remove('is-on'); }
 
   const id = FN.id;
@@ -10082,17 +10116,27 @@ async function funnelPay(plan){
 
   if(d && (d.already_paid || d.message === 'payment_pending')){
     FN.paymentPending = true;
+    if(binding) FN.cardBinding = true;
     fnSave();
     funnelPoll(!!d.already_paid && !NEO_QA);
     return;
   }
   if(!(d && d.success && d.invoice_url)){
     const m = d && d.message;
-    if(m === 'price_changed' && Number.isInteger(d.amount) && d.amount > 0 && FN.plans?.[plan]){
+    if(m === 'card_trial_sign_in' && bridge.isWeb){
+      location.assign(loginUrl('card_trial'));
+      return;
+    }
+    if(m === 'price_changed' && Number.isInteger(d.amount) && d.amount > 0 && !binding && FN.plans?.[plan]){
       FN.plans[plan].price = d.amount;
       document.getElementById('fn-agree').checked = false;
       fnPickTier(plan, false);
       fnShowError(ru ? 'Цена обновилась. Проверьте сумму и подтвердите оплату.' : 'The price changed. Review the amount and confirm payment.', false);
+      return;
+    }
+    if(m === 'price_changed' || m === 'renewal_terms_changed'){
+      await funnelPoll(false);
+      fnShowError(ru ? 'Условия обновились. Проверьте сумму и подтвердите выбор.' : 'The terms changed. Review them and confirm your choice.', false);
       return;
     }
     if(m === 'not_found'){ try{ localStorage.removeItem(FN_LAST_READING); }catch(e){} }
@@ -10100,14 +10144,21 @@ async function funnelPay(plan){
       m === 'email_invalid' ? (ru ? 'Проверьте адрес своей почты' : 'Check your email')
       : m === 'need_agree' ? (ru ? 'Поставьте галочку согласия с условиями' : 'Please accept the offer')
       : m === 'not_found' ? (ru ? 'Расклад устарел — обновите страницу и разложите карты заново' : 'Reading expired — please refresh and draw cards again')
-      : m === 'price_changed' ? (ru ? 'Цена обновилась. Перезагрузите страницу, чтобы увидеть актуальную цену.' : 'The price changed. Refresh the page to see the current price.')
+      : m === 'card_trial_account_email' ? (ru ? 'Укажите почту своего аккаунта' : 'Enter the email for your account')
+      : m === 'card_trial_used' ? (ru ? 'Для этого аккаунта или устройства пробный доступ уже использован' : 'The trial was already used on this account or device')
+      : binding ? (ru ? 'Не удалось начать привязку карты. Попробуйте ещё раз.' : 'Could not start linking your card. Try again.')
       : (ru ? 'Не удалось создать оплату, попробуйте ещё раз' : 'Could not create payment, try again'),
       m === 'email_invalid'
     );
     return;
   }
-  S.payMeta = { goal: 'purchase_funnel', price: d.amount, kind: 'funnel', item: plan };
-  if(window.neoGoal) neoGoal('purchase_start', { kind: 'funnel', item: plan, order_price: d.amount });
+  FN.cardBinding = !!d.card_binding;
+  if(FN.cardBinding){
+    S.payMeta = null;
+  }else{
+    S.payMeta = { goal: 'purchase_funnel', price: d.amount, kind: 'funnel', item: plan };
+    if(window.neoGoal) neoGoal('purchase_start', { kind: 'funnel', item: plan, order_price: d.amount });
+  }
   if(d.neotaro_token){
     try{
       localStorage.setItem('neotaro_token', d.neotaro_token);
@@ -10118,12 +10169,12 @@ async function funnelPay(plan){
   }
   FN.paymentPending = true;
   fnSave();
-  if(window.neoUxRec) window.neoUxRec('checkout_handoff', 'id=' + FN.id + ' plan=' + plan);
+  if(window.neoUxRec) window.neoUxRec(FN.cardBinding ? 'card_bind_handoff' : 'checkout_handoff', 'id=' + FN.id + ' plan=' + plan);
   if(bridge.isWeb){
     location.href = d.invoice_url;
   } else {
     bridge.openLink(d.invoice_url);
-    toast(tt('pay_wait'));
+    toast(FN.cardBinding ? (ru ? 'Подтвердите привязку в ЮKassa' : 'Confirm card linking in YooKassa') : tt('pay_wait'));
     funnelPoll();
   }
 }
@@ -10133,6 +10184,7 @@ function fnClearPaymentReturn(){
   if(!url.searchParams.has('paid_spread')) return;
   url.searchParams.delete('paid_spread');
   url.searchParams.delete('k');
+  url.searchParams.delete('card_binding');
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
 }
 
@@ -10144,7 +10196,9 @@ function fnPaymentNotice(teaser, message, checking, invoiceUrl){
   wrap.insertAdjacentHTML('beforeend', topics);
   wrap.insertAdjacentHTML('afterbegin', '<div class="fn-retry-box"><p role="status">' + esc(message) + '</p>' +
     (invoiceUrl ? '<a id="fn-resume-payment" class="btn btn-brass btn-wide" href="' + esc(invoiceUrl) +
-      '" rel="noreferrer">' + esc(ru ? 'Продолжить оплату в ЮKassa' : 'Continue to YooKassa') + '</a>' : '') +
+      '" rel="noreferrer">' + esc(FN.cardBinding
+        ? (ru ? 'Продолжить привязку карты' : 'Continue linking your card')
+        : (ru ? 'Продолжить оплату в ЮKassa' : 'Continue to YooKassa')) + '</a>' : '') +
     (checking ? '' : '<button type="button" class="btn ' + (invoiceUrl ? 'btn-line' : 'btn-brass') +
       ' btn-wide" onclick="funnelPoll()">' + esc(ru ? 'Проверить статус' : 'Check status') +
       '</button>') +
@@ -10172,6 +10226,8 @@ async function fnResumeReading(id, k, {paymentPending = false, focus = false, st
     type: same ? saved.type : '', matrixPts: same ? saved.matrixPts : null,
     afterLimit: same && !!saved.afterLimit,
     paymentPending, focusPaidReading: focus,
+    cardBinding: !!status?.card_binding || (same && !!saved.cardBinding)
+      || new URLSearchParams(location.search).get('card_binding') === '1',
     teaser: '', energyCost: 0, paidView: false, continuation: null, up: null
   });
   fnShowTable(FN.q, FN.picked, FN.matrixPts);
@@ -10261,13 +10317,15 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
   const k = FN.k;
   const ru = FN_RU();
   const checking = FN.paymentPending
-    ? (ru ? 'Проверяем оплату…' : 'Checking payment…')
+    ? (FN.cardBinding ? (ru ? 'Проверяем привязку карты…' : 'Checking card linking…') : (ru ? 'Проверяем оплату…' : 'Checking payment…'))
     : (ru ? 'Открываем сохранённый расклад…' : 'Opening your saved reading…');
   fnPaymentNotice(FN.teaser, checking, true);
   let data;
   let invoiceUrl = '';
   let maxChecks = waitForPayment ? 8 : 1;
-  const generating = ru ? 'Оплата прошла. Готовим полный разбор…' : 'Payment confirmed. Preparing your full reading…';
+  const generating = () => FN.cardBinding
+    ? (ru ? 'Карта привязана. Готовим полный разбор…' : 'Card linked. Preparing your full reading…')
+    : (ru ? 'Оплата прошла. Готовим полный разбор…' : 'Payment confirmed. Preparing your full reading…');
   let awaitingReading = false;
   try{
     for(let i = 0; i < maxChecks; i++){
@@ -10277,6 +10335,7 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
       if(data?.success && data.payment_pending && typeof data.invoice_url === 'string' &&
           /^https:\/\//i.test(data.invoice_url)) invoiceUrl = data.invoice_url;
       if(data?.success){
+        if(data.card_binding) FN.cardBinding = true;
         FN.q = FN.q || fnShortQ(data.question);
         FN.picked = data.cards || FN.picked;
         FN.type = data.spread_type || FN.type;
@@ -10291,7 +10350,7 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
         if(maxChecks < 24 && waitForPayment){
           maxChecks = 24;
           fnShowTable(FN.q, FN.picked, FN.matrixPts);
-          fnPaymentNotice('', generating, true);
+          fnPaymentNotice('', generating(), true);
         }
       }else if(data && (data.paid || data.canceled || data.message === 'not_found' ||
           (data.success && data.payment_pending === false))){
@@ -10313,7 +10372,7 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
     fnSave();
     fnRememberCheckout(id, k);
     fnShowTable(FN.q, FN.picked, FN.matrixPts);
-    fnPaymentNotice('', generating, false);
+    fnPaymentNotice('', generating(), false);
     return;
   }
   if(data && data.success){
@@ -10343,7 +10402,9 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
         return;
       }
       funnelRenderLocked(FN.teaser, data.canceled
-        ? (ru ? 'Оплата отменена. Можно попробовать ещё раз.' : 'Payment was canceled. You can try again.')
+        ? (data.trial_used ? (ru ? 'Пробный доступ уже использован.' : 'The trial was already used.')
+          : data.card_binding ? (ru ? 'Привязка карты не завершилась. Можно попробовать ещё раз.' : 'Card linking did not finish. You can try again.')
+          : (ru ? 'Оплата отменена. Можно попробовать ещё раз.' : 'Payment was canceled. You can try again.'))
         : '');
       const url = new URL(location.href);
       if(!isGuest() && url.searchParams.get('use_energy') === '1'){
@@ -10370,12 +10431,15 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
     return;
   }
   if(invoiceUrl){
-    fnPaymentNotice(FN.teaser, ru ? 'Можно вернуться к начатой оплате. Если вы уже оплатили, проверьте статус.'
-      : 'You can resume your payment. If you already paid, check the status.', false, invoiceUrl);
+    fnPaymentNotice(FN.teaser, FN.cardBinding
+      ? (ru ? 'Подтвердите привязку карты в ЮKassa, чтобы открыть расклад.' : 'Confirm card linking in YooKassa to open the reading.')
+      : (ru ? 'Можно вернуться к начатой оплате. Если вы уже оплатили, проверьте статус.'
+        : 'You can resume your payment. If you already paid, check the status.'), false, invoiceUrl);
     return;
   }
   fnPaymentNotice(FN.teaser, FN.paymentPending
-    ? (ru ? 'Ждём подтверждения оплаты. Если деньги уже списались, проверьте статус или откройте письмо с разбором.' : 'We are waiting for payment confirmation. If you were charged, check the status or open your reading email.')
+    ? (FN.cardBinding ? (ru ? 'Ждём подтверждения привязки карты. Проверьте статус.' : 'Waiting for card linking confirmation. Check the status.')
+      : (ru ? 'Ждём подтверждения оплаты. Если деньги уже списались, проверьте статус или откройте письмо с разбором.' : 'We are waiting for payment confirmation. If you were charged, check the status or open your reading email.'))
     : (ru ? 'Не удалось загрузить расклад. Проверьте соединение и попробуйте снова.' : 'Could not load the reading. Check your connection and try again.'), false);
 }
 
@@ -10412,6 +10476,7 @@ function funnelRenderPaid(d){
       url.searchParams.set('paid_spread', FN.id);
       url.searchParams.delete('resume_spread');
       url.searchParams.delete('use_energy');
+      url.searchParams.delete('card_binding');
       if(FN.k) try { sessionStorage.setItem('neo_reading_key:' + FN.id, FN.k); } catch(e){}
       url.searchParams.delete('k');
       url.hash = 'table';
@@ -10464,7 +10529,7 @@ function funnelRenderPaid(d){
     }
   }
   fnForgetCheckout(FN.id);
-  if(window.neoUxRec) window.neoUxRec('paid_ok', 'id=' + (FN.id || '') + ' plan=' + (d.plan || ''));
+  if(window.neoUxRec) window.neoUxRec(d.card_binding || d.plan === 'card_trial' ? 'card_bind_ok' : 'paid_ok', 'id=' + (FN.id || '') + ' plan=' + (d.plan || ''));
   const parentId = Number(d.parent_id);
   const back = document.getElementById('tb-parent-reading');
   back.hidden = !parentId || isGuest();
@@ -12880,7 +12945,7 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
 
     wrapFn('funnelPay', function(plan) {
       if (FN.paymentPending || FN.polling || fnCheckoutRequest) return;
-      rec('pay_click', 'id=' + (FN.id || '') + ' plan=' + plan);
+      rec(fnPlanPrice(plan) === 0 ? 'card_bind_click' : 'pay_click', 'id=' + (FN.id || '') + ' plan=' + plan);
       flush(false);
     });
 
@@ -12894,10 +12959,11 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
     window.api = async function(ep) {
       var r = await origApi.apply(this, arguments);
       if (ep === '/funnel/checkout') {
+        var binding = arguments[2]?.expected_amount === 0;
         if (r && r.success && r.invoice_url) {
-          rec('checkout_created', 'id=' + (FN.id || ''));
+          rec(r.card_binding ? 'card_bind_created' : 'checkout_created', 'id=' + (FN.id || ''));
         } else if (!r?.already_paid && r?.message !== 'payment_pending') {
-          rec('checkout_fail', r?.message || 'unknown');
+          rec(binding ? 'card_bind_fail' : 'checkout_fail', r?.message || 'unknown');
         }
       }
       return r;
