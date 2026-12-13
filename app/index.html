@@ -9574,10 +9574,7 @@ function fnOfferContents(type, ru){
 function fnPickTier(plan, record = true){
   const price = fnPlanPrice(plan);
   if(price === null) return;
-  if(plan !== FN_SELECTED_PLAN){
-    document.getElementById('fn-agree').checked = false;
-    fnResetTrialEmail(document.getElementById('fn-checkout-form'));
-  }
+  if(plan !== FN_SELECTED_PLAN) document.getElementById('fn-agree').checked = false;
   FN_SELECTED_PLAN = plan;
   const ru = FN_RU();
   const amount = fmtNum(price) + ' ₽';
@@ -9777,16 +9774,7 @@ function funnelCheckoutHtml(errText, topics = ''){
             <label class="fn-lbl" id="fn-email-label" for="fn-email">${esc(ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link')}</label>
             <input class="fn-email" id="fn-email" type="email" inputmode="email" autocomplete="email" required
               placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err"
-              oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on');fnResetTrialEmail(this.form)">
-          </div>
-          <div id="fn-trial-email-check" hidden>
-            <label class="fn-lbl" for="fn-trial-email-code">${ru ? 'Код из письма' : 'Email code'}</label>
-            <input id="fn-trial-email-code" class="fn-email" type="text" inputmode="numeric"
-              autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-describedby="fn-trial-code-status">
-            <p class="fn-lbl" id="fn-trial-code-status" role="status"></p>
-            <button type="button" class="btn btn-ghost" onclick="fnSendTrialCode(this.form, this.form.dataset.trialEmail)">
-              ${ru ? 'Отправить код ещё раз' : 'Send another code'}
-            </button>
+              oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on')">
           </div>
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
@@ -10042,88 +10030,6 @@ function fnShowError(msg, focusEmail){
   if(typeof bridge !== 'undefined' && bridge.haptic) bridge.haptic();
 }
 
-function fnResetTrialEmail(form){
-  if(!form?.dataset.trialEmail) return;
-  delete form.dataset.trialEmail;
-  delete form.dataset.trialCodeSent;
-  delete form.dataset.trialRetryAt;
-  form.querySelector('#fn-trial-email-check').hidden = true;
-  form.querySelector('#fn-trial-email-code').value = '';
-  form.querySelector('#fn-submit-btn').textContent = FN_RU()
-    ? 'Привязать карту и открыть расклад' : 'Link a card and open the reading';
-}
-
-async function fnSendTrialCode(form, email){
-  if(fnCheckoutRequest || !form?.isConnected || !email || !isGuest()) return;
-  const ru = FN_RU();
-  const status = form.querySelector('#fn-trial-code-status');
-  const code = form.querySelector('#fn-trial-email-code');
-  const retryAt = Number(form.dataset.trialRetryAt) || 0;
-  if(retryAt > Date.now()){
-    const seconds = Math.ceil((retryAt - Date.now()) / 1000);
-    status.textContent = ru ? `Повторная отправка через ${seconds} сек.` : `You can resend the code in ${seconds}s.`;
-    return;
-  }
-  form.dataset.trialEmail = email;
-  form.querySelector('#fn-trial-email-check').hidden = false;
-  status.textContent = ru ? 'Отправляем код…' : 'Sending a code…';
-  const submit = form.querySelector('#fn-submit-btn');
-  submit.disabled = true;
-  fnCheckoutRequest = true;
-  try{
-    const result = await api('/auth/email/start', 'POST', {email, lang: ru ? 'ru' : 'en'}, true);
-    if(!form.isConnected || form.dataset.trialEmail !== email) return;
-    if(result?.success || result?.message === 'too_soon'){
-      form.dataset.trialRetryAt = String(Date.now() + 1000 * (Number(result.resend_after || result.retry_after) || 60));
-      form.dataset.trialCodeSent = '1';
-      submit.textContent = ru ? 'Подтвердить почту и привязать карту' : 'Verify email and link your card';
-      status.textContent = ru ? 'Введите код из письма.' : 'Enter the code from your email.';
-      code.focus();
-    }else{
-      status.textContent = ru ? 'Код пока не отправился. Попробуйте ещё раз.' : 'The code could not be sent. Please try again.';
-    }
-  }finally{
-    fnCheckoutRequest = false;
-    if(form.isConnected) submit.disabled = false;
-  }
-}
-
-async function fnVerifyTrialEmail(form, email){
-  const ru = FN_RU();
-  const code = form.querySelector('#fn-trial-email-code');
-  const status = form.querySelector('#fn-trial-code-status');
-  const value = code.value.trim();
-  if(!/^\d{6}$/.test(value)){
-    status.textContent = ru ? 'Введите 6 цифр из письма.' : 'Enter the six-digit code from your email.';
-    code.focus();
-    return false;
-  }
-  const submit = form.querySelector('#fn-submit-btn');
-  submit.disabled = true;
-  fnCheckoutRequest = true;
-  try{
-    const result = await api('/auth/email/code', 'POST', {email, code: value, lang: ru ? 'ru' : 'en'}, true);
-    if(!form.isConnected || form.dataset.trialEmail !== email || !isGuest()) return false;
-    if(!result?.success || !result.token || !result.user){
-      status.textContent = ru ? 'Код не подошёл. Проверьте его или запросите новый.' : 'The code did not work. Check it or request a new one.';
-      code.select();
-      return false;
-    }
-    bridge.token = result.token;
-    bridge.webUser = result.user;
-    try {
-      localStorage.setItem('neotaro_token', result.token);
-      localStorage.setItem('neotaro_user', JSON.stringify(result.user));
-      localStorage.setItem('neo_email', email);
-    }catch(e){}
-    fnResetTrialEmail(form);
-    return true;
-  }finally{
-    fnCheckoutRequest = false;
-    if(form.isConnected) submit.disabled = false;
-  }
-}
-
 async function funnelPay(plan){
   if(FN.polling || fnCheckoutRequest) return;
   if(FN.paymentPending){
@@ -10162,14 +10068,6 @@ async function funnelPay(plan){
 
   const id = FN.id;
   const key = FN.k;
-  if(binding && form.dataset.trialEmail === email && isGuest()){
-    if(form.dataset.trialCodeSent !== '1'){
-      await fnSendTrialCode(form, email);
-      return;
-    }
-    if(!await fnVerifyTrialEmail(form, email) || FN.id !== id || !form.isConnected) return;
-    if(!document.getElementById('fn-agree')?.checked) return;
-  }
   fnTrackPaidOffer('funnel_paid_offer_checkout', plan);
   const controls = document.querySelectorAll('#fn-fog input, #fn-fog button');
   fnCheckoutRequest = true;
@@ -10210,11 +10108,7 @@ async function funnelPay(plan){
   }
   if(!(d && d.success && d.invoice_url)){
     const m = d && d.message;
-    if(m === 'card_trial_sign_in' && isGuest()){
-      await fnSendTrialCode(form, email);
-      return;
-    }
-    if(m === 'price_changed' && Number.isInteger(d.amount) && d.amount > 0 && !binding && FN.plans?.[plan]){
+    if(m === 'price_changed' && Number.isInteger(d.amount) && d.amount > 0 && FN.plans?.[plan]){
       FN.plans[plan].price = d.amount;
       document.getElementById('fn-agree').checked = false;
       fnPickTier(plan, false);
@@ -10231,7 +10125,6 @@ async function funnelPay(plan){
       m === 'email_invalid' ? (ru ? 'Проверьте адрес своей почты' : 'Check your email')
       : m === 'need_agree' ? (ru ? 'Поставьте галочку согласия с условиями' : 'Please accept the offer')
       : m === 'not_found' ? (ru ? 'Расклад устарел — обновите страницу и разложите карты заново' : 'Reading expired — please refresh and draw cards again')
-      : m === 'card_trial_account_email' ? (ru ? 'Укажите почту своего аккаунта' : 'Enter the email for your account')
       : m === 'card_trial_used' ? (ru ? 'Для этого аккаунта или устройства пробный доступ уже использован' : 'The trial was already used on this account or device')
       : binding ? (ru ? 'Не удалось начать привязку карты. Попробуйте ещё раз.' : 'Could not start linking your card. Try again.')
       : (ru ? 'Не удалось создать оплату, попробуйте ещё раз' : 'Could not create payment, try again'),

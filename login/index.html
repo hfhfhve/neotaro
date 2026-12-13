@@ -433,7 +433,6 @@ try {
   A.fromShop = from === 'shop';
   A.fromSubscription = from === 'subscription';
   A.fromReading = from === 'reading';
-  A.fromCardTrial = from === 'card_trial';
 } catch(e){}
 /* Гость нажал «Узнать сроки» в пробном кабинете — напоминаем, зачем он здесь. */
 try {
@@ -441,12 +440,11 @@ try {
   A.fromYnIntent = !!(gi && gi.src === 'yn');
 } catch(e){}
 
-const prefersPaymentEmail = A.fromSubscription || A.fromReading || A.fromCardTrial;
+const prefersPaymentEmail = A.fromSubscription || A.fromReading;
 const TITLES = {
   register: [
     A.fromSubscription ? 'Вход в аккаунт с подпиской'
       : A.fromReading ? 'Вход для оплаты энергией'
-      : A.fromCardTrial ? 'Вход для пробного доступа'
       : A.fromShop ? 'Создайте аккаунт'
       : A.fromHistory ? 'Войдите, чтобы открыть расклады'
       : A.fromYnIntent ? 'Ещё шаг — и оракул ответит'
@@ -455,8 +453,6 @@ const TITLES = {
       ? 'Введите почту, на которую пришло письмо о продлении. Мы пришлём код. Пароль не нужен.'
       : A.fromReading
       ? 'Введите почту, которую указали при оплате. Мы пришлём код и вернём вас к вашему раскладу.'
-      : A.fromCardTrial
-      ? 'Введите почту своего аккаунта. Мы пришлём код и вернём вас к раскладу.'
       : A.fromShop
       ? 'После регистрации вернём вас к тарифам и энергии. Если аккаунт уже есть, войдите удобным способом.'
       : A.fromHistory
@@ -841,11 +837,7 @@ window.addEventListener('load', function(){
 document.addEventListener('DOMContentLoaded', function(){
   aScreen('register');
   if(prefersPaymentEmail){
-    document.getElementById('rg-email').labels[0].textContent = A.fromCardTrial
-      ? 'Почта вашего аккаунта' : 'Почта, указанная при оплате';
-    if(A.fromCardTrial){
-      try { document.getElementById('rg-email').value = localStorage.getItem('neo_email') || ''; } catch(e){}
-    }
+    document.getElementById('rg-email').labels[0].textContent = 'Почта, указанная при оплате';
     document.getElementById('login-energy-promo').closest('.chip').hidden = true;
   }
 
