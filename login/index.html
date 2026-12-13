@@ -386,7 +386,7 @@ body{
 
     <div class="chip chip-3">
       <div class="chip-k">Ваша энергия</div>
-      <div class="chip-v">+5 при входе</div>
+      <div class="chip-v" id="login-energy-promo">+5 при входе</div>
     </div>
 
     <div class="art-quote">Карты уже знают.<br><span>Осталось спросить.</span></div>
@@ -425,12 +425,14 @@ function safeNext(){
   return APP_URL;
 }
 
-const A = { email:'', screen:'register', busy:false, cool:0, timer:null, poll:null, fromYesNo:false, fromHistory:false, fromShop:false, mode:'code', fromYnIntent:false };
+const A = { email:'', screen:'register', busy:false, cool:0, timer:null, poll:null, fromYesNo:false, fromHistory:false, fromShop:false, fromSubscription:false, fromReading:false, mode:'code', fromYnIntent:false };
 try {
   const from = new URLSearchParams(location.search).get('from');
   A.fromYesNo = from === 'yesno';
   A.fromHistory = from === 'history';
   A.fromShop = from === 'shop';
+  A.fromSubscription = from === 'subscription';
+  A.fromReading = from === 'reading';
 } catch(e){}
 /* Гость нажал «Узнать сроки» в пробном кабинете — напоминаем, зачем он здесь. */
 try {
@@ -438,13 +440,20 @@ try {
   A.fromYnIntent = !!(gi && gi.src === 'yn');
 } catch(e){}
 
+const prefersPaymentEmail = A.fromSubscription || A.fromReading;
 const TITLES = {
   register: [
-    A.fromShop ? 'Создайте аккаунт'
+    A.fromSubscription ? 'Вход в аккаунт с подпиской'
+      : A.fromReading ? 'Вход для оплаты энергией'
+      : A.fromShop ? 'Создайте аккаунт'
       : A.fromHistory ? 'Войдите, чтобы открыть расклады'
       : A.fromYnIntent ? 'Ещё шаг — и оракул ответит'
       : A.fromYesNo ? 'Ваш расклад готов ✨' : 'Вход в NEOTARO',
-    A.fromShop
+    A.fromSubscription
+      ? 'Введите почту, на которую пришло письмо о продлении. Мы пришлём код. Пароль не нужен.'
+      : A.fromReading
+      ? 'Введите почту, которую указали при оплате. Мы пришлём код и вернём вас к вашему раскладу.'
+      : A.fromShop
       ? 'После регистрации вернём вас к тарифам и энергии. Если аккаунт уже есть, войдите удобным способом.'
       : A.fromHistory
       ? 'Если вы покупали расклад, войдите с почтой, которую указали при оплате.'
@@ -488,7 +497,12 @@ function msg(text, kind){
   el.textContent = text || '';
   el.className = text ? (kind === 'ok' ? 'is-ok' : 'is-err') : '';
 }
-function err(code){ msg(ERRS[code] || 'Что-то пошло не так. Попробуйте ещё раз.', 'err'); }
+function err(code){
+  const copy = prefersPaymentEmail && code === 'mail_failed'
+    ? 'Не удалось отправить код. Попробуйте ещё раз через несколько минут.'
+    : ERRS[code];
+  msg(copy || 'Что-то пошло не так. Попробуйте ещё раз.', 'err');
+}
 function busy(on){
   A.busy = !!on;
   document.querySelectorAll('.btn').forEach(function(b){ b.disabled = !!on; });
@@ -518,13 +532,13 @@ function aScreen(name, keepMsg){
   if(emailText && A.email) emailText.textContent = A.email;
 
   const soc = document.getElementById('soc-block');
-  soc.style.display = (name === 'register' || name === 'login') ? '' : 'none';
+  soc.style.display = !prefersPaymentEmail && (name === 'register' || name === 'login') ? '' : 'none';
 
   const fs = document.getElementById('foot-switch');
   fs.innerHTML = (name === 'register' || name === 'verify')
     ? 'Есть пароль? <button class="lnk" type="button" onclick="aScreen(\'login\')">Войти по паролю</button>'
     : 'Нет пароля? <button class="lnk" type="button" onclick="aScreen(\'register\')">Войти по коду</button>';
-  fs.style.display = (name === 'verify' && A.mode === 'code') ? 'none' : '';
+  fs.style.display = prefersPaymentEmail || (name === 'verify' && A.mode === 'code') ? 'none' : '';
 
   if(!keepMsg) msg('');
 }
@@ -822,6 +836,10 @@ window.addEventListener('load', function(){
 
 document.addEventListener('DOMContentLoaded', function(){
   aScreen('register');
+  if(prefersPaymentEmail){
+    document.getElementById('rg-email').labels[0].textContent = 'Почта, указанная при оплате';
+    document.getElementById('login-energy-promo').closest('.chip').hidden = true;
+  }
 
   document.getElementById('btn-tg').addEventListener('click', startTelegram);
 
@@ -854,8 +872,8 @@ document.addEventListener('DOMContentLoaded', function(){
 
   try {
     const q = new URLSearchParams(location.search);
-    if(q.get('mode') === 'login') aScreen('login');
-    if(q.get('mode') === 'password'){
+    if(!prefersPaymentEmail && q.get('mode') === 'login') aScreen('login');
+    if(!prefersPaymentEmail && q.get('mode') === 'password'){
       aScreen('forgot');
       document.getElementById('a-title').textContent = 'Пароль для входа';
       document.getElementById('a-lede').innerHTML = 'Укажите почту аккаунта — пришлём код, и вы зададите пароль. Это не обязательно: вход по коду работает всегда.';

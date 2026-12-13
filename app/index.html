@@ -2321,6 +2321,11 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 #fn-fog .fn-alternatives summary::after{width:7px;height:7px}
 #fn-fog .fn-checkout-head{margin:0 0 8px;padding:0;border:0}
 #fn-fog .fn-checkout-inline{margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--line-soft)}
+#fn-fog .fn-energy-option{margin:0 0 14px;padding:12px;border:1px solid var(--line-soft);border-radius:10px}
+#fn-fog .fn-energy-option p{margin:0 0 8px;font-size:14px}
+#fn-fog .fn-energy-option a.btn{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+#fn-fog .fn-energy-option [role="status"]:empty{display:none}
+#fn-fog .fn-energy-option [role="status"]{margin:8px 0 0}
 #fn-fog.fn-offer-v2{background:linear-gradient(160deg,var(--ink-800),var(--ink-900));border-top-color:var(--brass);padding:clamp(14px,3vw,22px)}
 #fn-fog.fn-offer-v2 .fn-offer-heading{align-items:flex-start}
 #fn-fog.fn-offer-v2 #fn-offer-title{min-width:0;overflow-wrap:anywhere}
@@ -4608,6 +4613,15 @@ function loginUrl(action){
     next = action === 'history' ? '/app/#spreads' : '/app/#shop';
     query.set('from', action);
   }
+  if(action === 'subscription'){
+    next = '/app/#subscription';
+    query.set('from', 'subscription');
+  }
+  if(action === 'reading'){
+    try { sessionStorage.setItem('neo_reading_key:' + FN.id, FN.k); } catch(e){}
+    next = '/app/?' + new URLSearchParams({resume_spread: FN.id, use_energy: '1'});
+    query.set('from', 'reading');
+  }
   query.set('next', next);
   return AUTH_REDIRECT_URL + '?' + query;
 }
@@ -5476,8 +5490,10 @@ function go(view, fromPop, spreadType){
     try{
       if(state?.v !== view){
         const url = new URL(location.href);
-        if(prevView === 'table' && view !== 'table' && url.searchParams.has('paid_spread')){
+        if(prevView === 'table' && view !== 'table' && (url.searchParams.has('paid_spread') || url.searchParams.has('use_energy'))){
           url.searchParams.delete('paid_spread');
+          if(url.searchParams.has('use_energy')) url.searchParams.delete('resume_spread');
+          url.searchParams.delete('use_energy');
           url.searchParams.delete('k');
         }
         url.hash = view;
@@ -6055,8 +6071,8 @@ async function boot(){
     paintEnergy();
     var _gh = (location.hash || '').replace('#','');
     if(_gh === 'subscription'){
-      go('profile');
-      requireAuth({ action: 'sub' });
+      requireAuth({ action: 'subscription' });
+      return;
     } else if(!fnDeepLink(_gh)){
       go(_gh && document.getElementById('v-' + _gh) ? _gh : 'home');
     }
@@ -9432,6 +9448,7 @@ async function funnelDeal(q, extra){
     S.spread.reqBase = null;
     FN.id = data.spread_id; FN.k = data.view_key; FN.q = shown; FN.picked = picked;
     FN.plans = data.plans || FN.plans || null;
+    FN.energyCost = Number(data.energy_cost) || 0;
     FN.afterLimit = !!data.after_limit;
     FN.shownAt = Date.now(); FN.paidView = false; FN.paymentPending = false; FN.up = null;
     const previous = fnLoad();
@@ -9615,6 +9632,77 @@ function fnToggleCheckout(open){
   }
 }
 
+function fnEnergyOption(ru){
+  const cost = FN.energyCost;
+  if(NEO_QA || !cost || !FN.id || !FN.k) return '';
+  if(isGuest()){
+    return `<div class="fn-energy-option">
+      <p>${ru ? 'Уже есть подписка или энергия?' : 'Already have a subscription or energy?'}</p>
+      <a class="btn btn-ghost btn-wide" href="${esc(loginUrl('reading'))}">
+        ${ru ? 'Войти и использовать энергию' : 'Sign in to use energy'}
+      </a>
+    </div>`;
+  }
+  const balance = Number(S.energy) || 0;
+  if(balance < cost){
+    const text = ru ? `На балансе ${fmtNum(balance)} ⚡. Для этого расклада нужно ${fmtNum(cost)} ⚡.`
+      : `Balance: ${fmtNum(balance)} ⚡. This reading needs ${fmtNum(cost)} ⚡.`;
+    return `<div class="fn-energy-option" tabindex="-1">${esc(text)}</div>`;
+  }
+  return `<div class="fn-energy-option">
+    <p>${ru ? 'На балансе' : 'Balance'}: ${fmtNum(balance)} ⚡</p>
+    <button class="btn btn-ghost btn-wide" type="button" onclick="fnUnlockWithEnergy()">
+      ${ru ? 'Открыть расклад за' : 'Unlock the reading for'} ${fmtNum(cost)} ⚡
+    </button>
+    <p id="fn-energy-status" role="status"></p>
+  </div>`;
+}
+
+async function fnUnlockWithEnergy(){
+  if(fnCheckoutRequest || FN.polling || FN.paymentPending || !FN.energyCost) return;
+  const id = FN.id;
+  const ru = FN_RU();
+  const status = document.getElementById('fn-energy-status');
+  const controls = [...document.querySelectorAll('#fn-fog input:enabled, #fn-fog button:enabled')];
+  fnCheckoutRequest = true;
+  controls.forEach(control => { control.disabled = true; });
+  if(status) status.textContent = ru ? 'Открываем расклад…' : 'Unlocking the reading…';
+
+  let data;
+  try{
+    data = await api('/funnel/unlock-energy', 'POST', {
+      spread_id: id, view_key: FN.k, expected_cost: FN.energyCost
+    }, true);
+  }finally{
+    fnCheckoutRequest = false;
+    controls.forEach(control => { control.disabled = false; });
+  }
+  if(FN.id !== id || S.view !== 'table') return;
+  if(data?.success){
+    if(typeof data.energy === 'number'){ S.energy = data.energy; paintEnergy(); }
+    await funnelPoll(true);
+    return;
+  }
+  if((data?.unauthorized || data?.message === 'auth_required') && bridge.isWeb){
+    location.assign(loginUrl('reading'));
+    return;
+  }
+  if(data?.message === 'payment_pending'){
+    await funnelPoll(false);
+    return;
+  }
+  if(data?.message === 'price_changed' && Number(data.cost) > 0){
+    FN.energyCost = Number(data.cost);
+    funnelRenderLocked(FN.teaser, ru ? 'Стоимость в энергии изменилась. Проверьте сумму.' : 'The energy cost changed. Check the new amount.');
+    return;
+  }
+  if(status){
+    status.textContent = data?.message === 'no_energy'
+      ? (ru ? 'Энергии на балансе уже недостаточно. Обновите страницу, чтобы проверить остаток.' : 'Your balance is too low. Refresh to check your energy.')
+      : (ru ? 'Не удалось открыть расклад за энергию. Попробуйте ещё раз.' : 'Could not unlock the reading with energy. Try again.');
+  }
+}
+
 function funnelCheckoutHtml(errText, topics = ''){
   const ru = FN_RU();
   let saved = NEO_QA ? QA_EMAIL : '';
@@ -9669,6 +9757,7 @@ function funnelCheckoutHtml(errText, topics = ''){
           <h3 id="fn-checkout-title" tabindex="-1"></h3>
           ${inlineCheckout ? '' : `<button type="button" class="fn-disclosure" onclick="fnToggleCheckout(false)">${esc(ru ? 'Свернуть' : 'Close')}</button>`}
         </div>`}
+        ${fnEnergyOption(ru)}
         <form class="fn-form" id="fn-checkout-form" novalidate onsubmit="event.preventDefault(); funnelPay(FN_SELECTED_PLAN)">
           <div class="fn-email-wrap" id="fn-email-wrap">
             <div class="fn-err-top${errText ? ' is-on' : ''}" id="fn-err" role="status">${esc(errText || '')}</div>
@@ -10085,7 +10174,7 @@ async function fnResumeReading(id, k, {paymentPending = false, focus = false, st
     type: same ? saved.type : '', matrixPts: same ? saved.matrixPts : null,
     afterLimit: same && !!saved.afterLimit,
     paymentPending, focusPaidReading: focus,
-    teaser: '', paidView: false, continuation: null, up: null
+    teaser: '', energyCost: 0, paidView: false, continuation: null, up: null
   });
   fnShowTable(FN.q, FN.picked, FN.matrixPts);
   if(status?.paid && !status.generation_pending){
@@ -10195,6 +10284,7 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
         FN.type = data.spread_type || FN.type;
         FN.matrixPts = data.matrix_points || FN.matrixPts;
         FN.plans = data.plans || FN.plans;
+        FN.energyCost = Number(data.energy_cost) || 0;
         FN.teaser = data.teaser || FN.teaser;
         FN.afterLimit = !!data.after_limit;
       }
@@ -10257,6 +10347,13 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
       funnelRenderLocked(FN.teaser, data.canceled
         ? (ru ? 'Оплата отменена. Можно попробовать ещё раз.' : 'Payment was canceled. You can try again.')
         : '');
+      const url = new URL(location.href);
+      if(!isGuest() && url.searchParams.get('use_energy') === '1'){
+        url.searchParams.delete('use_energy');
+        url.searchParams.delete('resume_spread');
+        history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+        document.querySelector('.fn-energy-option button, .fn-energy-option[tabindex]')?.focus();
+      }
       return;
     }
   }else if(data?.message === 'not_found'){
@@ -10316,6 +10413,7 @@ function funnelRenderPaid(d){
       const url = new URL(location.href);
       url.searchParams.set('paid_spread', FN.id);
       url.searchParams.delete('resume_spread');
+      url.searchParams.delete('use_energy');
       if(FN.k) try { sessionStorage.setItem('neo_reading_key:' + FN.id, FN.k); } catch(e){}
       url.searchParams.delete('k');
       url.hash = 'table';
