@@ -41,7 +41,7 @@ BLOCK_VERSION = "2"
 SKIP_DIRS = {".git", ".github", "node_modules", "venv", ".venv", "__pycache__", "assets"}
 
 # Служебные страницы: считать их визиты смысла нет, только шум в отчётах
-SKIP_FILES = {"diag.html"}
+SKIP_FILES = {"diag.html", "open-reading.html"}
 
 # Признак кабинета: там свой расширенный блок, его нельзя перезаписывать
 CABINET_SIGNATURE = "window.neoPurchase"
