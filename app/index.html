@@ -2323,7 +2323,8 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 #fn-fog .fn-checkout-inline{margin:14px 0 0;padding:14px 0 0;border-top:1px solid var(--line-soft)}
 #fn-fog .fn-energy-option{margin:0 0 14px;padding:12px;border:1px solid var(--line-soft);border-radius:10px}
 #fn-fog .fn-energy-option p{margin:0 0 8px;font-size:14px}
-#fn-fog .fn-energy-option a.btn{display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+#fn-fog .fn-account-login{margin:8px 0 0;text-align:center;color:var(--ivory);font:500 13px/1.5 var(--sans)}
+#fn-fog .fn-account-login a{display:inline-flex;align-items:center;min-height:24px;text-decoration:underline;text-underline-offset:.18em}
 #fn-fog .fn-energy-option [role="status"]:empty{display:none}
 #fn-fog .fn-energy-option [role="status"]{margin:8px 0 0}
 #fn-fog.fn-offer-v2{background:linear-gradient(160deg,var(--ink-800),var(--ink-900));border-top-color:var(--brass);padding:clamp(14px,3vw,22px)}
@@ -9634,15 +9635,7 @@ function fnToggleCheckout(open){
 
 function fnEnergyOption(ru){
   const cost = FN.energyCost;
-  if(NEO_QA || !cost || !FN.id || !FN.k) return '';
-  if(isGuest()){
-    return `<div class="fn-energy-option">
-      <p>${ru ? 'Уже есть подписка или энергия?' : 'Already have a subscription or energy?'}</p>
-      <a class="btn btn-ghost btn-wide" href="${esc(loginUrl('reading'))}">
-        ${ru ? 'Войти и использовать энергию' : 'Sign in to use energy'}
-      </a>
-    </div>`;
-  }
+  if(NEO_QA || isGuest() || !cost || !FN.id || !FN.k) return '';
   const balance = Number(S.energy) || 0;
   if(balance < cost){
     const text = ru ? `На балансе ${fmtNum(balance)} ⚡. Для этого расклада нужно ${fmtNum(cost)} ⚡.`
@@ -9712,6 +9705,10 @@ function funnelCheckoutHtml(errText, topics = ''){
   const weekly = !!FN.plans?.pro?.catalog;
   // Keep the web checkout open after a payment return too: checkout can sign the guest in.
   const inlineCheckout = bridge.isWeb;
+  const accountLogin = !NEO_QA && isGuest() && FN.energyCost && FN.id && FN.k
+    ? `<p class="fn-account-login">${ru ? 'Уже есть аккаунт?' : 'Already have an account?'}
+        <a href="${esc(loginUrl('reading'))}">${ru ? 'Войти' : 'Sign in'}</a></p>`
+    : '';
   const contents = fnOfferContents(FN.type, ru);
   if(!twPrice) return '<p role="status">' + esc(tt('err')) + '</p>';
   const compat = FN.type === 'compat';
@@ -9771,6 +9768,7 @@ function funnelCheckoutHtml(errText, topics = ''){
           </label>
           <button type="submit" class="btn btn-brass btn-wide" id="fn-submit-btn"></button>
         </form>
+        ${accountLogin}
       </div>
       ${contents ? '' : `<details class="fn-alternatives" ${proPrice ? (FN.afterLimit ? 'open' : '') : 'hidden'}><summary>${weekly ? (ru ? 'Сравнить с ПРО на 7 дней' : 'Compare weekly PRO') : (ru ? 'Сравнить с ПРО на месяц' : 'Compare monthly PRO')}</summary><fieldset class="fn-tier-switch">
         <legend>${ru ? 'Выберите вариант доступа' : 'Choose an access option'}</legend>
