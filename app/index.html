@@ -6644,6 +6644,20 @@ function fnEnergyCompatNext(seed){
   };
 }
 
+const fnEnergyDeals = new WeakSet();
+function fnCanStartWithEnergy(spread = S.spread){
+  if(NEO_QA || isGuest() || !spread || spread.id === 'matrix' || fnFormFor(spread)?.matrix) return false;
+  const price = Number(spread.price);
+  return spread.price != null && spread.price !== '' && Number.isInteger(price) && price >= 0 &&
+    (price > 0 ? S.energy >= price : !!S.purchased);
+}
+
+function fnEnergyNextSeed(extra){
+  return S.spread?.id === 'feelings' && extra?.subject && QZ.a.role_pick
+    ? { name: extra.subject, role_pick: QZ.a.role_pick, role: QZ.a.role, gender: QZ.a.gender }
+    : null;
+}
+
 async function dealSpread(){
   if(!S.spread){
     const fb = (S.spreads || []).find(x => x.id === 'one-card') || (S.spreads || [])[0];
@@ -6665,61 +6679,68 @@ async function dealSpread(){
     q = document.getElementById('tb-q').value.trim();
     if(!q) return toast(tt('need_q'));
   }
-  const price = S.spread.price || 0;
-  if(S.spread.energyOnly && (isGuest() || S.energy < price)) return toast(tt('no_energy'));
-  const nextSeed = S.spread.id === 'feelings' && extra?.subject && QZ.a.role_pick
-    ? { name: extra.subject, role_pick: QZ.a.role_pick, role: QZ.a.role, gender: QZ.a.gender }
-    : null;
-  /* Новая воронка: никаких bounceToAuth до оплаты. */
-  if(form?.matrix || isGuest() || S.energy < price || (!price && !S.purchased)){ return funnelDeal(q, extra); }
-  FN.paidView = false;
-  const picked = [];
-  while(picked.length < S.spread.cards){
-    const n = Math.floor(Math.random() * 78) + 1;
-    if(!picked.includes(n)) picked.push(n);
-  }
-  S.spread.picked = picked;
-  S.spread.question = q;
-  const data = await withSpreadRitual(picked.length, extra?.subject, 2600, () =>
-    api('/tarot/spread', 'POST', { spread_type: S.spread.id, cards: picked, question: q, compat: extra?.compat || null })
-  );
-  if(data === undefined) return;
+  if(fnCanStartWithEnergy()) return fnDealWithEnergy(q, extra);
+  if(S.spread.energyOnly) return toast(tt('no_energy'));
+  return funnelDeal(q, extra);
+}
 
-  document.getElementById('tb-result').style.display = 'block';
-  document.getElementById('tb-qshow').textContent = '«' + (extra ? extra.display : q) + '»';
-  document.getElementById('tb-cards-out').innerHTML = picked.map(id => `<img src="${CARD_IMG(id)}" alt="">`).join('');
-  const out = document.getElementById('tb-reading');
-  fnActions(true);
-  if(data && data.success){
-    const interpretation = String(data.interpretation || '');
-    if(typeof data.energy === 'number'){ S.energy = data.energy; paintEnergy(); }
-    const complete = data.reading_complete !== false && !!interpretation.trim() &&
-      !/Послание скрыто туманом|космические потоки прервались/i.test(interpretation);
-    if(!complete){
-      // A refunded generation is not a completed spread and does not unlock the next offer.
-      out.textContent = FN_RU()
-        ? 'Не удалось подготовить полный разбор. Энергия возвращена. Попробуйте ещё раз.'
-        : 'We could not finish the reading. Your energy was returned. Please try again.';
-      fnActions(false);
-      return;
+async function fnDealWithEnergy(q, extra){
+  const spread = S.spread;
+  if(!spread || fnEnergyDeals.has(spread)) return;
+  const nextSeed = fnEnergyNextSeed(extra);
+  fnEnergyDeals.add(spread);
+  try{
+    FN.paidView = false;
+    const picked = [];
+    while(picked.length < S.spread.cards){
+      const n = Math.floor(Math.random() * 78) + 1;
+      if(!picked.includes(n)) picked.push(n);
     }
-    if(form) fnDraftClear(S.spread.id);
-    fnEnergyReading(out, interpretation);
-    fnEnergyCompatNext(nextSeed);
-    bridge.haptic('ok');
-    if(window.neoGoal){
-      neoGoal('spread_done', { spread: (S.spread && S.spread.id) || '' });
-      try{
-        if(!localStorage.getItem('neo_first_spread')){
-          localStorage.setItem('neo_first_spread', '1');
-          neoGoal('first_spread');
-        }
-      }catch(e){}
+    S.spread.picked = picked;
+    S.spread.question = q;
+    const data = await withSpreadRitual(picked.length, extra?.subject, 2600, () =>
+      api('/tarot/spread', 'POST', { spread_type: S.spread.id, cards: picked, question: q, compat: extra?.compat || null })
+    );
+    if(data === undefined) return;
+
+    document.getElementById('tb-result').style.display = 'block';
+    document.getElementById('tb-qshow').textContent = '«' + (extra ? extra.display : q) + '»';
+    document.getElementById('tb-cards-out').innerHTML = picked.map(id => `<img src="${CARD_IMG(id)}" alt="">`).join('');
+    const out = document.getElementById('tb-reading');
+    fnActions(true);
+    if(data && data.success){
+      const interpretation = String(data.interpretation || '');
+      if(typeof data.energy === 'number'){ S.energy = data.energy; paintEnergy(); }
+      const complete = data.reading_complete !== false && !!interpretation.trim() &&
+        !/Послание скрыто туманом|космические потоки прервались/i.test(interpretation);
+      if(!complete){
+        // A refunded generation is not a completed spread and does not unlock the next offer.
+        out.textContent = FN_RU()
+          ? 'Не удалось подготовить полный разбор. Энергия возвращена. Попробуйте ещё раз.'
+          : 'We could not finish the reading. Your energy was returned. Please try again.';
+        fnActions(false);
+        return;
+      }
+      if(extra) fnDraftClear(spread.id);
+      fnEnergyReading(out, interpretation);
+      fnEnergyCompatNext(nextSeed);
+      bridge.haptic('ok');
+      if(window.neoGoal){
+        neoGoal('spread_done', { spread: (S.spread && S.spread.id) || '' });
+        try{
+          if(!localStorage.getItem('neo_first_spread')){
+            localStorage.setItem('neo_first_spread', '1');
+            neoGoal('first_spread');
+          }
+        }catch(e){}
+      }
+    } else if(data && data.message === 'no_energy'){
+      out.innerHTML = '<p>' + esc(tt('no_energy')) + '</p>';
+    } else {
+      out.innerHTML = '<p>' + esc(tt('err')) + '</p>';
     }
-  } else if(data && data.message === 'no_energy'){
-    out.innerHTML = '<p>' + esc(tt('no_energy')) + '</p>';
-  } else {
-    out.innerHTML = '<p>' + esc(tt('err')) + '</p>';
+  }finally{
+    fnEnergyDeals.delete(spread);
   }
 }
 function discussSpread(){
@@ -9542,6 +9563,10 @@ function fnShortQ(q){
 }
 
 async function funnelDeal(q, extra){
+  // The home/oracle shortcuts and retry also enter here instead of dealSpread().
+  if(fnCanStartWithEnergy()) return fnDealWithEnergy(q, extra);
+  if(S.spread?.energyOnly) return toast(tt('no_energy'));
+  const startedInAccount = !isGuest() && !NEO_QA;
   const shown = (extra && extra.display) || q;
   const picked = (S.spread && S.spread.picked && S.spread.picked.length === (S.spread.cards || 1))
     ? S.spread.picked.slice()
@@ -9598,6 +9623,11 @@ async function funnelDeal(q, extra){
     if(previous?.paymentPending) fnRememberCheckout(previous.id, previous.k);
     fnSave();
     funnelRenderLocked(data.teaser || '', '', extra?.compat);
+    // Only an explicit new request from a signed-in account may spend automatically.
+    if(startedInAccount && fnCanUnlockWithEnergy()){
+      await fnUnlockWithEnergy();
+      return;
+    }
     if(window.neoGoal){
       neoGoal('funnel_teaser_shown', { spread: S.spread.id });
       if(FN.afterLimit) neoGoal('funnel_limit', { checkout: 1 });
@@ -9793,6 +9823,11 @@ function fnToggleCheckout(open){
   }
 }
 
+function fnCanUnlockWithEnergy(){
+  return !NEO_QA && !isGuest() && !!FN.id && !!FN.k && !FN.paidView && !FN.paymentPending &&
+    Number.isInteger(FN.energyCost) && FN.energyCost > 0 && S.energy >= FN.energyCost;
+}
+
 function fnEnergyOption(ru){
   const cost = FN.energyCost;
   if(NEO_QA || isGuest() || !cost || !FN.id || !FN.k) return '';
@@ -9812,7 +9847,7 @@ function fnEnergyOption(ru){
 }
 
 async function fnUnlockWithEnergy(){
-  if(fnCheckoutRequest || FN.polling || FN.paymentPending || !FN.energyCost) return;
+  if(fnCheckoutRequest || FN.polling || !fnCanUnlockWithEnergy()) return;
   const id = FN.id;
   const ru = FN_RU();
   const status = document.getElementById('fn-energy-status');
@@ -9833,7 +9868,7 @@ async function fnUnlockWithEnergy(){
   if(FN.id !== id || S.view !== 'table') return;
   if(data?.success){
     if(typeof data.energy === 'number'){ S.energy = data.energy; paintEnergy(); }
-    await funnelPoll(true);
+    await funnelPoll(true, null, true);
     return;
   }
   if((data?.unauthorized || data?.message === 'auth_required') && bridge.isWeb){
@@ -10097,6 +10132,14 @@ function fnRenderPreview(teaser, pair){
 function funnelRenderLocked(teaser, errText, pair){
   FN.teaser = teaser || '';
   const ru = FN_RU();
+  if(fnCanUnlockWithEnergy()){
+    const out = document.getElementById('tb-reading');
+    out.innerHTML = '<div id="fn-fog"><h3>' + (ru ? 'Полный расклад' : 'Full reading') +
+      '</h3>' + fnEnergyOption(ru) +
+      (errText ? '<p role="status">' + esc(errText) + '</p>' : '') + '</div>';
+    fnActions(false);
+    return;
+  }
   const limitNotice = FN.afterLimit ? `<div class="fn-limit-notice">
     <h2>${ru ? 'Бесплатные разборы закончились' : 'You’ve used your free readings'}</h2>
     <p>${ru ? 'После оплаты откроется полный разбор этих карт.' : 'Payment unlocks the full interpretation of these cards.'}</p>
@@ -10457,20 +10500,20 @@ window.addEventListener('pageshow', event => {
   }
 });
 
-async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
+async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null, energyUnlock = false){
   if(FN.polling || !FN.id) return;
   FN.polling = true;
   const id = FN.id;
   const k = FN.k;
   const ru = FN_RU();
-  const checking = FN.paymentPending
+  const checking = energyUnlock ? (ru ? 'Открываем расклад за энергию…' : 'Unlocking the reading with energy…') : FN.paymentPending
     ? (FN.cardBinding ? (ru ? 'Проверяем привязку способа оплаты…' : 'Checking payment method linking…') : (ru ? 'Проверяем оплату…' : 'Checking payment…'))
     : (ru ? 'Открываем сохранённый расклад…' : 'Opening your saved reading…');
   fnPaymentNotice(FN.teaser, checking, true);
   let data;
   let invoiceUrl = '';
   let maxChecks = waitForPayment ? 8 : 1;
-  const generating = () => FN.cardBinding
+  const generating = () => energyUnlock ? (ru ? 'Готовим полный разбор…' : 'Preparing your full reading…') : FN.cardBinding
     ? (ru ? 'Способ оплаты привязан. Готовим полный разбор…' : 'Payment method linked. Preparing your full reading…')
     : (ru ? 'Оплата прошла. Готовим полный разбор…' : 'Payment confirmed. Preparing your full reading…');
   let awaitingReading = false;
