@@ -1665,6 +1665,22 @@ html[data-theme="dawn"] .fn-cont-error{color:#8A3A1E}
 .fn-up-note a{text-decoration:underline;text-underline-offset:2px}
 html[data-theme="dawn"] .fn-up-card{background:linear-gradient(160deg,rgba(217,174,95,.16),#FFFFFF)}
 html[data-theme="dawn"] .fn-up-title{color:#2A1E08}
+
+/* Полный разбор за энергию: один ритм для свежих и сохранённых ответов. */
+.energy-reading{font-size:clamp(14px,2.7vw,16px);line-height:1.75;color:var(--ivory);overflow-wrap:anywhere}
+.reading .energy-reading p,.energy-reading p{margin:0 0 .76em}
+.energy-reading p:last-child{margin-bottom:0}
+.energy-reading .energy-reading-heading,.energy-reading :is(h2,h3,h4){display:block;font:600 clamp(17px,3vw,20px)/1.32 var(--sans);color:var(--ivory);margin:1em 0 .42em;padding-top:.83em;border-top:1px solid var(--line);letter-spacing:normal;text-transform:none}
+.energy-reading .energy-reading-heading:first-child,.energy-reading :is(h2,h3,h4):first-child{border-top:0;padding-top:0;margin-top:0}
+.energy-reading .energy-reading-heading.is-summary{color:var(--brass-pale)}
+.energy-next[hidden]{display:none}
+.energy-next{margin-top:19px}
+.energy-next .fn-up-card{animation:none}
+.energy-next .fn-up-sub{margin:8px 0 11px}
+.energy-next .fn-up-note{text-align:left}
+.energy-next .energy-pair-name{color:var(--brass-pale)}
+html[data-theme="dawn"] :is(.energy-reading .energy-reading-heading.is-summary,.energy-next .energy-pair-name){color:#785122}
+
 /* «Созвездие пары»: только разовое предложение совместимости. */
 .fn-up-card.fn-atlas{padding:clamp(16px,4vw,25px);background:radial-gradient(ellipse at 18% 33%,rgba(113,81,138,.19),transparent 63%),linear-gradient(145deg,#161620,#101219)}
 .fn-atlas .fn-atlas-body{display:grid;grid-template-columns:minmax(0,39%) minmax(0,1fr);align-items:center;gap:14px;margin:12px 0 16px}
@@ -2708,6 +2724,7 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
                 <div class="fn-cont" id="fn-cont"></div>
                 <div class="fn-up" id="fn-up"></div>
               </section>
+              <section class="energy-next" id="tb-energy-next" aria-label="Совместимость пары" hidden></section>
               <!-- Кнопки скрыты, пока пробный расклад не оплачен (см. fnActions) -->
               <div id="tb-actions" style="display:none;gap:10px;flex-wrap:wrap;margin-top:18px">
                 <button class="btn btn-line" onclick="tbDiscuss()" data-t="table_discuss">Обсудить с оракулом</button>
@@ -4392,7 +4409,8 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
   }
   const isHeavy = /\/funnel\/(spread|checkout|upsell)|\/tarot\/(daily|spread|synastry)|\/free\/(daily|yesno)|\/chat\/send|\/astro\/(chart|reading)|\/matrix\/(get|reading|compat)|\/stt\//.test(endpoint);
   const timeoutMs = isHeavy ? 45000 : 18000;
-  const maxAttempts = isHeavy ? 2 : 3;
+  // Energy creation debits on the server and is not idempotent. Never replay it after a timeout.
+  const maxAttempts = endpoint === '/tarot/spread' && method === 'POST' ? 1 : (isHeavy ? 2 : 3);
 
   for(let attempt = 0; attempt < maxAttempts; attempt++){
     const ctrl = new AbortController();
@@ -6529,10 +6547,10 @@ async function renderSpreads(){
   box.innerHTML = resume + pendingQHtml() + html;
 }
 function lockedSpread(){ toast(tt('premium_note')); go('shop'); }
-function pickSpread(id, fromPop = false){
+function pickSpread(id, fromPop = false, energySeed = null){
   const s = S.spreads.find(x => x.id === id);
   if(!s) return;
-  S.spread = { id, cards: s.cards_count, price: s.price, name: s.name, question: '', picked: [] };
+  S.spread = { id, cards: s.cards_count, price: s.price, name: s.name, question: '', picked: [], energyOnly: !!energySeed };
   document.getElementById('tb-name').textContent = s.name;
   document.getElementById('tb-desc').textContent = s.description || '';
   document.getElementById('tb-cards').textContent = id === 'matrix' ? qzR('По дате рождения', 'By birth date') : s.cards_count + ' ' + cardsWord(s.cards_count);
@@ -6541,7 +6559,7 @@ function pickSpread(id, fromPop = false){
     : (s.price === 0 ? tt('free') : (s.price + ' ' + energyWord(s.price)));
   const question = fnStartQuestion(id) || S.pendingQ || '';
   document.getElementById('tb-q').value = question;
-  fnRenderForm(question);
+  fnRenderForm(question, energySeed);
   S.pendingQ = '';
   const hq = document.getElementById('hm-q'); if(hq) hq.value = '';
   document.querySelectorAll('#v-home .hm-chip').forEach(b => b.classList.remove('is-on'));
@@ -6556,6 +6574,76 @@ function countQ(){
   const v = document.getElementById('tb-q').value;
   document.getElementById('tb-count').textContent = v.length + ' / 500';
 }
+function fnEnergyReading(out, value){
+  const block = document.createElement('div');
+  block.className = 'energy-reading';
+  const markup = String(value || '');
+  if(window.DOMPurify?.isSupported){
+    block.innerHTML = clean(markup);
+  } else {
+    // When the sanitizer has not loaded, render inert text without copying any HTML attributes.
+    const source = document.createElement('template');
+    source.innerHTML = markup;
+    source.content.querySelectorAll('script,style,noscript,svg,math,iframe').forEach(node => node.remove());
+    const allowed = new Set(['BR','P','B','STRONG','EM','I','H2','H3','H4','UL','OL','LI','DIV','SECTION','SPAN']);
+    const copy = (from, to) => {
+      for(const node of from.childNodes){
+        if(node.nodeType === Node.TEXT_NODE){ to.append(document.createTextNode(node.data)); continue; }
+        if(node.nodeType !== Node.ELEMENT_NODE) continue;
+        if(!allowed.has(node.tagName)){ copy(node,to); continue; }
+        const el = document.createElement(node.tagName.toLowerCase());
+        copy(node,el);
+        to.append(el);
+      }
+    };
+    copy(source.content,block);
+  }
+  const shortOrSummary = /^(?:Короткий ответ|Краткий ответ|Итог(?:овый синтез)?|Общий вывод|Вывод|Short answer|Brief answer|Summary|Outcome|Respuesta breve|Respuesta corta|Resultado|Conclusión|Réponse courte|Réponse brève|Résumé|Synthèse|Conclusion|Kurzantwort|Kurze Antwort|Fazit|Zusammenfassung)\s*[:.]?$/iu;
+  block.querySelectorAll('b,strong').forEach(heading => {
+    const text = heading.textContent.trim();
+    if(heading.closest('h2,h3,h4') || !(/^\d{1,2}\s*[.)](?!\d)/.test(text) || shortOrSummary.test(text))) return;
+    heading.classList.add('energy-reading-heading');
+    if(shortOrSummary.test(text)) heading.classList.add('is-summary');
+    const strip = (dir) => {
+      while(true){
+        const node = heading[dir];
+        if(node?.nodeType === Node.TEXT_NODE && !node.textContent.trim()){ node.remove(); continue; }
+        if(node?.nodeName === 'BR'){ node.remove(); continue; }
+        break;
+      }
+    };
+    strip('previousSibling');
+    strip('nextSibling');
+  });
+  out.replaceChildren(block);
+}
+
+function fnEnergyCompatNext(seed){
+  const box = document.getElementById('tb-energy-next');
+  const spread = S.spreads.find(item => item.id === 'compat');
+  const price = Number(spread?.price);
+  if(!box || !seed?.name || !spread || !Number.isInteger(price) || price <= 0) return;
+  const ru = FN_RU();
+  const affordable = S.energy >= price;
+  box.innerHTML = '<div class="fn-up-card"><div class="fn-up-eyebrow">' +
+    (ru ? 'Дальше по вашей ситуации' : 'Explore your relationship') + '</div>' +
+    '<h3 class="fn-up-title">' + (ru ? 'Что вас связывает?' : 'What connects you?') + '</h3>' +
+    '<p class="fn-up-sub"><span class="energy-pair-name">' + esc(ru ? 'Вы и ' + seed.name : 'You and ' + seed.name) +
+    '</span><br>' + (ru ? 'Отдельный расклад про то, что сближает вас и где вы можете по-разному понимать друг друга.' :
+    'A separate reading about what draws you together and where you might see things differently.') + '</p>' +
+    '<button type="button" class="btn btn-brass btn-wide" style="min-height:44px"' +
+    (affordable ? '' : ' disabled') + '>' +
+    esc((ru ? 'Проверить совместимость' : 'Check compatibility') + ' · ' + price + ' ⚡') + '</button>' +
+    (affordable ? '<p class="fn-up-note">' + (ru ? 'Сначала анкета. За её открытие энергия не списывается.' : 'The form opens first. Opening it does not use any energy.') + '</p>' :
+    '<p class="fn-up-note">' + (ru ? 'Пока не хватает энергии для этого расклада.' : 'You do not have enough energy for this reading yet.') + '</p>') + '</div>';
+  box.setAttribute('aria-label', ru ? 'Совместимость пары' : 'Relationship compatibility');
+  box.hidden = false;
+  box.querySelector('button').onclick = () => {
+    if(isGuest() || S.energy < price){ toast(tt('no_energy')); return; }
+    pickSpread('compat',false,seed);
+  };
+}
+
 async function dealSpread(){
   if(!S.spread){
     const fb = (S.spreads || []).find(x => x.id === 'one-card') || (S.spreads || [])[0];
@@ -6578,6 +6666,10 @@ async function dealSpread(){
     if(!q) return toast(tt('need_q'));
   }
   const price = S.spread.price || 0;
+  if(S.spread.energyOnly && (isGuest() || S.energy < price)) return toast(tt('no_energy'));
+  const nextSeed = S.spread.id === 'feelings' && extra?.subject && QZ.a.role_pick
+    ? { name: extra.subject, role_pick: QZ.a.role_pick, role: QZ.a.role, gender: QZ.a.gender }
+    : null;
   /* Новая воронка: никаких bounceToAuth до оплаты. */
   if(form?.matrix || isGuest() || S.energy < price || (!price && !S.purchased)){ return funnelDeal(q, extra); }
   FN.paidView = false;
@@ -6599,9 +6691,21 @@ async function dealSpread(){
   const out = document.getElementById('tb-reading');
   fnActions(true);
   if(data && data.success){
-    if(form) fnDraftClear(S.spread.id);
-    out.innerHTML = clean(data.interpretation || '');
+    const interpretation = String(data.interpretation || '');
     if(typeof data.energy === 'number'){ S.energy = data.energy; paintEnergy(); }
+    const complete = data.reading_complete !== false && !!interpretation.trim() &&
+      !/Послание скрыто туманом|космические потоки прервались/i.test(interpretation);
+    if(!complete){
+      // A refunded generation is not a completed spread and does not unlock the next offer.
+      out.textContent = FN_RU()
+        ? 'Не удалось подготовить полный разбор. Энергия возвращена. Попробуйте ещё раз.'
+        : 'We could not finish the reading. Your energy was returned. Please try again.';
+      fnActions(false);
+      return;
+    }
+    if(form) fnDraftClear(S.spread.id);
+    fnEnergyReading(out, interpretation);
+    fnEnergyCompatNext(nextSeed);
     bridge.haptic('ok');
     if(window.neoGoal){
       neoGoal('spread_done', { spread: (S.spread && S.spread.id) || '' });
@@ -6713,7 +6817,9 @@ function openHistory(i){
   open.textContent = FN_RU() ? 'Открыть расклад' : 'Open reading';
   open.onclick = () => fnOpenPaidReading(h.id);
   document.getElementById('ho-cards').innerHTML = histCards(h);
-  document.getElementById('ho-text').innerHTML = clean(h.interpretation || '');
+  const out = document.getElementById('ho-text');
+  if(h.funnel_reading) out.innerHTML = clean(h.interpretation || '');
+  else fnEnergyReading(out, h.interpretation);
 }
 /* Обсуждение старого расклада. Саму трактовку кладём в скрытый контекст,
    чтобы оракул видел карты и текст, но человек не видел простыню в своём сообщении.
@@ -11678,7 +11784,7 @@ function qzSave(){
 }
 function qzStep(){ const f = qzForm(); return f ? f.steps[QZ.i] : null; }
 
-function fnRenderForm(prefill){
+function fnRenderForm(prefill, energySeed = null){
   const box = document.getElementById('tb-form');
   const free = document.getElementById('tb-free');
   const deal = document.getElementById('tb-deal');
@@ -11687,8 +11793,8 @@ function fnRenderForm(prefill){
   if(!form){ box.innerHTML = ''; free.style.display = ''; if(deal) deal.style.display = ''; fnSetDeal(null); return; }
   free.style.display = 'none';
   if(deal) deal.style.display = 'none';
-  const d = fnDraftLoad(S.spread.id) || {};
   const needVer = form.ver || 2;
+  const d = energySeed ? { v:needVer, a:energySeed, i:-1, hist:[] } : (fnDraftLoad(S.spread.id) || {});
   const ok = d && d.v === needVer && d.a && typeof d.a === 'object';
   QZ.a = ok ? d.a : {};
   QZ.hist = ok && Array.isArray(d.hist) ? d.hist.filter(n => typeof n === 'number') : [];
@@ -12004,6 +12110,9 @@ function fnActions(show){
   const a = document.getElementById('tb-actions');
   if(a) a.style.display = show ? 'flex' : 'none';
   if(!show){
+    const energyNext = document.getElementById('tb-energy-next');
+    energyNext.hidden = true;
+    energyNext.replaceChildren();
     document.getElementById('fn-after').hidden = true;
     document.getElementById('tb-parent-reading').hidden = true;
     document.getElementById('tb-paid-login').hidden = true;
