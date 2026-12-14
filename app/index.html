@@ -9745,7 +9745,7 @@ function funnelCheckoutHtml(errText, topics = ''){
   const proEnergy = Number(FN.plans?.pro?.energy);
   const trialBenefit = twPrice === 0 ? `<li data-fn-trial-only data-fn-trial-benefit hidden>
     <span class="fn-offer-step" aria-hidden="true">${String(contents?.length || 1).padStart(2, '0')}</span>
-    <span>${ru ? '<strong>3 дня ПРО</strong> и вопросы Оракулу по раскладу' : '<strong>3 days of PRO</strong> and questions for the Oracle about your reading'}</span>
+    <span>${ru ? 'Вопросы Оракулу по раскладу и <strong>3 дня ПРО</strong> при запуске триала' : 'Questions for the Oracle and <strong>3 days of PRO</strong> when a trial starts'}</span>
   </li>` : '';
   const tier = (plan, title, amount, benefits, monthly = false) => `
     <label class="fn-tier">
@@ -9810,7 +9810,9 @@ function funnelCheckoutHtml(errText, topics = ''){
           matrix ? (ru ? 'Деньги, отношения и предназначение по вашей матрице' : 'Money, relationships and purpose in your matrix')
             : (ru ? 'Все карты, сроки и итоговый совет' : 'Every card, timing and practical advice'),
           twEnergy > 0 && (ru ? fmtNum(twEnergy) + ' ⚡ для вопросов в чате' : fmtNum(twEnergy) + ' ⚡ for questions in chat'),
-          ru ? '3 дня доступа ПРО' : '3 days of PRO access',
+          twPrice === 0
+            ? (ru ? '3 дня ПРО при запуске триала' : '3 days of PRO when a trial starts')
+            : (ru ? '3 дня доступа ПРО' : '3 days of PRO access'),
         ])}
         ${proPrice ? tier('pro', weekly ? (ru ? 'ПРО на 7 дней' : '7 days of PRO') : (ru ? 'ПРО на месяц' : '1 month of PRO'), proPrice, [
           ru ? 'Этот разбор и доступ ко всем раскладам' : 'This reading and access to all spreads',
@@ -10146,7 +10148,6 @@ async function funnelPay(plan){
       m === 'email_invalid' ? (ru ? 'Проверьте адрес своей почты' : 'Check your email')
       : m === 'need_agree' ? (ru ? 'Поставьте галочку согласия с условиями' : 'Please accept the offer')
       : m === 'not_found' ? (ru ? 'Расклад устарел — обновите страницу и разложите карты заново' : 'Reading expired — please refresh and draw cards again')
-      : m === 'card_trial_subscription_exists' ? (ru ? 'У аккаунта уже есть активный доступ или привязанный способ оплаты.' : 'This account already has active access or a linked payment method.')
       : binding ? (ru ? 'Не удалось начать привязку СБП. Попробуйте ещё раз.' : 'Could not start linking via SBP. Try again.')
       : (ru ? 'Не удалось создать оплату, попробуйте ещё раз' : 'Could not create payment, try again'),
       m === 'email_invalid'
@@ -10415,8 +10416,7 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
         return;
       }
       funnelRenderLocked(FN.teaser, data.canceled
-        ? (data.message === 'card_trial_subscription_exists' ? (ru ? 'У аккаунта уже есть активный доступ или привязанный способ оплаты.' : 'This account already has active access or a linked payment method.')
-          : data.card_binding ? (ru ? 'Привязка способа оплаты не завершилась. Можно попробовать ещё раз.' : 'Payment method linking did not finish. You can try again.')
+        ? (data.card_binding ? (ru ? 'Привязка способа оплаты не завершилась. Можно попробовать ещё раз.' : 'Payment method linking did not finish. You can try again.')
           : (ru ? 'Оплата отменена. Можно попробовать ещё раз.' : 'Payment was canceled. You can try again.'))
         : '');
       const url = new URL(location.href);
