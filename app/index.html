@@ -10284,6 +10284,16 @@ function fnPaymentNotice(teaser, message, checking, invoiceUrl){
   fnActions(false);
 }
 
+function fnTrackSbpPurchase(spreadId, status){
+  if(!status?.paid || status.track_sbp_purchase !== true || !window.neoPurchase) return;
+  try{
+    const key = 'neo_funnel_goal_' + spreadId;
+    if(localStorage.getItem(key)) return;
+    neoPurchase('purchase', 0, { kind: 'funnel', item: 'card_trial', order_price: 0, currency: 'RUB' });
+    localStorage.setItem(key, '1');
+  }catch(e){}
+}
+
 async function fnResumeReading(id, k, {paymentPending = false, focus = false, status = null} = {}){
   const saved = fnLoad() || {};
   const same = Number(saved.id) === id;
@@ -10300,6 +10310,7 @@ async function fnResumeReading(id, k, {paymentPending = false, focus = false, st
   });
   fnShowTable(FN.q, FN.picked, FN.matrixPts);
   if(status?.paid && !status.generation_pending){
+    fnTrackSbpPurchase(id, status);
     funnelRenderPaid(status);
     return;
   }
@@ -10400,6 +10411,7 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
       data = (i === 0 && initialStatus) ||
         await api('/funnel/status/' + id + '?k=' + encodeURIComponent(k || ''), 'GET', null, true);
       if(FN.id !== id || S.view !== 'table') return;
+      fnTrackSbpPurchase(id, data);
       if(data?.success && data.payment_pending && typeof data.invoice_url === 'string' &&
           /^https:\/\//i.test(data.invoice_url)) invoiceUrl = data.invoice_url;
       if(data?.success){
