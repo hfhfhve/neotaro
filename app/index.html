@@ -2074,6 +2074,15 @@ html[data-theme="dawn"] .bnx-burst{background:#FFFFFF;color:#5C3D08}
 .fn-compat-lock{display:flex;align-items:center;gap:10px;margin-top:8px;padding:9px 14px;border-radius:12px;background:rgba(11,15,30,.65);border:1px dashed rgba(217,174,95,.45)}
 .fn-compat-blur{font-family:var(--serif);font-size:26px;font-weight:700;color:#F6DDA6;filter:blur(6px);user-select:none;opacity:.75}
 .fn-compat-ltxt{font-size:12.5px;line-height:1.35;color:var(--brass-pale,#F2D49A);text-align:left}
+.fn-compat--detail{gap:10px;padding:18px 16px}
+.fn-compat--detail:not(.fn-compat--indexed){cursor:default}
+.fn-compat--detail:not(.fn-compat--indexed):hover{border-color:rgba(217,174,95,.4);transform:none}
+.fn-compat-summary{width:100%;padding-top:12px;border-top:1px solid rgba(217,174,95,.2)}
+.fn-compat-summary b{display:block;color:var(--brass-pale,#F2D49A);font:600 16px/1.35 var(--serif)}
+.fn-compat-summary small{display:block;margin-top:4px;line-height:1.5;color:var(--ivory,#F2EDE0);opacity:.78}
+.fn-compat--detail .fn-compat-lock{margin-top:0;text-align:center;justify-content:center}
+.fn-compat--detail .fn-compat-ltxt{text-align:center}
+html[data-theme="dawn"] .fn-compat-summary b{color:#5C3D08}
 .fn-compat-grid{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(217,174,95,.2);text-align:left}
 @media(max-width:480px){.fn-compat-grid{grid-template-columns:1fr}}
 .fn-compat-rt{display:flex;justify-content:space-between;font-size:12px;color:var(--ivory);margin-bottom:4px}
@@ -10153,6 +10162,34 @@ function funnelRenderLocked(teaser, errText, pair){
   fnActions(false);
 }
 
+function fnCompatTeaserSummary(panel){
+  if(!panel || panel.querySelector('.fn-compat-summary')) return;
+  const lock = panel.querySelector('.fn-compat-lock');
+  // The API emits a lock as well as an Arcanum only when it computed a pair index.
+  const hasIndex = !!(lock && panel.querySelector('.fn-compat-arc'));
+  const summary = document.createElement('div');
+  summary.className = 'fn-compat-summary';
+  const title = document.createElement('b');
+  title.textContent = hasIndex ? 'Процент совместимости рассчитан' : 'Разбор по четырём картам';
+  const note = document.createElement('small');
+  note.textContent = hasIndex
+    ? 'Любовь и близость · страсть и эмоции · быт и деньги · кармическая связь'
+    : 'Карты прочитаны с учётом ваших ответов. Процент по датам не рассчитан.';
+  summary.append(title,note);
+  panel.classList.add('fn-compat--detail');
+  panel.classList.toggle('fn-compat--indexed', hasIndex);
+  if(hasIndex){
+    const blur = lock.querySelector('.fn-compat-blur');
+    if(blur) blur.textContent = '••%';
+    const label = lock.querySelector('.fn-compat-ltxt');
+    if(label) label.textContent = '🔒 Символический индекс по датам откроется в полном разборе';
+    lock.before(summary);
+  }else{
+    lock?.remove();
+    panel.append(summary);
+  }
+}
+
 function fnStandardPreview(content, pair){
   const ru = FN_RU();
   const indicator = FN.type === 'feelings' ? null : content.querySelector(':scope > .fn-ind');
@@ -10167,6 +10204,7 @@ function fnStandardPreview(content, pair){
       dates.textContent = [pair.my_date, pair.partner_date].map(formatDate).join(' · ');
       panel.prepend(dates);
     }
+    if(ru && isGuest()) fnCompatTeaserSummary(panel);
   }
   const badge = content.querySelector('.fn-pos-open .fn-pos-badge');
   if(badge) badge.textContent = badge.textContent.replace(/^(Позиция №?\s*1|Position #?1)\s*·\s*/i, '');
