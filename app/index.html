@@ -6551,7 +6551,7 @@ function pickSpread(id, fromPop = false, energySeed = null){
   const s = S.spreads.find(x => x.id === id);
   if(!s) return;
   S.spread = { id, cards: s.cards_count, price: s.price, name: s.name, question: '', picked: [], energyOnly: !!energySeed,
-    compatQuizVariant: fnChooseCompatDepth(s, energySeed) };
+    compatDepth: fnUseCompatDepth(s, energySeed) };
   document.getElementById('tb-name').textContent = s.name;
   document.getElementById('tb-desc').textContent = s.description || '';
   document.getElementById('tb-cards').textContent = id === 'matrix' ? qzR('По дате рождения', 'By birth date') : s.cards_count + ' ' + cardsWord(s.cards_count);
@@ -9568,7 +9568,6 @@ async function funnelDeal(q, extra){
   if(fnCanStartWithEnergy()) return fnDealWithEnergy(q, extra);
   if(S.spread?.energyOnly) return toast(tt('no_energy'));
   const startedInAccount = !isGuest() && !NEO_QA;
-  const quizSpread = S.spread;
   const shown = (extra && extra.display) || q;
   const picked = (S.spread && S.spread.picked && S.spread.picked.length === (S.spread.cards || 1))
     ? S.spread.picked.slice()
@@ -9592,12 +9591,8 @@ async function funnelDeal(q, extra){
   S.spread.picked = picked; S.spread.question = q; S.spread.lastExtra = extra || null;
   const body = { spread_type: S.spread.id, cards: picked, question: q, lang: lang || 'ru' };
   if(extra){ body.details = extra.details; body.subject_name = extra.subject || ''; if(extra.compat) body.compat = extra.compat; }
-  if(quizSpread?.compatQuizVariant === 'b' && extra?.compat) body.quiz_variant = 'depth_v1';
+  if(S.spread.compatDepth && extra?.compat) body.quiz_variant = 'depth_v1';
   body.req_id = fnReqId(q, picked);
-  if(quizSpread?.compatQuizVariant && !quizSpread.compatDepthSubmitted){
-    quizSpread.compatDepthSubmitted = true;
-    fnCompatDepthEvent('compat_ab_submit', quizSpread);
-  }
 
   /* До 2 автоматических попыток на случай сетевого чиха или долгого ответа LLM */
   const data = await withSpreadRitual(picked.length, extra?.subject, 3200, async () => {
@@ -9622,9 +9617,6 @@ async function funnelDeal(q, extra){
     if(extra) fnDraftClear(S.spread.id);
     S.spread.reqBase = null;
     FN.id = data.spread_id; FN.k = data.view_key; FN.q = shown; FN.picked = picked;
-    if(Number.isSafeInteger(Number(data.spread_id)) && Number(data.spread_id) > 0){
-      fnCompatDepthEvent('compat_ab_read', quizSpread, ' id=' + Number(data.spread_id));
-    }
     FN.plans = data.plans || FN.plans || null;
     FN.energyCost = Number(data.energy_cost) || 0;
     FN.afterLimit = !!data.after_limit;
@@ -11639,7 +11631,7 @@ function makeLongCompatForm(base){
     if(a['_last_'+id] === a[id]) return;
     if(a['_last_'+id] != null) delete a.q;
     a['_last_'+id] = a[id];
-    for(const k of ['scene','signal','pattern','barrier','pain']) delete a[k];
+    for(const k of ['scene','signal','pattern','barrier','pain','timing','decision']) delete a[k];
   };
   const tracks = {
     new:[
@@ -11675,6 +11667,24 @@ function makeLongCompatForm(base){
     if(a.role==='partner') return ['В чём мы хорошо дополняем друг друга','Где наши ожидания расходятся','Как стать ближе','Что важно обсудить до следующего шага'];
     return ['Есть ли признаки взаимного интереса','Что мешает ясности между нами','Насколько мы подходим друг другу'];
   };
+  const context = {
+    new:[
+      ['Что вернуло интерес','Почему этот человек заинтересовал вас именно сейчас?', ['Недавно впервые заметил(а)','Снова увидел(а) после перерыва','Нашлась общая тема','Интерес появился постепенно','Не могу выделить причину']],
+      ['Какой выбор перед вами','Что хотите решить для себя?', ['Стоит ли искать повод познакомиться','Хочу ли узнать человека ближе','Дать ли себе время','Ничего не решаю, просто любопытно']]
+    ],
+    pause:[
+      ['Что поменялось после паузы','Что изменилось для вас с тех пор, как вы перестали общаться?', ['Стало спокойнее','Стало сложнее переключиться','Появились новые планы','Ничего заметного','Трудно сказать']],
+      ['Какой выбор перед вами','Что хотите решить для себя сейчас?', ['Отпустить ли ожидание','Как справиться с недосказанностью','Какие границы сохранить','Ничего не решаю, хочу разобраться']]
+    ],
+    light:[
+      ['Что поменялось недавно','Из-за чего вы задумались о совместимости именно сейчас?', ['Стали чаще пересекаться','Появилась общая тема','Запомнилась недавняя встреча','Интерес появился постепенно','Конкретного повода нет']],
+      ['Какой выбор перед вами','Что хотите решить для себя?', ['Предложить ли пообщаться вне общих дел','Понаблюдать ли ещё','Оставить всё как есть','Ничего не решаю, хочу разобраться']]
+    ],
+    talk:[
+      ['Повод для расклада','После чего вы решили сделать расклад?', ['После конкретного разговора','Из-за предстоящего решения','Вопрос назревал давно','Хочу понять, что у нас уже получается','Особого повода не было']],
+      ['Какой выбор перед вами','Что хотите решить для себя?', ['Стоит ли поднять важную тему','Нужно ли время, чтобы всё обдумать','Что изменить со своей стороны','Ничего не решаю, хочу разобраться']]
+    ]
+  };
   const list = (key,items) => items.map((s,i)=>[key+i,s]);
   return {...base,ver:4,steps:[
     {...dates,hint:'Ваша дата нужна для расчёта. Если знаете вторую дату, добавьте её для общего Аркана пары.'},
@@ -11703,6 +11713,8 @@ function makeLongCompatForm(base){
       list('p',['Задать прямой вопрос','Понаблюдать за поступками','Взять время на размышление','Обсудить с близкими','Пока не знаю'])),
     chips('pain','Что хочет узнать о паре','На чём сделать акцент в раскладе?',
       a=>list(branch(a),[...focus(a),'Общий разбор или свой вопрос'])),
+    ...['timing','decision'].map((id,i)=>chips(id,
+      a=>context[branch(a)][i][0],a=>context[branch(a)][i][1],a=>list(branch(a),context[branch(a)][i][2]))),
     {...question,q:'Что ещё стоит учесть в раскладе?',hint:'Если хотите, добавьте один важный момент или свой вопрос. Этот шаг можно пропустить.',
       ph:a=>stranger(a)?'Например: что поможет мне понять, подходит ли мне этот человек?':'Например: мне важно понять, почему я сомневаюсь…'}
   ]};
@@ -11710,45 +11722,18 @@ function makeLongCompatForm(base){
 
 const FN_COMPAT_DEPTH_FORM = makeLongCompatForm(FUNNEL_FORMS.compat);
 
-const FN_COMPAT_DEPTH_GROUP_KEY = 'neo_compat_depth_v1_group';
-
-function fnChooseCompatDepth(item, energySeed){
-  if(NEO_QA || energySeed || !isGuest() || !FN_RU() || item.id !== 'compat' || item.compat_depth_v1 !== true) return null;
-  try{
-    const previous = localStorage.getItem(FN_COMPAT_DEPTH_GROUP_KEY);
-    if(previous === 'a' || previous === 'b') return previous;
-    const draft = fnDraftLoad('compat', null);
-    // Do not change the questionnaire halfway through an already-started answer.
-    if(draft.v === 3 && (draft.i > 0 || Object.values(draft.a || {}).some(v => !!v))) return null;
-    const device = neoDeviceId();
-    if(!device) return null;
-    let h = 2166136261;
-    for(const c of 'compat_depth_v1|' + device) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-    h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13;
-    const arm = (h >>> 0) < 0x80000000 ? 'a' : 'b';
-    localStorage.setItem(FN_COMPAT_DEPTH_GROUP_KEY, arm);
-    return arm;
-  }catch(e){ return null; }
-}
-
-function fnCompatDepthEvent(name, spread, extra = ''){
-  if(!spread?.compatQuizVariant) return;
-  window.neoUxRec?.(name, 'v1:' + (spread.compatQuizVariant === 'b' ? 'long' : 'short') + extra);
-}
-
-function fnCompatDepthStep(spread, id){
-  if(!spread?.compatDepthExposed || !id || spread.compatDepthLastStep === id) return;
-  spread.compatDepthLastStep = id;
-  fnCompatDepthEvent('compat_ab_step', spread, ' step=' + id);
+function fnUseCompatDepth(item, energySeed){
+  return !NEO_QA && !energySeed && isGuest() && FN_RU() &&
+    item.id === 'compat' && item.compat_depth_v1 === true;
 }
 
 function fnCompatDepthDraftKey(id, sp = S.spread){
-  return 'neo_form_' + (id === 'compat' && sp?.id === id && sp.compatQuizVariant === 'b' ? 'compat_depth_v1' : id);
+  return 'neo_form_' + (id === 'compat' && sp?.id === id && sp.compatDepth ? 'compat_depth_v1' : id);
 }
 
 function fnFormFor(sp){
   const key = fnFormKey(sp);
-  if(key === 'compat' && sp.compatQuizVariant === 'b') return FN_COMPAT_DEPTH_FORM;
+  if(key === 'compat' && sp.compatDepth) return FN_COMPAT_DEPTH_FORM;
   return (key && FUNNEL_FORMS[key]) || null;
 }
 
@@ -11765,7 +11750,13 @@ function fnStartQuestion(id){
 
 function fnDraftLoad(id, sp = S.spread){ try{ return JSON.parse(localStorage.getItem(fnCompatDepthDraftKey(id, sp)) || '{}') || {}; }catch(e){ return {}; } }
 function fnDraftSave(id, d){ try{ localStorage.setItem(fnCompatDepthDraftKey(id), JSON.stringify(d)); }catch(e){} }
-function fnDraftClear(id){ try{ localStorage.removeItem(fnCompatDepthDraftKey(id)); }catch(e){} }
+function fnDraftClear(id){
+  try{
+    localStorage.removeItem(fnCompatDepthDraftKey(id));
+    // Once the long quiz is finished, never import the previous short answers again.
+    if(id === 'compat' && S.spread?.compatDepth) localStorage.removeItem('neo_form_compat');
+  }catch(e){}
+}
 
 /* ---------- движок квиза ---------- */
 const QZ = { a: {}, i: -1, hist: [] };
@@ -11965,7 +11956,23 @@ function fnRenderForm(prefill, energySeed = null){
   free.style.display = 'none';
   if(deal) deal.style.display = 'none';
   const needVer = form.ver || 2;
-  const d = energySeed ? { v:needVer, a:energySeed, i:-1, hist:[] } : (fnDraftLoad(S.spread.id) || {});
+  let d = energySeed ? { v:needVer, a:energySeed, i:-1, hist:[] } : (fnDraftLoad(S.spread.id) || {});
+  if(S.spread.compatDepth && d.v !== needVer){
+    // Continue an old short draft without reusing answers to changed questions.
+    const old = fnDraftLoad('compat', null);
+    if(old.v === 3 && old.a && typeof old.a === 'object'){
+      const a = {};
+      for(const k of ['mydate','pdate','_dp_mydate','_dp_pdate','name','q']){
+        if(old.a[k] !== undefined) a[k] = old.a[k];
+      }
+      if(/^(partner|crush|ex|compl)_[mf]$/.test(old.a.role_pick || '')){
+        a.role_pick = old.a.role_pick;
+        a.gender = a.role_pick.slice(-1);
+        form.steps.find(st => st.id === 'role_pick').after(a);
+      }
+      d = {v:needVer,a,i:-1,hist:[]};
+    }
+  }
   const ok = d && d.v === needVer && d.a && typeof d.a === 'object';
   QZ.a = ok ? d.a : {};
   QZ.hist = ok && Array.isArray(d.hist) ? d.hist.filter(n => typeof n === 'number') : [];
@@ -11986,11 +11993,6 @@ function fnRenderForm(prefill, energySeed = null){
   }
   qzSave();
   qzRender();
-  if(S.spread.compatQuizVariant && !S.spread.compatDepthExposed && box.querySelector('.qz')){
-    S.spread.compatDepthExposed = true;
-    fnCompatDepthEvent('compat_ab_show', S.spread);
-    fnCompatDepthStep(S.spread, qzStep()?.id);
-  }
   if(window.neoGoal && S.spread && !S.spread._qOpenSent){
     S.spread._qOpenSent = true;
     neoGoal('quiz_open', { spread: S.spread.id });
@@ -12088,7 +12090,6 @@ function qzRender(){
   }
   html += `</div></div>`;
   box.innerHTML = html;
-  fnCompatDepthStep(S.spread, st.id);
 
   const inp = document.getElementById('qz-in');
   if(inp && st.type !== 'ask' && !('ontouchstart' in window)){ setTimeout(() => { try{ inp.focus(); }catch(e){} }, 60); }
@@ -13280,7 +13281,7 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
 
     wrapFn('qzPick', function(k) {
       var st = (typeof qzStep === 'function') ? qzStep() : null;
-      if (st) rec('quiz_opt', S.spread?.compatQuizVariant ? st.id : st.id + ':' + k);
+      if (st) rec('quiz_opt', S.spread?.compatDepth ? st.id : st.id + ':' + k);
     });
 
     wrapFn('qzAdvance', function() {
@@ -13362,8 +13363,8 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
         clickHistory = [];
         var el = e.target;
         var label = (el && (el.id || el.className || el.tagName)) || 'el';
-        var fromQuizTest = S.spread?.compatQuizVariant && el?.closest?.('#tb-form');
-        var txt = !fromQuizTest && el && el.innerText ? el.innerText.slice(0, 28) : '';
+        var fromDepthQuiz = S.spread?.compatDepth && el?.closest?.('#tb-form');
+        var txt = !fromDepthQuiz && el && el.innerText ? el.innerText.slice(0, 28) : '';
         rec('rage_click', label + (txt ? ':' + txt : ''));
       }
     }
