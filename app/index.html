@@ -2334,6 +2334,20 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 #fn-fog.fn-offer-v2 .fn-offer-contents li{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:baseline;gap:8px;padding:8px 0;border-bottom:1px solid var(--line-soft);color:var(--ivory);font-size:14px;line-height:1.4}
 #fn-fog.fn-offer-v2 .fn-offer-step{color:var(--brass-pale);font:600 11px/1.4 var(--mono);font-variant-numeric:tabular-nums}
 #fn-fog.fn-offer-v2 .fn-checkout-inline{margin-top:13px;padding-top:0;border:0}
+#fn-fog .fn-offer-contents [hidden],#fn-fog .fn-trial-note[hidden]{display:none}
+#fn-fog .fn-trial-benefits{list-style:none;padding:0;margin:8px 0}
+#fn-fog .fn-trial-benefits li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;padding:8px 0;border-bottom:1px solid var(--line-soft);font:500 14px/1.4 var(--sans)}
+#fn-fog .fn-trial-benefits li[hidden]{display:none}
+#fn-fog [data-fn-trial-benefit] strong{color:var(--brass-pale);font-weight:700}
+#fn-fog .fn-trial-note{margin:0;color:var(--mist);font:500 12px/1.45 var(--sans)}
+#fn-submit-btn .fn-trial-cta-price{font-size:17px;font-weight:800;white-space:nowrap}
+#fn-trial-review{box-sizing:border-box;width:min(440px,calc(100% - 32px));max-height:calc(100dvh - 40px);padding:20px;border:1px solid var(--line);border-top-color:var(--brass);border-radius:18px;background:var(--ink-800);color:var(--ivory);font:500 14px/1.5 var(--sans)}
+#fn-trial-review::backdrop{background:rgba(0,0,0,.68)}
+#fn-trial-review h3{margin:0 0 12px;font:600 23px/1.2 var(--serif)}
+#fn-trial-review p{margin:0 0 10px}
+#fn-trial-review [hidden]{display:none}
+#fn-trial-review .fn-trial-review-actions{display:grid;gap:8px;margin-top:12px}
+#fn-trial-review .fn-disclosure{justify-content:center}
 html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#fffdf7,#f5eddf)}
 @media(max-width:480px){#fn-fog .fn-tier-switch{grid-template-columns:minmax(0,1fr)}}
 /* Matrix preview */
@@ -9509,8 +9523,9 @@ const fnPaidOfferSeen = new Set();
 function fnPlanPrice(plan){
   const offer = FN.plans?.[plan];
   const raw = (plan === 'pro' || plan === 'plus') && offer?.catalog ? offer.catalog.amount : offer?.price;
+  if(typeof raw !== 'number' && (typeof raw !== 'string' || !raw.trim())) return null;
   const price = Number(raw);
-  return raw != null && Number.isFinite(price) && (price > 0 || (plan === 'tripwire' && price === 0)) ? price : null;
+  return Number.isFinite(price) && (price > 0 || (plan === 'tripwire' && (raw === 0 || raw === '0'))) ? price : null;
 }
 
 function fnTrackPaidOffer(event, plan){
@@ -9583,14 +9598,19 @@ function fnPickTier(plan, record = true){
   if(tierPrice) tierPrice.textContent = amount;
   const matrixChapters = !!document.querySelector('#fn-fog .mx-chapters');
   const binding = price === 0;
-  const canBind = binding && !!FN.plans?.[plan]?.card_binding && !!catalog?.amount;
+  const canBind = binding && !!FN.plans?.[plan]?.card_binding && Number(catalog?.amount) > 0;
   const submit = document.getElementById('fn-submit-btn');
+  const fog = document.getElementById('fn-fog');
+  fog.querySelectorAll('[data-fn-trial-only]').forEach(node => { node.hidden = !canBind; });
   submit.disabled = binding && !canBind;
-  submit.textContent = binding
-    ? (canBind
-      ? (ru ? 'Привязать счёт по СБП и открыть расклад' : 'Link a bank account via SBP and open the reading')
-      : (ru ? 'Привязка СБП недоступна' : 'SBP linking is unavailable'))
-    : (ru ? 'Перейти к оплате · ' : 'Continue to payment · ') + amount;
+  if(canBind){
+    submit.innerHTML = (ru ? 'Открыть расклад' : 'Open the reading') +
+      ' <span aria-hidden="true">✦</span> <strong class="fn-trial-cta-price">0 ₽</strong>';
+  }else{
+    submit.textContent = binding
+      ? (ru ? 'Привязка СБП недоступна' : 'SBP linking is unavailable')
+      : (ru ? 'Перейти к оплате · ' : 'Continue to payment · ') + amount;
+  }
   document.getElementById('fn-email-label').textContent = binding
     ? (ru ? 'Почта для аккаунта и ссылки на расклад' : 'Email for your account and reading link')
     : (ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link');
@@ -9620,7 +9640,7 @@ function fnPickTier(plan, record = true){
     ? (catalog ? (ru ? 'Этот разбор и доступ ко всем раскладам на 7 дней.' : 'This reading and 7 days of access to all spreads.') : (ru ? 'Этот разбор и доступ ко всем раскладам на месяц.' : 'This reading and access to all spreads for a month.'))
     : descriptions[FN.type] || (ru ? 'Толкование карт, ответ на ваш вопрос и итоговый совет.' : 'The meaning of your cards, an answer to your question and practical advice.');
   const extras = [];
-  if(!pro) extras.push(ru ? '3 дня ПРО' : '3 days of PRO');
+  if(!pro && !canBind) extras.push(ru ? '3 дня ПРО' : '3 days of PRO');
   if(energy > 0) extras.push(ru ? 'Энергия для чата: ' + fmtNum(energy) : 'Chat energy: ' + fmtNum(energy));
   document.getElementById('fn-offer-extras').textContent = extras.join('  ·  ');
   document.getElementById('fn-checkout-title').textContent = ru ? 'Оформление' : 'Checkout';
@@ -9730,6 +9750,10 @@ function funnelCheckoutHtml(errText, topics = ''){
     : compat ? (ru ? 'Полный разбор пары' : 'Full couple reading') : (ru ? 'Ваш полный разбор' : 'Your full reading');
   const twEnergy = Number(FN.plans?.tripwire?.energy);
   const proEnergy = Number(FN.plans?.pro?.energy);
+  const trialBenefit = twPrice === 0 ? `<li data-fn-trial-only data-fn-trial-benefit hidden>
+    <span class="fn-offer-step" aria-hidden="true">${String(contents?.length || 1).padStart(2, '0')}</span>
+    <span>${ru ? '<strong>3 дня ПРО</strong> и вопросы Оракулу по раскладу' : '<strong>3 days of PRO</strong> and questions for the Oracle about your reading'}</span>
+  </li>` : '';
   const tier = (plan, title, amount, benefits, monthly = false) => `
     <label class="fn-tier">
       <span class="fn-tier-head">
@@ -9756,8 +9780,9 @@ function funnelCheckoutHtml(errText, topics = ''){
         <div class="fn-offer-amount"><span>${ru ? 'Сегодня' : 'Today'}</span><strong id="fn-offer-price"></strong></div>
       </div>
       ${contents ? `<ol class="fn-offer-contents" role="list">${contents.slice(1).map((line, i) =>
-        `<li><span class="fn-offer-step" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span><span>${esc(line)}</span></li>`).join('')}</ol>`
-        : '<p id="fn-offer-description"></p><p id="fn-offer-extras"></p>'}
+        `<li><span class="fn-offer-step" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span><span>${esc(line)}</span></li>`).join('')}${trialBenefit}</ol>`
+        : '<p id="fn-offer-description"></p><p id="fn-offer-extras"></p>' +
+          (trialBenefit ? '<ol class="fn-trial-benefits" data-fn-trial-only hidden>' + trialBenefit + '</ol>' : '')}
       ${inlineCheckout ? '' : `<div class="fn-offer-entry" id="fn-offer-entry" ${errText ? 'hidden' : ''}>
         <button type="button" class="btn btn-brass btn-wide" id="fn-unlock-btn" aria-controls="fn-checkout"
           aria-expanded="${!!errText}" onclick="fnToggleCheckout(true)"></button>
@@ -9779,8 +9804,12 @@ function funnelCheckoutHtml(errText, topics = ''){
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
+          ${twPrice === 0 ? `<p class="fn-trial-note" data-fn-trial-only hidden>${ru
+            ? 'Привязка счёта по СБП без списания сегодня.'
+            : 'Link a bank account via SBP. No charge today.'}</p>` : ''}
           <button type="submit" class="btn btn-brass btn-wide" id="fn-submit-btn"></button>
         </form>
+        ${twPrice === 0 ? fnTrialReviewHtml(ru) : ''}
         ${accountLogin}
       </div>
       ${contents ? '' : `<details class="fn-alternatives" ${proPrice ? (FN.afterLimit ? 'open' : '') : 'hidden'}><summary>${weekly ? (ru ? 'Сравнить с ПРО на 7 дней' : 'Compare weekly PRO') : (ru ? 'Сравнить с ПРО на месяц' : 'Compare monthly PRO')}</summary><fieldset class="fn-tier-switch">
@@ -10030,7 +10059,58 @@ function fnShowError(msg, focusEmail){
   if(typeof bridge !== 'undefined' && bridge.haptic) bridge.haptic();
 }
 
-async function funnelPay(plan){
+function fnTrialReviewHtml(ru){
+  return `<dialog id="fn-trial-review" aria-labelledby="fn-trial-review-title">
+    <h3 id="fn-trial-review-title">${ru ? 'Пробный доступ к ПРО' : 'PRO trial'}</h3>
+    <p><strong>${ru ? 'Сегодня 0 ₽' : '0 ₽ today'}</strong> · ${ru ? 'Привязка счёта через СБП в ЮKassa' : 'Link a bank account via SBP in YooKassa'}</p>
+    <p id="fn-trial-renewal"></p>
+    <p id="fn-trial-fallback" hidden></p>
+    <p>${ru ? 'Автопродление можно отключить в профиле до первого списания.' : 'You can turn off auto-renewal in your profile before the first charge.'}
+      <a href="/soglashenie/#p6" target="_blank" rel="noopener">${ru ? 'Условия' : 'Terms'}</a></p>
+    <form method="dialog" class="fn-trial-review-actions">
+      <button type="submit" class="fn-disclosure" value="back" autofocus>${ru ? 'Назад' : 'Back'}</button>
+      <button type="submit" class="btn btn-brass btn-wide" value="continue">${ru ? 'Подтвердить привязку · 0 ₽' : 'Confirm linking · 0 ₽'}</button>
+    </form>
+  </dialog>`;
+}
+
+function fnTrialQuote(plan){
+  const offer = FN.plans?.[plan];
+  const catalog = offer?.catalog;
+  if(fnPlanPrice(plan) !== 0 || !offer?.card_binding || !(Number(catalog?.amount) > 0)) return null;
+  return JSON.stringify([FN.id, plan, catalog.version, catalog.amount, catalog.fallback_amount]);
+}
+
+function fnShowTrialReview(plan, quote){
+  const review = document.getElementById('fn-trial-review');
+  const ru = FN_RU();
+  if(!review || typeof review.showModal !== 'function'){
+    fnShowError(ru ? 'Не удалось открыть условия. Обновите страницу и попробуйте ещё раз.' : 'Could not open the terms. Reload and try again.', false);
+    return;
+  }
+  if(review.open) return;
+  const catalog = FN.plans[plan].catalog;
+  const amount = fmtNum(Number(catalog.amount));
+  review.querySelector('#fn-trial-renewal').textContent = ru
+    ? 'После 3 дней пробного доступа: автопродление ПРО за ' + amount + ' ₽ каждые 7 дней.'
+    : 'After the 3-day trial, PRO renews automatically for ' + amount + ' ₽ every 7 days.';
+  const fallback = review.querySelector('#fn-trial-fallback');
+  const fallbackAmount = Number(catalog.fallback_amount);
+  fallback.hidden = !(fallbackAmount > 0);
+  fallback.textContent = fallback.hidden ? '' : ru
+    ? 'При отказе банка по условиям продления возможна попытка списания ' + fmtNum(fallbackAmount) + ' ₽ за 7 дней ПЛЮС вместо оплаты ПРО.'
+    : 'If the bank declines under the renewal terms, we may try charging ' + fmtNum(fallbackAmount) + ' ₽ for 7 days of PLUS instead of PRO.';
+  review.returnValue = '';
+  review.addEventListener('close', () => {
+    if(review.returnValue === 'continue' && review.isConnected && FN_SELECTED_PLAN === plan){
+      if(fnTrialQuote(plan) === quote) return funnelPay(plan, quote);
+      fnShowError(ru ? 'Условия изменились. Проверьте их ещё раз.' : 'The terms changed. Please review them again.', false);
+    }
+  }, { once:true });
+  review.showModal();
+}
+
+async function funnelPay(plan, confirmedTrialQuote = null){
   if(FN.polling || fnCheckoutRequest) return;
   if(FN.paymentPending){
     await funnelPoll(false);
@@ -10065,6 +10145,14 @@ async function funnelPay(plan){
   const catalog = FN.plans?.[plan]?.catalog;
   const catalogRecurring = Boolean(catalog?.recurring_available && (binding || bridge.isWeb));
   if(err){ err.textContent = ''; err.classList.remove('is-on'); }
+  if(binding){
+    const quote = fnTrialQuote(plan);
+    if(!quote) return;
+    if(quote !== confirmedTrialQuote){
+      fnShowTrialReview(plan, quote);
+      return;
+    }
+  }
 
   const id = FN.id;
   const key = FN.k;
