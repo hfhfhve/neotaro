@@ -9586,11 +9586,6 @@ function fnPickTier(plan, record = true){
   const canBind = binding && !!FN.plans?.[plan]?.card_binding && !!catalog?.amount;
   const submit = document.getElementById('fn-submit-btn');
   submit.disabled = binding && !canBind;
-  const bindingTerms = document.getElementById('fn-binding-terms');
-  bindingTerms.hidden = !canBind;
-  bindingTerms.textContent = canBind ? (ru
-    ? `Сегодня 0 ₽. После 3 дней ПРО продлевается за ${fmtNum(catalog.amount)} ₽ в неделю. Отключить автопродление можно в профиле.`
-    : `Today: 0 ₽. After 3 days, PRO renews for ${fmtNum(catalog.amount)} ₽ per week. You can turn off auto-renewal in your profile.`) : '';
   submit.textContent = binding
     ? (canBind
       ? (ru ? 'Привязать счёт по СБП и открыть расклад' : 'Link a bank account via SBP and open the reading')
@@ -9781,7 +9776,6 @@ function funnelCheckoutHtml(errText, topics = ''){
               placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err"
               oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on')">
           </div>
-          <p class="fn-lbl" id="fn-binding-terms" hidden></p>
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
