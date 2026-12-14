@@ -10146,7 +10146,7 @@ async function funnelPay(plan){
       m === 'email_invalid' ? (ru ? 'Проверьте адрес своей почты' : 'Check your email')
       : m === 'need_agree' ? (ru ? 'Поставьте галочку согласия с условиями' : 'Please accept the offer')
       : m === 'not_found' ? (ru ? 'Расклад устарел — обновите страницу и разложите карты заново' : 'Reading expired — please refresh and draw cards again')
-      : m === 'card_trial_used' ? (ru ? 'Для этого аккаунта или устройства пробный доступ уже использован' : 'The trial was already used on this account or device')
+      : m === 'card_trial_subscription_exists' ? (ru ? 'У аккаунта уже есть активный доступ или привязанный способ оплаты.' : 'This account already has active access or a linked payment method.')
       : binding ? (ru ? 'Не удалось начать привязку СБП. Попробуйте ещё раз.' : 'Could not start linking via SBP. Try again.')
       : (ru ? 'Не удалось создать оплату, попробуйте ещё раз' : 'Could not create payment, try again'),
       m === 'email_invalid'
@@ -10415,7 +10415,7 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
         return;
       }
       funnelRenderLocked(FN.teaser, data.canceled
-        ? (data.trial_used ? (ru ? 'Пробный доступ уже использован.' : 'The trial was already used.')
+        ? (data.message === 'card_trial_subscription_exists' ? (ru ? 'У аккаунта уже есть активный доступ или привязанный способ оплаты.' : 'This account already has active access or a linked payment method.')
           : data.card_binding ? (ru ? 'Привязка способа оплаты не завершилась. Можно попробовать ещё раз.' : 'Payment method linking did not finish. You can try again.')
           : (ru ? 'Оплата отменена. Можно попробовать ещё раз.' : 'Payment was canceled. You can try again.'))
         : '');
