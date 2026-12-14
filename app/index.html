@@ -9586,10 +9586,15 @@ function fnPickTier(plan, record = true){
   const canBind = binding && !!FN.plans?.[plan]?.card_binding && !!catalog?.amount;
   const submit = document.getElementById('fn-submit-btn');
   submit.disabled = binding && !canBind;
+  const bindingTerms = document.getElementById('fn-binding-terms');
+  bindingTerms.hidden = !canBind;
+  bindingTerms.textContent = canBind ? (ru
+    ? `Сегодня 0 ₽. После 3 дней ПРО продлевается за ${fmtNum(catalog.amount)} ₽ в неделю. Отключить автопродление можно в профиле.`
+    : `Today: 0 ₽. After 3 days, PRO renews for ${fmtNum(catalog.amount)} ₽ per week. You can turn off auto-renewal in your profile.`) : '';
   submit.textContent = binding
     ? (canBind
-      ? (ru ? 'Привязать карту и открыть расклад' : 'Link a card and open the reading')
-      : (ru ? 'Привязка карты недоступна' : 'Card linking is unavailable'))
+      ? (ru ? 'Привязать счёт по СБП и открыть расклад' : 'Link a bank account via SBP and open the reading')
+      : (ru ? 'Привязка СБП недоступна' : 'SBP linking is unavailable'))
     : (ru ? 'Перейти к оплате · ' : 'Continue to payment · ') + amount;
   document.getElementById('fn-email-label').textContent = binding
     ? (ru ? 'Почта для аккаунта и ссылки на расклад' : 'Email for your account and reading link')
@@ -9776,6 +9781,7 @@ function funnelCheckoutHtml(errText, topics = ''){
               placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err"
               oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on')">
           </div>
+          <p class="fn-lbl" id="fn-binding-terms" hidden></p>
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
@@ -10126,7 +10132,7 @@ async function funnelPay(plan){
       : m === 'need_agree' ? (ru ? 'Поставьте галочку согласия с условиями' : 'Please accept the offer')
       : m === 'not_found' ? (ru ? 'Расклад устарел — обновите страницу и разложите карты заново' : 'Reading expired — please refresh and draw cards again')
       : m === 'card_trial_used' ? (ru ? 'Для этого аккаунта или устройства пробный доступ уже использован' : 'The trial was already used on this account or device')
-      : binding ? (ru ? 'Не удалось начать привязку карты. Попробуйте ещё раз.' : 'Could not start linking your card. Try again.')
+      : binding ? (ru ? 'Не удалось начать привязку СБП. Попробуйте ещё раз.' : 'Could not start linking via SBP. Try again.')
       : (ru ? 'Не удалось создать оплату, попробуйте ещё раз' : 'Could not create payment, try again'),
       m === 'email_invalid'
     );
@@ -10177,7 +10183,7 @@ function fnPaymentNotice(teaser, message, checking, invoiceUrl){
   wrap.insertAdjacentHTML('afterbegin', '<div class="fn-retry-box"><p role="status">' + esc(message) + '</p>' +
     (invoiceUrl ? '<a id="fn-resume-payment" class="btn btn-brass btn-wide" href="' + esc(invoiceUrl) +
       '" rel="noreferrer">' + esc(FN.cardBinding
-        ? (ru ? 'Продолжить привязку карты' : 'Continue linking your card')
+        ? (ru ? 'Продолжить привязку способа оплаты' : 'Continue linking your payment method')
         : (ru ? 'Продолжить оплату в ЮKassa' : 'Continue to YooKassa')) + '</a>' : '') +
     (checking ? '' : '<button type="button" class="btn ' + (invoiceUrl ? 'btn-line' : 'btn-brass') +
       ' btn-wide" onclick="funnelPoll()">' + esc(ru ? 'Проверить статус' : 'Check status') +
@@ -10297,14 +10303,14 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
   const k = FN.k;
   const ru = FN_RU();
   const checking = FN.paymentPending
-    ? (FN.cardBinding ? (ru ? 'Проверяем привязку карты…' : 'Checking card linking…') : (ru ? 'Проверяем оплату…' : 'Checking payment…'))
+    ? (FN.cardBinding ? (ru ? 'Проверяем привязку способа оплаты…' : 'Checking payment method linking…') : (ru ? 'Проверяем оплату…' : 'Checking payment…'))
     : (ru ? 'Открываем сохранённый расклад…' : 'Opening your saved reading…');
   fnPaymentNotice(FN.teaser, checking, true);
   let data;
   let invoiceUrl = '';
   let maxChecks = waitForPayment ? 8 : 1;
   const generating = () => FN.cardBinding
-    ? (ru ? 'Карта привязана. Готовим полный разбор…' : 'Card linked. Preparing your full reading…')
+    ? (ru ? 'Способ оплаты привязан. Готовим полный разбор…' : 'Payment method linked. Preparing your full reading…')
     : (ru ? 'Оплата прошла. Готовим полный разбор…' : 'Payment confirmed. Preparing your full reading…');
   let awaitingReading = false;
   try{
@@ -10383,7 +10389,7 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
       }
       funnelRenderLocked(FN.teaser, data.canceled
         ? (data.trial_used ? (ru ? 'Пробный доступ уже использован.' : 'The trial was already used.')
-          : data.card_binding ? (ru ? 'Привязка карты не завершилась. Можно попробовать ещё раз.' : 'Card linking did not finish. You can try again.')
+          : data.card_binding ? (ru ? 'Привязка способа оплаты не завершилась. Можно попробовать ещё раз.' : 'Payment method linking did not finish. You can try again.')
           : (ru ? 'Оплата отменена. Можно попробовать ещё раз.' : 'Payment was canceled. You can try again.'))
         : '');
       const url = new URL(location.href);
@@ -10412,13 +10418,13 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null){
   }
   if(invoiceUrl){
     fnPaymentNotice(FN.teaser, FN.cardBinding
-      ? (ru ? 'Подтвердите привязку карты в ЮKassa, чтобы открыть расклад.' : 'Confirm card linking in YooKassa to open the reading.')
+      ? (ru ? 'Подтвердите привязку способа оплаты в ЮKassa, чтобы открыть расклад.' : 'Confirm payment method linking in YooKassa to open the reading.')
       : (ru ? 'Можно вернуться к начатой оплате. Если вы уже оплатили, проверьте статус.'
         : 'You can resume your payment. If you already paid, check the status.'), false, invoiceUrl);
     return;
   }
   fnPaymentNotice(FN.teaser, FN.paymentPending
-    ? (FN.cardBinding ? (ru ? 'Ждём подтверждения привязки карты. Проверьте статус.' : 'Waiting for card linking confirmation. Check the status.')
+    ? (FN.cardBinding ? (ru ? 'Ждём подтверждения привязки способа оплаты. Проверьте статус.' : 'Waiting for payment method linking confirmation. Check the status.')
       : (ru ? 'Ждём подтверждения оплаты. Если деньги уже списались, проверьте статус или откройте письмо с разбором.' : 'We are waiting for payment confirmation. If you were charged, check the status or open your reading email.'))
     : (ru ? 'Не удалось загрузить расклад. Проверьте соединение и попробуйте снова.' : 'Could not load the reading. Check your connection and try again.'), false);
 }
