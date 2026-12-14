@@ -1665,6 +1665,34 @@ html[data-theme="dawn"] .fn-cont-error{color:#8A3A1E}
 .fn-up-note a{text-decoration:underline;text-underline-offset:2px}
 html[data-theme="dawn"] .fn-up-card{background:linear-gradient(160deg,rgba(217,174,95,.16),#FFFFFF)}
 html[data-theme="dawn"] .fn-up-title{color:#2A1E08}
+/* «Созвездие пары»: только разовое предложение совместимости. */
+.fn-up-card.fn-atlas{padding:clamp(16px,4vw,25px);background:radial-gradient(ellipse at 18% 33%,rgba(113,81,138,.19),transparent 63%),linear-gradient(145deg,#161620,#101219)}
+.fn-atlas .fn-atlas-body{display:grid;grid-template-columns:minmax(0,39%) minmax(0,1fr);align-items:center;gap:14px;margin:12px 0 16px}
+.fn-atlas-sky{min-width:0;color:#d9ae75}
+.fn-atlas-sky svg{display:block;width:100%;height:auto;max-height:206px}
+.fn-atlas-names{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:5px 8px;color:var(--brass-pale);font-size:12px;text-align:center;overflow-wrap:anywhere}
+.fn-atlas-names span:last-child{min-width:0}
+.fn-atlas-names b{font-weight:400;color:var(--brass)}
+.fn-atlas .fn-atlas-title{font-size:clamp(23px,4.2vw,31px);margin:0 0 9px}
+.fn-atlas-topics{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px;padding:0;list-style:none}
+.fn-atlas-topics li{font-size:11px;line-height:1.35;color:var(--brass-pale);padding:3px 8px;border:1px solid var(--line);border-radius:999px}
+.fn-atlas-excerpt{min-width:0;border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:rgba(5,6,12,.27);overflow-wrap:anywhere}
+.fn-atlas-excerpt .fn-up-eyebrow{font-size:9px;margin-bottom:4px}
+.fn-atlas-excerpt .fn-up-teaser{margin:0;font-size:13px;line-height:1.52;color:var(--ivory)}
+.fn-atlas-excerpt .fn-up-teaser > :first-child{margin-top:0}
+.fn-atlas-excerpt .fn-up-teaser > :last-child{margin-bottom:0}
+.fn-atlas .fn-atlas-cards{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:8px 0 0;color:var(--mist);font-size:11px}
+.fn-atlas .fn-atlas-cards img{width:24px;height:auto;display:block;border-radius:3px}
+.fn-atlas .fn-up-note a{color:inherit}
+html[data-theme="dawn"] .fn-up-card.fn-atlas{background:radial-gradient(ellipse at 18% 33%,rgba(200,158,105,.18),transparent 63%),#fffaf2}
+html[data-theme="dawn"] .fn-atlas-sky,html[data-theme="dawn"] .fn-atlas-names,html[data-theme="dawn"] .fn-atlas-topics li,html[data-theme="dawn"] .fn-atlas-excerpt .fn-up-eyebrow{color:#785122}
+html[data-theme="dawn"] .fn-atlas-excerpt{background:#fffdf9}
+@media(max-width:600px){
+  .fn-atlas .fn-atlas-body{grid-template-columns:minmax(0,1fr);gap:10px;margin-top:8px}
+  .fn-atlas-sky{width:min(180px,64%);margin:0 auto}
+  .fn-atlas .fn-atlas-title{text-align:center}
+  .fn-atlas-topics{justify-content:center}
+}
 
 /* === NEOTARO: хук перед туманом === */
 .fn-hook{position:relative;margin:16px 0 4px;padding:13px 15px;border-radius:12px;border-left:3px solid #D9AE5F;
@@ -10840,6 +10868,54 @@ async function fnLoadUpsell(){
   }
 }
 
+function fnUpsellAtlas(o){
+  const name = typeof o.name === 'string' ? o.name.trim() : '';
+  const richTeaser = !!window.DOMPurify?.isSupported;
+  const clip = document.createElement('template');
+  let teaser = richTeaser ? fnTeaserMarkup(o.teaser, o.kind) : '';
+  clip.innerHTML = richTeaser ? teaser : String(o.teaser || '');
+  if(!richTeaser){
+    // DOMPurify loads asynchronously. The inert template is never inserted into the page.
+    clip.content.querySelectorAll('script,style,noscript,svg,math').forEach(node => node.remove());
+    clip.content.querySelectorAll('br,p,li,h2,h3,h4').forEach(node => node.after(document.createTextNode(' ')));
+    teaser = esc(clip.content.textContent.replace(/\s+/g,' ').trim());
+  }
+  const hasTeaser = !!clip.content.textContent.trim();
+  const cards = Array.isArray(o.cards) ? o.cards.map(id => typeof id === 'string' && /^\d{1,2}$/.test(id) ? Number(id) : id).filter(id => Number.isInteger(id) && id >= 1 && id <= 78) : [];
+  return `<div class="fn-up-eyebrow">Созвездие пары · Расклад на совместимость</div>
+    <div class="fn-atlas-body">
+      <div class="fn-atlas-sky">
+        <svg viewBox="0 0 230 174" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="currentColor">
+        <circle cx="115" cy="87" r="79" opacity=".3"/>
+        <circle cx="115" cy="87" r="72" opacity=".52" stroke-dasharray="1 5"/>
+        <circle cx="115" cy="87" r="47" opacity=".22"/>
+        <path d="M37 87h156m-78-78v156" opacity=".25" stroke-dasharray="2 5"/>
+        <ellipse cx="115" cy="87" rx="98" ry="33" transform="rotate(-29 115 87)" opacity=".55"/>
+        <ellipse cx="115" cy="87" rx="94" ry="24" transform="rotate(32 115 87)" opacity=".22"/>
+        <path d="M58 120l26-8 31-26 27-9 30-28" stroke-width="1.1"/>
+        <circle cx="58" cy="120" r="13" opacity=".26"/><circle cx="172" cy="49" r="13" opacity=".26"/>
+      </g>
+      <g fill="currentColor">
+        <path d="M58 108l1.7 10.3 10.3 1.7-10.3 1.7L58 132l-1.7-10.3L46 120l10.3-1.7z"/>
+        <path d="M172 37l1.7 10.3 10.3 1.7-10.3 1.7L172 61l-1.7-10.3L160 49l10.3-1.7z"/>
+        <path d="M115 79l1.3 5.7L122 86l-5.7 1.3L115 93l-1.3-5.7L108 86l5.7-1.3z"/>
+        <circle cx="84" cy="112" r="1.7"/><circle cx="142" cy="77" r="1.7"/>
+        <circle cx="77" cy="43" r="1" opacity=".7"/><circle cx="163" cy="126" r="1" opacity=".7"/>
+        <circle cx="39" cy="54" r="1" opacity=".6"/><circle cx="197" cy="100" r="1" opacity=".6"/>
+      </g>
+    </svg>
+        ${name ? '<div class="fn-atlas-names"><span>Вы</span><b aria-hidden="true">✦</b><span>' + esc(name) + '</span></div>' : ''}
+      </div>
+      <div class="fn-atlas-copy">
+        <h3 class="fn-up-title fn-atlas-title">Что вас связывает?</h3>
+        <ul class="fn-atlas-topics" aria-label="Темы расклада"><li>Притяжение</li><li>Разногласия</li><li>Будущее</li></ul>
+        ${hasTeaser ? '<div class="fn-atlas-excerpt"><div class="fn-up-eyebrow">Бесплатный отрывок</div><div class="daily-teaser-text fn-up-teaser">' + teaser + '</div></div>' : ''}
+        ${cards.length ? '<div class="fn-atlas-cards"><span>Карты расклада:</span>' + cards.map(id => '<img src="' + esc(CARD_IMG(id)) + '" alt="" loading="lazy" decoding="async">').join('') + '</div>' : ''}
+      </div>
+    </div>`;
+}
+
 function fnRenderUpsell(errText){
   const box = document.getElementById('fn-up');
   const o = FN.up;
@@ -10863,20 +10939,22 @@ function fnRenderUpsell(errText){
     </div>`;
     return;
   }
-  const btn = 'Открыть за ' + o.price + ' ₽';
+  const atlas = o.kind === 'compat' && o.mode === 'buy';
+  const btn = atlas ? (o.one_click ? 'Купить и открыть' : 'Открыть расклад о вас двоих') + ' · ' + o.price + ' ₽' : 'Открыть за ' + o.price + ' ₽';
   const note = o.one_click
     ? 'Разовая покупка' + (o.card ? ' · ' + o.card : ' с сохранённой карты') + '. Без подписки.'
     : 'Разовая покупка, без подписки. Копия расклада придёт на почту.';
-  box.innerHTML = `<div class="fn-up-card" id="fn-up-card">
+  box.innerHTML = `<div class="fn-up-card${atlas ? ' fn-atlas' : ''}" id="fn-up-card">
+    ${atlas ? fnUpsellAtlas(o) : `
     <div class="fn-up-eyebrow">Дополнительный расклад</div>
     <h3 class="fn-up-title">${esc(T.t)}</h3>
     <p class="fn-up-sub">${esc(T.s)}</p>
     <details class="fn-up-preview"><summary>Посмотреть карты и отрывок</summary>
       <div class="spread-out fn-up-cards">${(o.cards || []).map(id => `<img src="${CARD_IMG(id)}" alt="">`).join('')}</div>
       <div class="daily-teaser-text fn-up-teaser">${fnTeaserMarkup(o.teaser, o.kind)}</div>
-    </details>
+    </details>`}
     <div role="status" class="fn-err-top${errText ? ' is-on' : ''}" id="fn-up-err">${esc(errText || '')}</div>
-    <button type="button" class="btn btn-line btn-wide" id="fn-up-btn" style="min-height:44px" onclick="fnBuyUpsell()">
+    <button type="button" class="btn ${atlas ? 'btn-brass' : 'btn-line'} btn-wide" id="fn-up-btn" style="min-height:44px" onclick="fnBuyUpsell()">
       ${esc(o.payment_pending ? 'Проверить оплату' : btn)}
     </button>
     <p class="fn-up-note">${esc(note)} Нажимая кнопку, вы принимаете <a href="/oferta/" target="_blank" rel="noopener">оферту</a>.</p>
