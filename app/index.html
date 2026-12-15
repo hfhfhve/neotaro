@@ -10175,6 +10175,11 @@ const FN_MX4_CHAPTERS = [
     offer:'Повторяющиеся сценарии: как заметить привычную реакцию и попробовать другую' }
 ];
 
+// Recognise the old Matrix response by its markup only. Its generated text is never reused.
+function fnIsLegacyMatrixPreview(content){
+  return !!content.querySelector('.fn-mx-legacy-shape, .fn-pos-open .fn-pos-body');
+}
+
 // Only a single public observation from a Matrix reading may enter live DOM and FN.teaser.
 function fnMatrixLockedData(content){
   const nodes=Array.from(content.querySelectorAll('.fn-mx-chapter'));
@@ -10213,12 +10218,15 @@ function fnMatrixLockedData(content){
 function fnMatrixLockProject(teaser){
   if(FN.type!=='matrix') return teaser || '';
   if(typeof teaser!=='string') return '';
-  if(!teaser.includes('fn-mx-chapter')) return teaser;
+  const depth=teaser.includes('fn-mx-chapter');
+  const legacy=FN_RU() && bridge.isWeb;
+  if(!depth && !legacy) return teaser;
   if(!window.DOMPurify?.isSupported) return '';
   const stage=document.createElement('template');
   stage.innerHTML=fnTeaserMarkup(teaser, 'matrix');
-  const data=fnMatrixLockedData(stage.content);
-  if(!data) return teaser;
+  const data=depth ? fnMatrixLockedData(stage.content) : null;
+  if(!data) return legacy && fnIsLegacyMatrixPreview(stage.content)
+    ? '<div class="fn-mx-legacy-shape"></div>' : teaser;
   return FN_MX4_CHAPTERS.map(ch=>{
     const primary=ch.id===data.topic;
     const excerpt=primary && data.insight ?
@@ -10228,13 +10236,15 @@ function fnMatrixLockProject(teaser){
 }
 
 function fnMatrixAtlas(content){
-  const data=fnMatrixLockedData(content);
-  if(!data) return false;
+  const structured=fnMatrixLockedData(content);
+  const notice=content.querySelector('.fn-limit-notice');
+  const legacy=FN_RU() && bridge.isWeb && (fnIsLegacyMatrixPreview(content) || (FN.afterLimit && notice));
+  if(!structured && !legacy) return false;
   if(!bridge.isWeb){
-    const notice=content.querySelector('.fn-limit-notice');
-    content.replaceChildren(...(notice?[notice]:[]), document.createTextNode(data.insight));
+    content.replaceChildren(...(notice?[notice]:[]), document.createTextNode(structured.insight));
     return false;
   }
+  const data=structured || {topic:'purpose', heading:'', insight:'', hook:''};
   const chapters=FN_MX4_CHAPTERS.slice();
   const first=chapters.findIndex(ch=>ch.id===data.topic);
   if(first>0) chapters.unshift(...chapters.splice(first,1));
@@ -10244,6 +10254,13 @@ function fnMatrixAtlas(content){
     return Number.isInteger(n) && n >= 1 && n <= 22 ? n : null;
   };
   const n = key => code(key === 'tail0' ? p.karmic_tail?.[0] : key === 'tail1' ? p.karmic_tail?.[1] : p[key]);
+  if(FN.afterLimit){
+    Object.assign(data,{heading:'', insight:'', hook:''});
+  }else if(!structured && Number.isInteger(p.center) && n('center')){
+    // FN.matrixPts is scoped to this reading. Do not infer values or a birth date from prose.
+    data.heading='Центр вашей матрицы';
+    data.insight=`В центре вашей схемы число ${n('center')}. С него начинается разбор сильных сторон.`;
+  }
   const positions = [
     ['b',180,32,'Таланты'],['g',280,71,'Линия рода матери'],['c',320,170,'Число года'],
     ['h',280,269,'Линия рода отца'],['d',180,310,'Основание кармического хвоста'],
@@ -10349,7 +10366,6 @@ function fnMatrixAtlas(content){
     el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose();}});
   });
   selectChapter(0);
-  const notice=content.querySelector('.fn-limit-notice');
   if(notice) {
     const description=notice.querySelector('p');
     if(description) description.textContent='После оплаты откроются все четыре главы вашей матрицы.';
