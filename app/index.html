@@ -11724,8 +11724,9 @@ function makeLongCompatForm(base){
     ]
   };
   const list = (key,items) => items.map((s,i)=>[key+i,s]);
-  return {...base,ver:4,steps:[
-    {...dates,hint:'Ваша дата нужна для расчёта. Если знаете вторую дату, добавьте её для общего Аркана пары.'},
+  return {...base,ver:5,steps:[
+    {...dates,part:'own',q:'Введите вашу дату рождения',hint:null},
+    {...dates,id:'partner_date',part:'partner',q:'Введите дату рождения партнёра (необязательно)',hint:null},
     chips('gender','О ком расклад','С кем смотрим совместимость?', [['m','С мужчиной'],['f','С женщиной']],{
       after:a=>{ if(a.role_pick) a.role_pick=a.role_pick.split('_')[0]+'_'+a.gender; }
     }),
@@ -11835,9 +11836,9 @@ function qzBuildLiveText(st){
     return `✦ Ваш знак: <b>${esc(sg ? sg.name : '')}</b> (${esc(sg ? QZ_EL_RU[sg.el] : '')}) · Центр Матрицы: <b>${pts.center} — ${esc(QZ_MX_ARC[pts.center] || '')}</b>`;
   }
   if(st.type === 'pair_dates'){
-    const d1 = QZ.a.mydate, d2 = QZ.a.pdate;
+    const d1 = QZ.a.mydate, d2 = st.part === 'own' ? '' : QZ.a.pdate;
     const ok1 = qzIsoOk(d1), ok2 = qzIsoOk(d2);
-    if(!ok1 && !ok2) return '';
+    if((!ok1 && !ok2) || (st.part === 'partner' && !ok2)) return '';
     if(ok1 && !ok2){
       const s1 = qzSign(d1), p1 = calcGuestMatrixPoints(d1);
       return `✦ Вы: <b>${esc(s1 ? s1.name : '')}</b> · Личный аркан: <b>${p1.center} (${esc(QZ_MX_ARC[p1.center] || '')})</b>.`;
@@ -11920,8 +11921,8 @@ function qzDateBack(key, part, e, el){
     e.preventDefault(); qzNext();
   }
 }
-function qzPairDatesActionText(){
-  return qzIsoOk(QZ.a.mydate) && !qzIsoOk(QZ.a.pdate)
+function qzPairDatesActionText(st = qzStep()){
+  return st?.part !== 'own' && (st?.part === 'partner' || qzIsoOk(QZ.a.mydate)) && !qzIsoOk(QZ.a.pdate)
     ? qzR('Продолжить без даты партнёра', 'Continue without partner’s date')
     : qzR('Продолжить', 'Continue');
 }
@@ -11955,6 +11956,8 @@ function qzNextIdx(steps, from){
 function qzHuman(st, a){
   if(st.type === 'pair_dates'){
     if(!qzIsoOk(a.mydate)) return '';
+    if(st.part === 'own') return a.mydate;
+    if(st.part === 'partner') return qzIsoOk(a.pdate) ? a.pdate : '';
     return a.mydate + (qzIsoOk(a.pdate) ? (' / ' + a.pdate) : '');
   }
   const v = a[st.id];
@@ -11968,7 +11971,7 @@ function qzHuman(st, a){
 }
 function qzValid(st, a){
   if(st.type === 'echo') return true;
-  if(st.type === 'pair_dates') return qzIsoOk(a.mydate);
+  if(st.type === 'pair_dates') return st.part === 'partner' || qzIsoOk(a.mydate);
   if(st.type === 'date'){
     const v = a[st.id] || '';
     if(!v) return !st.need;
@@ -11995,6 +11998,11 @@ function fnRenderForm(prefill, energySeed = null){
   if(deal) deal.style.display = 'none';
   const needVer = form.ver || 2;
   let d = energySeed ? { v:needVer, a:energySeed, i:-1, hist:[] } : (fnDraftLoad(S.spread.id) || {});
+  if(S.spread.compatDepth && d.v === 4 && needVer === 5){
+    // v4 combined both dates on screen zero. Preserve completed screens when restoring.
+    d = {...d, v:5, i:d.i > 0 ? d.i + 1 : d.i,
+      hist:Array.isArray(d.hist) ? d.hist.flatMap(i => i === 0 ? [0,1] : Number.isInteger(i) ? [i+1] : []) : []};
+  }
   if(S.spread.compatDepth && d.v !== needVer){
     // Continue an old short draft without reusing answers to changed questions.
     const old = fnDraftLoad('compat', null);
@@ -12090,10 +12098,14 @@ function qzRender(){
         return `<button type="button" class="qz-opt${on ? ' on' : ''}" onclick="qzPick(${k})">${esc(o.l)}</button>`;
       }).join('') + `</div>`;
     } else if(st.type === 'pair_dates'){
-      html += qzDateRowHtml('mydate', qzR('Ваша дата рождения', 'Your birth date'), 'pdate');
-      html += qzDateRowHtml('pdate', qzR('Дата партнёра · необязательно', 'Partner’s birth date · optional'), '');
-      const dateNote = qzPartnerDateNote();
-      html += `<p class="qz-h" id="qz-partner-date-note" role="status" ${dateNote ? '' : 'hidden'}>${esc(dateNote)}</p>`;
+      if(st.part !== 'partner'){
+        html += qzDateRowHtml('mydate', st.part === 'own' ? '' : qzR('Ваша дата рождения', 'Your birth date'), st.part === 'own' ? '' : 'pdate');
+      }
+      if(st.part !== 'own'){
+        html += qzDateRowHtml('pdate', st.part === 'partner' ? '' : qzR('Дата партнёра · необязательно', 'Partner’s birth date · optional'), '');
+        const dateNote = qzPartnerDateNote();
+        html += `<p class="qz-h" id="qz-partner-date-note" role="status" ${dateNote ? '' : 'hidden'}>${esc(dateNote)}</p>`;
+      }
       const liveTx = qzBuildLiveText(st);
       html += `<div class="qz-dlive${liveTx ? ' is-on' : ''}" id="qz-dlive">${liveTx}</div>`;
     } else if(st.type === 'date'){
@@ -12187,7 +12199,7 @@ function qzNext(){
     toast(msg);
     return;
   }
-  if(st.type === 'pair_dates' && !qzIsoOk(QZ.a.pdate)){
+  if(st.type === 'pair_dates' && st.part !== 'own' && !qzIsoOk(QZ.a.pdate)){
     delete QZ.a.pdate;
     delete QZ.a._dp_pdate;
   }
@@ -12288,8 +12300,8 @@ function fnCollect(form){
       return { ok: false };
     }
     if(st.type === 'pair_dates'){
-      if(qzIsoOk(a.mydate)) details.push({ label: 'Дата рождения клиента', value: formatDate(a.mydate) });
-      if(qzIsoOk(a.pdate)) details.push({ label: 'Дата рождения партнёра', value: formatDate(a.pdate) });
+      if(st.part !== 'partner' && qzIsoOk(a.mydate)) details.push({ label: 'Дата рождения клиента', value: formatDate(a.mydate) });
+      if(st.part !== 'own' && qzIsoOk(a.pdate)) details.push({ label: 'Дата рождения партнёра', value: formatDate(a.pdate) });
       continue;
     }
     const hv = qzHuman(st, a);
