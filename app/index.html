@@ -2439,6 +2439,22 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
 .mx4+.fn-unlock{margin-top:18px}
 @media(max-width:370px){.mx4 summary{padding:0 9px;gap:8px;grid-template-columns:26px minmax(0,1fr) 16px;font-size:17px}.mx4 .mx4-sub{font-size:13px}.mx4 .mx4-tag{font-size:10px}.mx4 .mx4-leaf h2{font-size:20px}}
 
+/* One actual Matrix excerpt; locked inline extracts are synthetic shapes, not blurred text. */
+.mx4 .mx4-lock{display:flex;align-items:flex-start;gap:10px;margin:12px 0 0;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(217,174,95,.055);color:var(--brass-pale)}
+.mx4 .mx4-lock svg,.mx4 .mx4-lockhint svg{display:block;flex:none;width:17px;height:17px}
+.mx4 .mx4-lock svg{margin-top:1px}
+.mx4 .mx4-lock b{display:block;font:600 13px/1.4 var(--sans)}
+.mx4 .mx4-lock .mx4-hook{border:0;margin:0 0 6px;padding:0;color:var(--ivory);font-size:clamp(15px,3.8vw,17px)}
+.mx4 .mx4-lockednote{color:var(--mist)}
+.mx4 .mx4-skeleton{display:grid;gap:7px;margin:14px 0 8px;padding:0 2px;filter:blur(1.8px);pointer-events:none;user-select:none;opacity:.72}
+.mx4 .mx4-skeleton span{height:5px;border-radius:20px;background:linear-gradient(90deg,rgba(217,174,95,.22),rgba(154,163,191,.13))}
+.mx4 .mx4-skeleton span:nth-child(2){width:86%}
+.mx4 .mx4-skeleton span:nth-child(3){width:62%}
+.mx4 summary>.mx4-lockhint{align-self:center;justify-self:end;padding:0;color:var(--brass-pale)}
+.mx4 details[data-locked] summary{grid-template-columns:30px minmax(0,1fr) 17px 15px;column-gap:8px}
+.mx4 details[data-locked] summary::after{font-size:18px}
+@media(max-width:370px){.mx4 details[data-locked] summary{grid-template-columns:26px minmax(0,1fr) 15px 12px;column-gap:7px}.mx4 .mx4-lockhint svg{width:15px;height:15px}}
+
 /* Matrix preview */
 #v-table:has(.mx-preview) :is(#tb-preview-head,#tb-qshow,#tb-cards-out,#tb-reading-label){display:none}
 #v-table:has(.fn-status-only) :is(#tb-preview-head,#tb-qshow,#tb-cards-out,#tb-reading-label){display:none}
@@ -10146,28 +10162,82 @@ function fnChooseMatrixChapter(button){
 // Atlas, four chapters. Only opt in from the actual saved teaser, never a later quiz draft.
 const FN_MX4_CHAPTERS = [
   { id:'relationships', title:'Отношения', sub:'Как вы выстраиваете близость', tag:'Линия отношений', points:['tail0','love','balance'],
+    scope:'Как вы выстраиваете близость, что укрепляет доверие и где важны границы.',
     offer:'Отношения: что помогает вам сближаться и где важны границы' },
   { id:'money', title:'Деньги', sub:'Что помогает вам расти в работе', tag:'Денежный канал', points:['money_entry','money','balance'],
+    scope:'Какие сильные стороны помогают в работе и на что опираться, когда выбираете задачи и условия.',
     offer:'Деньги: на что опираться в работе и что может мешать росту' },
   { id:'purpose', title:'Предназначение и таланты', sub:'В чём ваша сила и как её применить', tag:'Таланты и предназначение', points:['b','personal_purpose'],
+    scope:'Какое умение даётся вам легче и в каких задачах оно может пригодиться.',
     offer:'Таланты и предназначение: где могут пригодиться ваши сильные стороны' },
   { id:'patterns', title:'Повторяющиеся сценарии', sub:'Кармический хвост и привычные реакции', tag:'Кармический хвост', points:['tail0','tail1','d'],
+    scope:'Как узнать привычную реакцию и заметить момент, когда можно попробовать действовать иначе.',
     offer:'Повторяющиеся сценарии: как заметить привычную реакцию и попробовать другую' }
 ];
 
+// Only a single public observation from a Matrix reading may enter live DOM and FN.teaser.
+function fnMatrixLockedData(content){
+  const nodes=Array.from(content.querySelectorAll('.fn-mx-chapter'));
+  if(!nodes.length) return null;
+  const known=new Set(FN_MX4_CHAPTERS.map(ch=>ch.id));
+  const sources=nodes.filter(el=>known.has(el.dataset.topic));
+  const primaries=sources.filter(el=>el.dataset.primary==='true');
+  const primary=primaries.length===1 ? primaries[0] : null;
+  const text=(node, cls)=>(node?.querySelector(':scope > .'+cls)?.textContent || '').replace(/\s+/g,' ').trim();
+  const raw=text(primary,'fn-mx-insight');
+  let first='';
+  if(raw){
+    try{
+      first=typeof Intl.Segmenter==='function'
+        ? (new Intl.Segmenter('ru',{granularity:'sentence'}).segment(raw)[Symbol.iterator]().next().value?.segment || '').trim()
+        : (raw.match(/^.+?[.!?…][»”"]?(?=\s|$)/u)?.[0] || '').trim();
+    }catch(e){}
+  }
+  // Old saved teasers can contain several paragraphs and an answer-like headline.
+  // Never cut mid-thought, show a generic question as a discovery, or borrow a secondary.
+  const onlyPrimary=primary && nodes.length===4 && sources.length===4 &&
+    new Set(sources.map(el=>el.dataset.topic)).size===4 &&
+    sources.filter(el=>el!==primary).every(el=>el.dataset.primary==='false' && !el.textContent.trim());
+  const trialHook=onlyPrimary ? text(primary,'fn-mx-hook') : '';
+  const descriptive=/^(?:(?:В (?:вашей )?анкете )?Вы (?:ответили|отметили|назвали|написали|выбрали|описали|рассказали|указали|упомянули|уже (?:пробовали|поменяли|выбрали))|(?:По|Судя по) (?:вашим )?ответам)(?:[\s,:;—-]|$)/iu.test(first);
+  const discloses=/(?:ваш дар|ваш (?:главный|истинный) талант|вам (?:нужно|следует|стоит)|значит, что|поэтому (?:нужно|стоит)|попробуйте|выбирайте)/iu.test(first);
+  const insight=(trialHook || (descriptive && !discloses)) && first.length>=8 && first.length<=265 &&
+    first.split(/\s+/).length<=34 && /[.!][»”"]?$/.test(first) &&
+    !/(?:\.\.\.|…)[»”"]?$/.test(first) ? first : '';
+  const hook=insight && trialHook.length>=12 && trialHook.length<=210 && trialHook.endsWith('?') ? trialHook : '';
+  const trialHeading=hook ? text(primary,'fn-mx-heading') : '';
+  const heading=trialHeading.length<=114 ? trialHeading : '';
+  return { topic:primary?.dataset.topic || 'purpose', heading, insight, hook };
+}
+
+function fnMatrixLockProject(teaser){
+  if(FN.type!=='matrix') return teaser || '';
+  if(typeof teaser!=='string') return '';
+  if(!teaser.includes('fn-mx-chapter')) return teaser;
+  if(!window.DOMPurify?.isSupported) return '';
+  const stage=document.createElement('template');
+  stage.innerHTML=fnTeaserMarkup(teaser, 'matrix');
+  const data=fnMatrixLockedData(stage.content);
+  if(!data) return teaser;
+  return FN_MX4_CHAPTERS.map(ch=>{
+    const primary=ch.id===data.topic;
+    const excerpt=primary && data.insight ?
+      `<b class="fn-mx-heading">${esc(data.heading)}</b><div class="fn-mx-insight">${esc(data.insight)}</div>${data.hook?`<div class="fn-mx-hook">${esc(data.hook)}</div>`:''}` : '';
+    return `<div class="fn-mx-chapter" data-topic="${ch.id}" data-primary="${primary}">${excerpt}</div>`;
+  }).join('');
+}
+
 function fnMatrixAtlas(content){
-  const source = content.querySelectorAll('.fn-mx-chapter[data-topic]');
-  if(!source.length || !FN_RU() || !bridge.isWeb) return false;
-  const text = (node, selector) => (node?.querySelector(selector)?.textContent || '').replace(/\s+/g,' ').trim();
-  const chapters = FN_MX4_CHAPTERS.map(ch => {
-    const node = Array.from(source).find(el => el.dataset.topic === ch.id);
-    return { ...ch, primary: node?.dataset.primary === 'true',
-      heading: text(node,'.fn-mx-heading'), insight: text(node,'.fn-mx-insight'), hook: text(node,'.fn-mx-hook') };
-  });
-  // Do not mistake unrelated HTML (old previews or an unlocked reading) for structured chapters.
-  if(chapters.some(ch => !ch.heading || !ch.insight || !ch.hook)) return false;
-  const first = chapters.findIndex(ch => ch.primary);
-  if(first > 0) chapters.unshift(...chapters.splice(first,1));
+  const data=fnMatrixLockedData(content);
+  if(!data) return false;
+  if(!bridge.isWeb){
+    const notice=content.querySelector('.fn-limit-notice');
+    content.replaceChildren(...(notice?[notice]:[]), document.createTextNode(data.insight));
+    return false;
+  }
+  const chapters=FN_MX4_CHAPTERS.slice();
+  const first=chapters.findIndex(ch=>ch.id===data.topic);
+  if(first>0) chapters.unshift(...chapters.splice(first,1));
   const p = FN.matrixPts || {};
   const code = val => {
     const n = Number(val);
@@ -10214,15 +10284,26 @@ function fnMatrixAtlas(content){
   const wrap=content.parentElement, root=document.createElement('section');
   root.className='mx4';
   root.setAttribute('aria-label','Ваша матрица судьбы');
+  const lockIcon='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8.5" width="12" height="8" rx="2"/><path d="M6.75 8.5V6a3.25 3.25 0 0 1 6.5 0v2.5M10 12v1.5"/></svg>';
+  const lockedNote=(label,hook='')=>`<div class="mx4-lock">${lockIcon}<div>${hook?`<p class="mx4-hook">${esc(hook)}</p>`:''}<b>${label}</b></div></div>`;
+  const fog='<div class="mx4-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>';
+  const chapterLeaf=ch=>ch.id===data.topic && data.insight
+    ? `<h2>${esc(data.heading || 'Первое наблюдение')}</h2><p class="mx4-discovery">${esc(data.insight)}</p>${fog}`+
+      lockedNote(data.hook ? 'Ответ на этот вопрос в полной матрице' : 'Продолжение главы в полной матрице', data.hook)
+    : `<p class="mx4-lockedscope">${esc(ch.scope)}</p>${fog}`+lockedNote('Глава откроется в полной матрице');
   root.innerHTML=`<h1 class="mx4-title">Ваша матрица судьбы</h1>
-    <p class="mx4-sub">${showMap?'Выберите главу, чтобы увидеть её точки на схеме.':'Выберите главу, чтобы прочитать начало разбора.'}</p>
+    <p class="mx4-sub">${showMap?'Выберите главу, чтобы увидеть её точки на схеме.':'Откройте главу, чтобы узнать, что в неё входит.'}</p>
     ${chart}<div class="mx4-hint"><span>Главы вашей матрицы</span><span aria-live="polite">01 / 04</span></div>
-    <div class="mx4-folio">${chapters.map((ch,index)=>`<details data-topic="${ch.id}"${index===0?' open':''}>
-       <summary><i aria-hidden="true">${['I','II','III','IV'][index]}</i><span>${esc(ch.title)}<small>${esc(ch.sub)}</small></span></summary>
-       <div class="mx4-leaf">
-         <div class="mx4-tag">${esc(numberList(ch))}</div><h2>${esc(ch.heading)}</h2>
-         <p>${esc(ch.insight)}</p><p class="mx4-hook">${esc(ch.hook)}</p>
-       </div></details>`).join('')}</div>`;
+    <div class="mx4-folio">${chapters.map((ch,index)=>{
+      const locked=ch.id!==data.topic || !data.insight;
+      return `<details data-topic="${ch.id}"${index===0?' open':''}${locked?' data-locked':''}>
+       <summary${locked?' aria-label="'+esc(ch.title)+'. В полной матрице"':''}>
+         <i aria-hidden="true">${['I','II','III','IV'][index]}</i><span>${esc(ch.title)}<small>${esc(ch.sub)}</small></span>
+         ${locked?`<span class="mx4-lockhint">${lockIcon}</span>`:''}
+       </summary><div class="mx4-leaf">
+         <div class="mx4-tag">${esc(numberList(ch))}</div>${chapterLeaf(ch)}
+       </div></details>`;
+    }).join('')}</div>`;
   const chaptersUI=Array.from(root.querySelectorAll('details'));
   const buttons=Array.from(root.querySelectorAll('.mx4-node'));
   const caption=root.querySelector('figcaption');
@@ -10346,11 +10427,15 @@ function fnMatrixPreview(content){
 
 function fnRenderPreview(teaser, pair){
   const out = document.getElementById('tb-reading');
-  out.innerHTML = `<div class="daily-teaser-wrap"><div class="daily-teaser-text">${fnTeaserMarkup(teaser)}</div></div>`;
-  const content = out.querySelector('.daily-teaser-text');
-  const wrap = content.parentElement;
+  // Shape structured content off-screen before any element enters the page.
+  const stage=document.createElement('template');
+  const unsafeMatrix=FN.type==='matrix' && !window.DOMPurify?.isSupported && typeof teaser==='string' && teaser.includes('fn-mx-chapter');
+  stage.innerHTML=`<div class="daily-teaser-wrap"><div class="daily-teaser-text">${unsafeMatrix?'':fnTeaserMarkup(teaser)}</div></div>`;
+  const wrap=stage.content.firstElementChild;
+  const content=wrap.firstElementChild;
   if(FN.type === 'matrix') wrap.dataset.matrixPreview = '';
   const atlas = FN.type === 'matrix' && fnMatrixAtlas(content);
+  out.replaceChildren(wrap);
   const topics = !atlas && FN.type === 'matrix' && fnMatrixPreview(content);
   if(!atlas && !topics) fnStandardPreview(content, pair);
   // Limit responses have no free excerpt. Only the server can identify a deferred four-chapter matrix.
@@ -10359,7 +10444,7 @@ function fnRenderPreview(teaser, pair){
 }
 
 function funnelRenderLocked(teaser, errText, pair){
-  FN.teaser = teaser || '';
+  FN.teaser = fnMatrixLockProject(teaser);
   const ru = FN_RU();
   if(fnCanUnlockWithEnergy()){
     const out = document.getElementById('tb-reading');
@@ -10792,7 +10877,7 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null, energy
         FN.matrixPts = data.matrix_points || FN.matrixPts;
         FN.plans = data.plans || FN.plans;
         FN.energyCost = Number(data.energy_cost) || 0;
-        FN.teaser = data.teaser || FN.teaser;
+        if(data.teaser) FN.teaser = fnMatrixLockProject(data.teaser);
         FN.afterLimit = !!data.after_limit;
       }
       if(data?.generation_pending){
