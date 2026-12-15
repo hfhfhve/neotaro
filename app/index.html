@@ -2444,7 +2444,7 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
 .mx4 .mx4-lock svg,.mx4 .mx4-lockhint svg{display:block;flex:none;width:17px;height:17px}
 .mx4 .mx4-lock svg{margin-top:1px}
 .mx4 .mx4-lock b{display:block;font:600 13px/1.4 var(--sans)}
-.mx4 .mx4-lock .mx4-hook{border:0;margin:0 0 6px;padding:0;color:var(--ivory);font-size:clamp(15px,3.8vw,17px)}
+.mx4 .mx4-lock .mx4-promise{margin:5px 0 0;color:var(--ivory);font:400 clamp(15px,3.8vw,17px)/1.46 var(--sans)}
 .mx4 .mx4-lockednote{color:var(--mist)}
 .mx4 .mx4-skeleton{display:grid;gap:7px;margin:14px 0 8px;padding:0 2px;filter:blur(1.8px);pointer-events:none;user-select:none;opacity:.72}
 .mx4 .mx4-skeleton span{height:5px;border-radius:20px;background:linear-gradient(90deg,rgba(217,174,95,.22),rgba(154,163,191,.13))}
@@ -10190,29 +10190,45 @@ function fnMatrixLockedData(content){
   const primary=primaries.length===1 ? primaries[0] : null;
   const text=(node, cls)=>(node?.querySelector(':scope > .'+cls)?.textContent || '').replace(/\s+/g,' ').trim();
   const raw=text(primary,'fn-mx-insight');
-  let first='';
-  if(raw){
+  const split=(value)=>{
+    if(!value) return [];
     try{
-      first=typeof Intl.Segmenter==='function'
-        ? (new Intl.Segmenter('ru',{granularity:'sentence'}).segment(raw)[Symbol.iterator]().next().value?.segment || '').trim()
-        : (raw.match(/^.+?[.!?…][»”"]?(?=\s|$)/u)?.[0] || '').trim();
+      if(typeof Intl.Segmenter==='function'){
+        return Array.from(new Intl.Segmenter('ru',{granularity:'sentence'}).segment(value), s=>s.segment.trim()).filter(Boolean);
+      }
     }catch(e){}
-  }
+    return (value.match(/.+?(?:[.!?…]+[»”"]?(?=\s|$)|$)/gu) || []).map(s=>s.trim()).filter(Boolean);
+  };
+  const observations=split(raw);
+  const first=observations[0] || '';
+  const complete=s=>/[.!][»”"]?$/.test(s) && !/(?:\.\.\.|…)[»”"]?$/.test(s);
   // Old saved teasers can contain several paragraphs and an answer-like headline.
   // Never cut mid-thought, show a generic question as a discovery, or borrow a secondary.
   const onlyPrimary=primary && nodes.length===4 && sources.length===4 &&
     new Set(sources.map(el=>el.dataset.topic)).size===4 &&
     sources.filter(el=>el!==primary).every(el=>el.dataset.primary==='false' && !el.textContent.trim());
-  const trialHook=onlyPrimary ? text(primary,'fn-mx-hook') : '';
+  const continuation=onlyPrimary ? text(primary,'fn-mx-hook') : '';
+  const declared=primary?.dataset.teaserVersion==='3';
+  const adapted=primary?.dataset.teaserVersion==='2';
+  const trialHook=declared || adapted ? '' : continuation;
+  const v2=adapted && continuation.length>=12 && continuation.length<=245 &&
+    continuation.endsWith('.') && complete(continuation) && !continuation.includes('?');
+  const v3=declared && continuation.length>=12 && continuation.length<=205 &&
+    continuation.endsWith('.') && complete(continuation) && !continuation.includes('?') &&
+    split(continuation).length===1 && raw.length>=8 && raw.length<=250 &&
+    raw.split(/\s+/).length<=30 && observations.length>=1 && observations.length<=2 &&
+    observations.every(s=>complete(s) && !s.includes('?'));
   const descriptive=/^(?:(?:В (?:вашей )?анкете )?Вы (?:ответили|отметили|назвали|написали|выбрали|описали|рассказали|указали|упомянули|уже (?:пробовали|поменяли|выбрали))|(?:По|Судя по) (?:вашим )?ответам)(?:[\s,:;—-]|$)/iu.test(first);
   const discloses=/(?:ваш дар|ваш (?:главный|истинный) талант|вам (?:нужно|следует|стоит)|значит, что|поэтому (?:нужно|стоит)|попробуйте|выбирайте)/iu.test(first);
-  const insight=(trialHook || (descriptive && !discloses)) && first.length>=8 && first.length<=265 &&
-    first.split(/\s+/).length<=34 && /[.!][»”"]?$/.test(first) &&
-    !/(?:\.\.\.|…)[»”"]?$/.test(first) ? first : '';
+  const canKeepFirst=(trialHook || v2 || (descriptive && !discloses)) && first.length>=8 && first.length<=265 &&
+    first.split(/\s+/).length<=34 && complete(first);
+  const insight=v3 ? raw : canKeepFirst ? first : '';
   const hook=insight && trialHook.length>=12 && trialHook.length<=210 && trialHook.endsWith('?') ? trialHook : '';
-  const trialHeading=hook ? text(primary,'fn-mx-heading') : '';
+  const promise=insight && (v3 || v2) ? continuation : '';
+  const version=v3 ? 3 : v2 ? 2 : 0;
+  const trialHeading=hook || promise ? text(primary,'fn-mx-heading') : '';
   const heading=trialHeading.length<=114 ? trialHeading : '';
-  return { topic:primary?.dataset.topic || 'purpose', heading, insight, hook };
+  return { topic:primary?.dataset.topic || 'purpose', heading, insight, hook, promise, version };
 }
 
 function fnMatrixLockProject(teaser){
@@ -10229,10 +10245,34 @@ function fnMatrixLockProject(teaser){
     ? '<div class="fn-mx-legacy-shape"></div>' : teaser;
   return FN_MX4_CHAPTERS.map(ch=>{
     const primary=ch.id===data.topic;
+    const adapted=primary && legacy && data.hook ? fnMatrixStoredPromise(ch,data,fnMatrixPoint) : '';
+    const continuation=data.promise || adapted || data.hook;
+    const version=primary && data.insight && continuation ? (data.version || (adapted ? 2 : 0)) : 0;
     const excerpt=primary && data.insight ?
-      `<b class="fn-mx-heading">${esc(data.heading)}</b><div class="fn-mx-insight">${esc(data.insight)}</div>${data.hook?`<div class="fn-mx-hook">${esc(data.hook)}</div>`:''}` : '';
-    return `<div class="fn-mx-chapter" data-topic="${ch.id}" data-primary="${primary}">${excerpt}</div>`;
+      `<b class="fn-mx-heading">${esc(data.heading)}</b><div class="fn-mx-insight">${esc(data.insight)}</div>${continuation?`<div class="fn-mx-hook">${esc(continuation)}</div>`:''}` : '';
+    return `<div class="fn-mx-chapter" data-topic="${ch.id}" data-primary="${primary}"${version?` data-teaser-version="${version}"`:''}>${excerpt}</div>`;
   }).join('');
+}
+
+function fnMatrixPoint(key){
+  const p=FN.matrixPts || {};
+  const val=key==='tail0' ? p.karmic_tail?.[0] : key==='tail1' ? p.karmic_tail?.[1] : p[key];
+  const n=Number(val);
+  return Number.isInteger(n) && n>=1 && n<=22 ? n : null;
+}
+
+function fnMatrixStoredPromise(ch,data,n){
+  // Existing readings keep the actual promised scope; never re-interpret a paid answer in the browser.
+  const hook=data.hook || '';
+  const points=ch.points.map(n);
+  if(ch.id==='relationships' && points.every(Boolean) && /т[её]пл/iu.test(hook) &&
+      /первое впечатление/iu.test(hook) && /сблиз/iu.test(hook) && /над[её]жн/iu.test(hook) && /мелоч/iu.test(data.insight)){
+    return `На линии ${points.join('–')} разберём, когда тёплое первое впечатление помогает сблизиться и в какой момент важна надёжность в мелочах.`;
+  }
+  if(/^(?:как|где|когда|что|почему|зачем|чем|по какому|по каким|на что|в какой момент|какой|какая|какие|какое|какую)\s/iu.test(hook)){
+    return 'Разберём, ' + hook[0].toLowerCase() + hook.slice(1,-1) + '.';
+  }
+  return ch.scope;
 }
 
 function fnMatrixAtlas(content){
@@ -10244,18 +10284,14 @@ function fnMatrixAtlas(content){
     content.replaceChildren(...(notice?[notice]:[]), document.createTextNode(structured.insight));
     return false;
   }
-  const data=structured || {topic:'purpose', heading:'', insight:'', hook:''};
+  const data=structured || {topic:'purpose', heading:'', insight:'', hook:'', promise:''};
   const chapters=FN_MX4_CHAPTERS.slice();
   const first=chapters.findIndex(ch=>ch.id===data.topic);
   if(first>0) chapters.unshift(...chapters.splice(first,1));
   const p = FN.matrixPts || {};
-  const code = val => {
-    const n = Number(val);
-    return Number.isInteger(n) && n >= 1 && n <= 22 ? n : null;
-  };
-  const n = key => code(key === 'tail0' ? p.karmic_tail?.[0] : key === 'tail1' ? p.karmic_tail?.[1] : p[key]);
+  const n = fnMatrixPoint;
   if(FN.afterLimit){
-    Object.assign(data,{heading:'', insight:'', hook:''});
+    Object.assign(data,{heading:'', insight:'', hook:'', promise:''});
   }else if(!structured && Number.isInteger(p.center) && n('center')){
     // FN.matrixPts is scoped to this reading. Do not infer values or a birth date from prose.
     data.heading='Центр вашей матрицы';
@@ -10302,11 +10338,11 @@ function fnMatrixAtlas(content){
   root.className='mx4';
   root.setAttribute('aria-label','Ваша матрица судьбы');
   const lockIcon='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8.5" width="12" height="8" rx="2"/><path d="M6.75 8.5V6a3.25 3.25 0 0 1 6.5 0v2.5M10 12v1.5"/></svg>';
-  const lockedNote=(label,hook='')=>`<div class="mx4-lock">${lockIcon}<div>${hook?`<p class="mx4-hook">${esc(hook)}</p>`:''}<b>${label}</b></div></div>`;
+  const lockedNote=(label,promise='')=>`<div class="mx4-lock">${lockIcon}<div><b>${label}</b>${promise?`<p class="mx4-promise">${esc(promise)}</p>`:''}</div></div>`;
   const fog='<div class="mx4-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>';
   const chapterLeaf=ch=>ch.id===data.topic && data.insight
-    ? `<h2>${esc(data.heading || 'Первое наблюдение')}</h2><p class="mx4-discovery">${esc(data.insight)}</p>${fog}`+
-      lockedNote(data.hook ? 'Ответ на этот вопрос в полной матрице' : 'Продолжение главы в полной матрице', data.hook)
+    ? `<h2>${esc(data.heading || 'Первое наблюдение')}</h2><p class="mx4-discovery">${esc(data.insight)}</p>`+
+      lockedNote('В продолжении главы', data.promise || fnMatrixStoredPromise(ch,data,n))+fog
     : `<p class="mx4-lockedscope">${esc(ch.scope)}</p>${fog}`+lockedNote('Глава откроется в полной матрице');
   root.innerHTML=`<h1 class="mx4-title">Ваша матрица судьбы</h1>
     <p class="mx4-sub">${showMap?'Выберите главу, чтобы увидеть её точки на схеме.':'Откройте главу, чтобы узнать, что в неё входит.'}</p>
