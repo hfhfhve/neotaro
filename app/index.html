@@ -2394,6 +2394,51 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 #fn-submit-btn .fn-trial-cta-price{font-size:17px;font-weight:800;white-space:nowrap}
 html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#fffdf7,#f5eddf)}
 @media(max-width:480px){#fn-fog .fn-tier-switch{grid-template-columns:minmax(0,1fr)}}
+/* Matrix v4: the Atlas is scoped to the locked four-chapter response. */
+.mx4{position:relative;isolation:isolate;color:var(--ivory);overflow-wrap:anywhere;line-height:1.55}
+.mx4 .mx4-title{margin:0;padding:0 6px;text-align:center;text-wrap:balance;font:400 clamp(26px,6.6vw,36px)/1.2 var(--serif);color:var(--ivory)}
+.mx4 .mx4-sub{max-width:39ch;margin:7px auto 0;color:var(--mist);text-align:center;text-wrap:balance;font:500 14px/1.45 var(--sans)}
+.mx4 figure{margin:3px auto 12px;padding:0;max-width:377px}
+.mx4 .mx4-map{width:100%;height:auto;display:block;overflow:visible;background:radial-gradient(closest-side,rgba(112,124,206,.24),transparent)}
+.mx4 .mx4-lines{stroke:var(--brass);stroke-opacity:.55;stroke-width:.8;fill:none}
+.mx4 .mx4-stars{fill:var(--brass-pale);opacity:.67}
+.mx4 .mx4-ray{fill:none;stroke:var(--brass);stroke-width:2;stroke-linecap:round;stroke-dasharray:3 4}
+.mx4 .mx4-node{cursor:pointer;outline:none}
+.mx4 .mx4-node .mx4-disk{fill:var(--ink-800);stroke:var(--mist);stroke-width:1}
+.mx4 .mx4-node [data-hit]{fill:transparent;stroke:none}
+.mx4 .mx4-node text{pointer-events:none;fill:var(--ivory);font:500 14px/1 var(--sans);text-anchor:middle;dominant-baseline:central}
+.mx4 .mx4-node[data-point=center] text{font:500 21px/1 var(--serif)}
+.mx4 .mx4-node[data-point=center] .mx4-disk{stroke:var(--brass);stroke-width:1.4}
+.mx4 .mx4-node.active .mx4-disk{fill:#EBCB8A;stroke:#FFE2A4;stroke-width:1.25}
+.mx4 .mx4-node.active text{fill:#1B1622}
+.mx4 .mx4-node:focus-visible .mx4-disk,.mx4 .mx4-node[aria-pressed=true] .mx4-disk{stroke:var(--brass-bright);stroke-width:2.6;filter:drop-shadow(0 0 4px var(--brass))}
+.mx4 .mx4-edge{font:500 11px/1 var(--sans);text-anchor:middle;fill:var(--mist);pointer-events:none}
+.mx4 .mx4-symbol{font:600 16px/1 var(--sans);fill:var(--brass-pale);text-anchor:middle;pointer-events:none}
+.mx4 figcaption{min-height:1.5em;margin:0;text-align:center;text-wrap:balance;color:var(--mist);font:500 clamp(13px,3.55vw,14px)/1.45 var(--sans)}
+.mx4 figcaption[data-on]{color:var(--brass-pale)}
+.mx4 .mx4-hint{display:flex;justify-content:space-between;align-items:center;gap:6px;border-top:1px solid var(--line);margin:7px 0 9px;padding-top:12px}
+.mx4 .mx4-hint,.mx4 .mx4-tag{font:600 11px/1.45 var(--mono);letter-spacing:.1em;color:var(--brass-pale);text-transform:uppercase}
+.mx4 .mx4-hint span+span{font-size:11px;color:var(--mist);flex:none}
+.mx4 .mx4-folio{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.mx4 details{scroll-margin-top:65px;margin:0;padding:0;border:1px solid var(--line);border-radius:13px;background:var(--ink-800);overflow:clip;min-width:0}
+.mx4 details[open]{border-color:var(--brass);background:linear-gradient(112deg,rgba(182,140,68,.10),rgba(92,100,156,.07) 70%),var(--ink-800)}
+.mx4 summary{display:grid;grid-template-columns:30px minmax(0,1fr) 19px;align-items:center;gap:11px;min-height:63px;padding:0 12px;color:var(--ivory);list-style:none;font:400 clamp(18px,4.7vw,21px)/1.26 var(--serif);cursor:pointer}
+.mx4 summary::-webkit-details-marker{display:none}
+.mx4 summary:focus-visible{outline:2px solid var(--brass);outline-offset:-3px;border-radius:10px}
+.mx4 summary::after{content:'+';text-align:center;color:var(--brass-pale);font:400 20px/1 var(--sans)}
+.mx4 [open] summary::after{content:'−'}
+.mx4 summary span{padding:10px 0}
+.mx4 summary i{align-self:start;padding:14px 0 17px;clip-path:polygon(0 0,100% 0,100% 100%,50% 84%,0 100%);background:var(--ink-600);color:var(--brass-pale);text-align:center;font:400 14px/1 var(--serif)}
+.mx4 [open] summary i{color:#2C2113;background:linear-gradient(#F2DA9C,#BD8E4B)}
+.mx4 summary small{display:block;color:var(--mist);font:500 13px/1.36 var(--sans);margin-top:4px}
+.mx4 .mx4-leaf{border-top:1px solid var(--line);padding:14px 0 16px;margin:0 clamp(12px,3vw,19px)}
+.mx4 .mx4-tag{letter-spacing:.045em}
+.mx4 .mx4-leaf h2{color:var(--ivory);font:400 clamp(21px,5.25vw,27px)/1.24 var(--serif);text-wrap:pretty;margin:6px 0 9px}
+.mx4 .mx4-leaf p{margin:0;color:var(--ivory);font:400 clamp(15px,3.9vw,17px)/1.55 var(--sans)}
+.mx4 .mx4-leaf .mx4-hook{border-left:2px solid var(--brass);margin:14px 0 0;padding-left:12px;font:italic 400 clamp(16px,4.2vw,18px)/1.46 Georgia,serif;color:var(--brass-pale)}
+.mx4+.fn-unlock{margin-top:18px}
+@media(max-width:370px){.mx4 summary{padding:0 9px;gap:8px;grid-template-columns:26px minmax(0,1fr) 16px;font-size:17px}.mx4 .mx4-sub{font-size:13px}.mx4 .mx4-tag{font-size:10px}.mx4 .mx4-leaf h2{font-size:20px}}
+
 /* Matrix preview */
 #v-table:has(.mx-preview) :is(#tb-preview-head,#tb-qshow,#tb-cards-out,#tb-reading-label){display:none}
 #v-table:has(.fn-status-only) :is(#tb-preview-head,#tb-qshow,#tb-cards-out,#tb-reading-label){display:none}
@@ -6130,9 +6175,12 @@ async function boot(){
     paintDaily();
     paintEnergy();
     var _gh = (location.hash || '').replace('#','');
+    const reopenMatrixDraft = _gh === 'table' && fnCanRestoreMatrixDraft();
     if(_gh === 'subscription'){
       requireAuth({ action: 'subscription' });
       return;
+    } else if(reopenMatrixDraft){
+      go('matrix', true);
     } else if(!fnDeepLink(_gh)){
       go(_gh && document.getElementById('v-' + _gh) ? _gh : 'home');
     }
@@ -6141,7 +6189,7 @@ async function boot(){
     renderShopPlans().then(() => { if(S.view === 'spreads') renderSpreads(); }).catch(() => {});
     renderSpreads();
     showYnReading();
-    funnelResume();
+    if(!reopenMatrixDraft) funnelResume();
     return;
   }
 
@@ -6514,11 +6562,20 @@ function cardsWord(n){
   return tt('cards_word');
 }
 
+let fnGuestCatalogPending = null;
+function fnGuestCatalog(){
+  if(!fnGuestCatalogPending){
+    fnGuestCatalogPending = api('/spreads?lang=ru','GET',{},true)
+      .finally(() => { fnGuestCatalogPending = null; });
+  }
+  return fnGuestCatalogPending;
+}
+
 async function renderSpreads(){
   const box = document.getElementById('spreads-list');
   if(!S.spreads.length){
     box.innerHTML = '<div class="shimmer" style="height:70px;border-radius:12px"></div>'.repeat(4);
-    const data = await api('/spreads?lang=' + encodeURIComponent(lang || 'ru'), 'GET');
+    const data = isGuest() && FN_RU() ? await fnGuestCatalog() : await api('/spreads?lang=' + encodeURIComponent(lang || 'ru'), 'GET');
     if(!data || !data.success || !data.spreads){ box.innerHTML = `<div class="empty"><div class="g">${IC.cards}</div><p>${esc(tt('err'))}</p></div>`; return; }
     S.spreads = data.spreads;
   }
@@ -6556,7 +6613,7 @@ function pickSpread(id, fromPop = false, energySeed = null){
   const s = S.spreads.find(x => x.id === id);
   if(!s) return;
   S.spread = { id, cards: s.cards_count, price: s.price, name: s.name, question: '', picked: [], energyOnly: !!energySeed,
-    compatDepth: fnUseCompatDepth(s, energySeed) };
+    compatDepth: fnUseCompatDepth(s, energySeed), matrixDepth: fnUseMatrixDepth(s, energySeed) };
   document.getElementById('tb-name').textContent = s.name;
   document.getElementById('tb-desc').textContent = s.description || '';
   document.getElementById('tb-cards').textContent = id === 'matrix' ? qzR('По дате рождения', 'By birth date') : s.cards_count + ' ' + cardsWord(s.cards_count);
@@ -6575,6 +6632,7 @@ function pickSpread(id, fromPop = false, energySeed = null){
   document.getElementById('tb-result').style.display = 'none';
   fnActions(false);
   go('table', fromPop, id);
+  if(id === 'matrix' && !s._matrixFallback) fnSetMatrixDraftHistory(S.spread.matrixDepth);
 }
 function countQ(){
   const v = document.getElementById('tb-q').value;
@@ -9382,14 +9440,29 @@ function fnMatrixSvg(p){
   svg += `<g><circle cx="160" cy="160" r="28" fill="#0B0F1E" stroke="#D9AE5F" stroke-width="1.6"/><text x="160" y="168" text-anchor="middle" font-family="Prata,serif" font-size="22" fill="#F0DDB0">${p.center}</text></g>`;
   return svg + '</svg>';
 }
-function openMatrixFunnel(prefillBirth){
+let fnMatrixOpenSeq = 0;
+async function openMatrixFunnel(prefillBirth){
+  const seq = ++fnMatrixOpenSeq;
+  const view = S.view;
+  // A direct ad entry can run before the spread catalogue is ready.
+  if(isGuest() && FN_RU() && !S.spreads.some(x=>x.id === 'matrix' && !x._matrixFallback)){
+    const loader = view === 'matrix' && document.getElementById('mx-loading');
+    if(loader) loader.style.display = 'flex';
+    let d;
+    try{ d = await fnGuestCatalog(); }catch(e){}
+    if(seq !== fnMatrixOpenSeq) return;
+    if(loader && isGuest()) loader.style.display = 'none';
+    if(view !== S.view || !isGuest() || !FN_RU()) return;
+    if(d?.success && Array.isArray(d.spreads)) S.spreads = d.spreads;
+  }
   const m = { id:'matrix', cards_count:4, price:7, name:'Матрица Судьбы', description:'Расчёт по дате рождения в системе 22 арканов. Центр матрицы, деньги, отношения и кармический хвост.' };
-  if(!S.spreads.some(x => x.id === 'matrix')) S.spreads.unshift(m);
-  if(prefillBirth){
-    const cur = fnDraftLoad('matrix');
+  if(!S.spreads.some(x => x.id === 'matrix')) S.spreads.unshift({...m, _matrixFallback:true});
+  const sp = {id:'matrix',matrixDepth:fnUseMatrixDepth(S.spreads.find(x=>x.id === 'matrix'),null)};
+  if(prefillBirth && !sp.matrixDepth){
+    const cur = fnDraftLoad('matrix', sp);
     const a = (cur && cur.a) || {};
     if(!a.birth) a.birth = prefillBirth;
-    fnDraftSave('matrix', { v: 2, a: a, i: -1, hist: [] });
+    fnDraftSave('matrix', { v:2, a, i:-1, hist:[] }, sp);
   }
   pickSpread('matrix');
 }
@@ -9586,7 +9659,7 @@ async function funnelDeal(q, extra){
     const mxPts = calcGuestMatrixPoints(QZ.a.birth);
     picked.splice(0, picked.length, mxPts.center, mxPts.money, mxPts.love, mxPts.karmic_tail[0]);
     extra = extra || {};
-    extra.compat = {
+    extra.compat = S.spread.matrixDepth ? {birth_date:QZ.a.birth,focus:QZ.a.mx_primary} : {
       birth_date: QZ.a.birth,
       gender: QZ.a.gender || '',
       name: QZ.a.name || '',
@@ -9597,6 +9670,7 @@ async function funnelDeal(q, extra){
   const body = { spread_type: S.spread.id, cards: picked, question: q, lang: lang || 'ru' };
   if(extra){ body.details = extra.details; body.subject_name = extra.subject || ''; if(extra.compat) body.compat = extra.compat; }
   if(S.spread.compatDepth && extra?.compat) body.quiz_variant = 'depth_v1';
+  if(S.spread.matrixDepth && extra?.compat) body.quiz_variant = 'matrix_depth_v1';
   body.req_id = fnReqId(q, picked);
 
   /* До 2 автоматических попыток на случай сетевого чиха или долгого ответа LLM */
@@ -9620,6 +9694,7 @@ async function funnelDeal(q, extra){
   const out = document.getElementById('tb-reading');
   if(data && data.success){
     if(extra) fnDraftClear(S.spread.id);
+    if(isMx) fnSetMatrixDraftHistory(false);
     S.spread.reqBase = null;
     FN.id = data.spread_id; FN.k = data.view_key; FN.q = shown; FN.picked = picked;
     FN.plans = data.plans || FN.plans || null;
@@ -9780,6 +9855,10 @@ function fnPickTier(plan, record = true){
   document.getElementById('fn-email-label').textContent = binding
     ? (ru ? 'Почта для аккаунта и ссылки на расклад' : 'Email for your account and reading link')
     : (ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link');
+  if(ru && FN.type === 'matrix' && bridge.isWeb && (document.querySelector('#tb-reading .mx4') || (FN.afterLimit && FN.matrixPts?.matrix_depth === true))){
+    document.getElementById('fn-email-label').textContent = binding
+      ? 'Почта для аккаунта и ссылки на матрицу' : 'Почта для чека и ссылки на матрицу';
+  }
   const priceLabel = document.getElementById('fn-offer-price');
   priceLabel.textContent = amount;
   priceLabel.dataset.fnPrice = plan;
@@ -9900,7 +9979,7 @@ async function fnUnlockWithEnergy(){
   }
 }
 
-function funnelCheckoutHtml(errText, topics = ''){
+function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
   const ru = FN_RU();
   let saved = NEO_QA ? QA_EMAIL : '';
   try{ saved = localStorage.getItem('neo_email') || bridge.webUser?.email || saved; }catch(e){}
@@ -9913,7 +9992,9 @@ function funnelCheckoutHtml(errText, topics = ''){
     ? `<p class="fn-account-login">${ru ? 'Уже есть аккаунт?' : 'Already have an account?'}
         <a href="${esc(loginUrl('reading'))}">${ru ? 'Войти' : 'Sign in'}</a></p>`
     : '';
-  const contents = fnOfferContents(FN.type, ru);
+  const contents = matrixOffers
+    ? ['Полный разбор вашей матрицы', ...matrixOffers]
+    : fnOfferContents(FN.type, ru);
   if(twPrice === null) return '<p role="status">' + esc(tt('err')) + '</p>';
   const compat = FN.type === 'compat';
   const matrix = FN.type === 'matrix';
@@ -10062,6 +10143,142 @@ function fnChooseMatrixChapter(button){
   }
 }
 
+// Atlas, four chapters. Only opt in from the actual saved teaser, never a later quiz draft.
+const FN_MX4_CHAPTERS = [
+  { id:'relationships', title:'Отношения', sub:'Как вы выстраиваете близость', tag:'Линия отношений', points:['tail0','love','balance'],
+    offer:'Отношения: что помогает вам сближаться и где важны границы' },
+  { id:'money', title:'Деньги', sub:'Что помогает вам расти в работе', tag:'Денежный канал', points:['money_entry','money','balance'],
+    offer:'Деньги: на что опираться в работе и что может мешать росту' },
+  { id:'purpose', title:'Предназначение и таланты', sub:'В чём ваша сила и как её применить', tag:'Таланты и предназначение', points:['b','personal_purpose'],
+    offer:'Таланты и предназначение: где могут пригодиться ваши сильные стороны' },
+  { id:'patterns', title:'Повторяющиеся сценарии', sub:'Кармический хвост и привычные реакции', tag:'Кармический хвост', points:['tail0','tail1','d'],
+    offer:'Повторяющиеся сценарии: как заметить привычную реакцию и попробовать другую' }
+];
+
+function fnMatrixAtlas(content){
+  const source = content.querySelectorAll('.fn-mx-chapter[data-topic]');
+  if(!source.length || !FN_RU() || !bridge.isWeb) return false;
+  const text = (node, selector) => (node?.querySelector(selector)?.textContent || '').replace(/\s+/g,' ').trim();
+  const chapters = FN_MX4_CHAPTERS.map(ch => {
+    const node = Array.from(source).find(el => el.dataset.topic === ch.id);
+    return { ...ch, primary: node?.dataset.primary === 'true',
+      heading: text(node,'.fn-mx-heading'), insight: text(node,'.fn-mx-insight'), hook: text(node,'.fn-mx-hook') };
+  });
+  // Do not mistake unrelated HTML (old previews or an unlocked reading) for structured chapters.
+  if(chapters.some(ch => !ch.heading || !ch.insight || !ch.hook)) return false;
+  const first = chapters.findIndex(ch => ch.primary);
+  if(first > 0) chapters.unshift(...chapters.splice(first,1));
+  const p = FN.matrixPts || {};
+  const code = val => {
+    const n = Number(val);
+    return Number.isInteger(n) && n >= 1 && n <= 22 ? n : null;
+  };
+  const n = key => code(key === 'tail0' ? p.karmic_tail?.[0] : key === 'tail1' ? p.karmic_tail?.[1] : p[key]);
+  const positions = [
+    ['b',180,32,'Таланты'],['g',280,71,'Линия рода матери'],['c',320,170,'Число года'],
+    ['h',280,269,'Линия рода отца'],['d',180,310,'Основание кармического хвоста'],
+    ['i',80,269,'Линия рода матери'],['a',40,170,'Визитка'],['f',80,71,'Линия рода отца'],
+    ['center',180,170,'Центр · зона комфорта'],['money_entry',279,170,'Вход в денежный канал'],
+    ['money',255,189,'Денежная точка'],['balance',230,208,'Баланс денег и отношений'],
+    ['love',205,227,'Точка отношений'],['tail0',180,246,'Начало кармического хвоста'],
+    ['tail1',180,278,'Середина кармического хвоста'],['personal_purpose',180,102,'Личное предназначение']
+  ];
+  const map = Object.fromEntries(positions.map(([id,x,y,label])=>[id,{x,y,label,num:n(id)}]));
+  const showMap = positions.slice(0,9).every(([id])=>map[id].num);
+  const numberList = ch => {
+    const vals = ch.points.map(n);
+    return vals.every(Boolean) ? (ch.id === 'purpose' ? 'Талант · ' + vals[0] + ' / Личное предназначение · ' + vals[1] : ch.tag + ' · ' + vals.join(' — ')) : ch.tag;
+  };
+  const svgNodes = positions.map(([id,x,y,label],i)=>{
+    const value=map[id].num;
+    if(!value) return '';
+    const radius = id==='center' ? 23 : i < 9 ? 14 : 11.5;
+    return `<g class="mx4-node" data-point="${id}" role="button" aria-pressed="false" aria-label="${esc(label)} · ${value}" tabindex="0" transform="translate(${x} ${y})">
+      <circle r="${Math.max(15,radius)}" data-hit=""/><circle class="mx4-disk" r="${radius}"/><text y=".5">${value}</text></g>`;
+  }).join('');
+  const stars=Array.from({length:34},(_,i)=>{
+    const angle=i*2.399963, r=56+i*19%108;
+    return `<circle cx="${(180+r*Math.cos(angle)).toFixed(1)}" cy="${(170+r*Math.sin(angle)).toFixed(1)}" r="${i%8 ? '.65' : '1.4'}"/>`;
+  }).join('');
+  const chart = showMap ? `<figure>
+    <svg class="mx4-map" viewBox="0 0 360 340" role="group" aria-label="Схема матрицы. Выберите число, чтобы узнать его позицию">
+      <g class="mx4-stars" aria-hidden="true">${stars}</g>
+      <g class="mx4-lines" aria-hidden="true">
+        <circle cx="180" cy="170" r="151" stroke-dasharray="1 3"/><circle cx="180" cy="170" r="142" opacity=".53"/>
+        <path d="M180 32 320 170 180 310 40 170Z M80 71H280V269H80Z M80 71 280 269 M280 71 80 269 M180 32V310 M40 170H320"/>
+        <path d="M180 246 279 170" stroke-dasharray="3 4"/>
+      </g>
+      <g aria-hidden="true">${n('love')?'<text x="202" y="207" class="mx4-symbol">♡</text>':''}${n('money')?'<text x="275" y="209" class="mx4-symbol">₽</text>':''}</g>
+      <path class="mx4-ray" aria-hidden="true"/>${svgNodes}</svg>
+    <figcaption aria-live="polite">Нажмите на число, чтобы узнать его позицию</figcaption></figure>` : '';
+  const wrap=content.parentElement, root=document.createElement('section');
+  root.className='mx4';
+  root.setAttribute('aria-label','Ваша матрица судьбы');
+  root.innerHTML=`<h1 class="mx4-title">Ваша матрица судьбы</h1>
+    <p class="mx4-sub">${showMap?'Выберите главу, чтобы увидеть её точки на схеме.':'Выберите главу, чтобы прочитать начало разбора.'}</p>
+    ${chart}<div class="mx4-hint"><span>Главы вашей матрицы</span><span aria-live="polite">01 / 04</span></div>
+    <div class="mx4-folio">${chapters.map((ch,index)=>`<details data-topic="${ch.id}"${index===0?' open':''}>
+       <summary><i aria-hidden="true">${['I','II','III','IV'][index]}</i><span>${esc(ch.title)}<small>${esc(ch.sub)}</small></span></summary>
+       <div class="mx4-leaf">
+         <div class="mx4-tag">${esc(numberList(ch))}</div><h2>${esc(ch.heading)}</h2>
+         <p>${esc(ch.insight)}</p><p class="mx4-hook">${esc(ch.hook)}</p>
+       </div></details>`).join('')}</div>`;
+  const chaptersUI=Array.from(root.querySelectorAll('details'));
+  const buttons=Array.from(root.querySelectorAll('.mx4-node'));
+  const caption=root.querySelector('figcaption');
+  const selectChapter=i=>{
+    const chapter=chapters[i];
+    root.querySelector('.mx4-hint span+span').textContent='0'+(i+1)+' / 04';
+    if(!showMap) return;
+    buttons.forEach(el=>{
+      el.classList.toggle('active',chapter.points.includes(el.dataset.point));
+      el.setAttribute('aria-pressed','false');
+    });
+    const path=chapter.points.map(key=>map[key]).filter(point=>point?.num);
+    root.querySelector('.mx4-ray').setAttribute('d',path.map(({x,y},idx)=>(idx?'L':'M')+x+' '+y).join(' '));
+    caption.removeAttribute('data-on');
+    caption.textContent='Нажмите на число, чтобы узнать его позицию';
+  };
+  let active=0;
+  chaptersUI.forEach((detail,i)=>{
+    detail.addEventListener('toggle',()=>{
+      if(!detail.open) return;
+      chaptersUI.forEach(other=>{if(other!==detail) other.open=false;});
+      selectChapter(i);
+      if(active===i) return;
+      active=i;
+      // On narrow screens the old excerpt may have been taller than the viewport.
+      requestAnimationFrame(()=>{
+        if(!detail.open || !detail.isConnected) return;
+        const bounds=detail.getBoundingClientRect();
+        if(bounds.top<55 || bounds.top+Math.min(bounds.height,210)>window.innerHeight-64){
+          detail.scrollIntoView({block:'start',behavior:'instant'});
+        }
+      });
+    });
+  });
+  buttons.forEach(el=>{
+    const choose=()=>{
+      const point=map[el.dataset.point];
+      buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===el)));
+      caption.setAttribute('data-on','');
+      caption.textContent=point.label+' · '+point.num;
+    };
+    el.addEventListener('click',choose);
+    el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose();}});
+  });
+  selectChapter(0);
+  const notice=content.querySelector('.fn-limit-notice');
+  if(notice) {
+    const description=notice.querySelector('p');
+    if(description) description.textContent='После оплаты откроются все четыре главы вашей матрицы.';
+    root.prepend(notice);
+  }
+  wrap.classList.add('mx-preview');
+  wrap.replaceChildren(root);
+  return chapters.map(ch=>ch.offer);
+}
+
 function fnMatrixPreview(content){
   const body = content.querySelector('.fn-pos-open .fn-pos-body');
   if(!body?.textContent.trim()) return false;
@@ -10133,9 +10350,12 @@ function fnRenderPreview(teaser, pair){
   const content = out.querySelector('.daily-teaser-text');
   const wrap = content.parentElement;
   if(FN.type === 'matrix') wrap.dataset.matrixPreview = '';
-  const topics = FN.type === 'matrix' && fnMatrixPreview(content);
-  if(!topics) fnStandardPreview(content, pair);
-  return { wrap, topics: topics || '' };
+  const atlas = FN.type === 'matrix' && fnMatrixAtlas(content);
+  const topics = !atlas && FN.type === 'matrix' && fnMatrixPreview(content);
+  if(!atlas && !topics) fnStandardPreview(content, pair);
+  // Limit responses have no free excerpt. Only the server can identify a deferred four-chapter matrix.
+  const deferred = FN.type === 'matrix' && FN.afterLimit && FN.matrixPts?.matrix_depth === true && FN_RU() && bridge.isWeb;
+  return { wrap, topics: topics || '', matrixOffers: atlas || (deferred ? FN_MX4_CHAPTERS.map(ch=>ch.offer) : null) };
 }
 
 function funnelRenderLocked(teaser, errText, pair){
@@ -10151,10 +10371,10 @@ function funnelRenderLocked(teaser, errText, pair){
   }
   const limitNotice = FN.afterLimit ? `<div class="fn-limit-notice">
     <h2>${ru ? 'Бесплатные разборы закончились' : 'You’ve used your free readings'}</h2>
-    <p>${ru ? 'После оплаты откроется полный разбор этих карт.' : 'Payment unlocks the full interpretation of these cards.'}</p>
+    <p>${ru && FN.type === 'matrix' ? 'После оплаты откроется полный разбор вашей матрицы.' : ru ? 'После оплаты откроется полный разбор этих карт.' : 'Payment unlocks the full interpretation of these cards.'}</p>
   </div>` : '';
-  const { wrap, topics } = fnRenderPreview(limitNotice + FN.teaser, pair);
-  wrap.insertAdjacentHTML('beforeend', funnelCheckoutHtml(errText, topics));
+  const { wrap, topics, matrixOffers } = fnRenderPreview(limitNotice + FN.teaser, pair);
+  wrap.insertAdjacentHTML('beforeend', funnelCheckoutHtml(errText, topics, matrixOffers));
   FN_SELECTED_PLAN = 'tripwire';
   if(document.getElementById('fn-submit-btn')) fnPickTier('tripwire', false);
   fnActions(false);
@@ -10444,6 +10664,7 @@ function fnTrackSbpPurchase(spreadId, status){
 }
 
 async function fnResumeReading(id, k, {paymentPending = false, focus = false, status = null} = {}){
+  fnSetMatrixDraftHistory(false);
   const saved = fnLoad() || {};
   const same = Number(saved.id) === id;
   FN.resumed = true;
@@ -11757,6 +11978,290 @@ function makeLongCompatForm(base){
   ]};
 }
 
+/* Matrix depth v1. The birth date alone determines the numbers.
+   A focus and examples guide the reading, not the calculation. */
+function fnUseMatrixDepth(item, energySeed){
+  return !NEO_QA && !energySeed && isGuest() && FN_RU() &&
+    item?.id === 'matrix' && item.matrix_depth_v1 === true;
+}
+
+function makeMatrixDepthForm(){
+  const topics = [
+    ['relationships','Отношения'],
+    ['money','Деньги'],
+    ['purpose','Предназначение и таланты'],
+    ['patterns','Повторяющиеся сценарии']
+  ];
+  const entries = topics.concat([['general','Хочу увидеть общую картину']]);
+  const focus = a => entries.some(o => o[0] === a.mx_primary) ? a.mx_primary : 'general';
+  // Row format: question, then choices. Values include a branch identifier;
+  // a saved choice can never acquire a different meaning after going back.
+  const row = (id, read, group) => ({
+    id, mx:true, type:'chips', req:true,
+    q:a => read(a)[0], label:a => read(a)[0],
+    opts:a => read(a).slice(1).map((text,i) => [group(a) + '_' + i, text])
+  });
+  const shared = (id, data) => row(id, () => data, () => id);
+
+  // The lens affects two follow-ups. No question assumes that a partner,
+  // job, client, recurring problem or decision already exists.
+  const lens = {
+    relationships:['Что вам интереснее в отношениях?', 'Как я узнаю своего человека', 'Как я сближаюсь в паре', 'Почему меня тянет к определённым людям', 'Что я беру из прошлых отношений', 'Как я строю близость в целом'],
+    money:['О какой стороне денег хочется узнать больше?', 'Какой способ заработка мне ближе', 'Как я оцениваю свой труд', 'Как я распоряжаюсь деньгами', 'Как я отношусь к риску', 'Хочу понять свои привычки в целом'],
+    purpose:['Что хочется узнать о своих способностях?', 'Что мне даётся от природы', 'Как найти занятие по душе', 'Как связать разные интересы', 'Как применять то, что уже умею', 'Что во мне ещё не раскрылось'],
+    patterns:['Что хочется проследить в своём поведении?', 'Как я начинаю и бросаю дела', 'Почему беру на себя лишнее', 'Как я реагирую на перемены', 'Как я выбираю между собой и другими', 'Пока не вижу повторов, хочу присмотреться'],
+    general:['С какой стороны вам интереснее узнать себя?', 'Как меня видят со стороны', 'Что мне по-настоящему важно', 'Что помогает мне меняться', 'Какие черты во мне сочетаются', 'У меня нет конкретного вопроса']
+  };
+  const follow = {
+    relationships:[
+      [
+        ['Что скорее вызовет у вас желание познакомиться?', 'Живой разговор', 'Спокойствие рядом с человеком', 'Его поступок по отношению к другим', 'Взаимное притяжение', 'Каждый раз по-разному'],
+        ['Как вам проще понять, стоит ли продолжать знакомство?', 'Вместе что-то сделать', 'Поговорить о том, что нам важно', 'Посмотреть, держит ли человек слово', 'Дать себе время почувствовать интерес']
+      ],[
+        ['В какие моменты вы особенно чувствуете близость?', 'Когда строим планы вдвоём', 'Когда можно говорить о сложном', 'Когда вместе делаем обычные дела', 'Когда понимаем друг друга без слов', 'Пока не знаю'],
+        ['Какой ритм общения в паре вам ближе?', 'Быть на связи в течение дня', 'Встречаться реже, но без спешки', 'Чередовать общее и своё время', 'Договариваться по обстоятельствам']
+      ],[
+        ['Какое качество вас особенно притягивает?', 'Уверенность и решительность', 'Внимание к мелочам', 'Необычный взгляд на мир', 'Открытость и душевное тепло', 'Нет одного типажа'],
+        ['А что со временем становится важнее первого впечатления?', 'Сходство ценностей', 'Надёжность в мелочах', 'Свобода быть собой', 'Способность договариваться', 'Первое впечатление для меня важнее']
+      ],[
+        ['Что полезнее рассмотреть в прошлом опыте?', 'Как всё начиналось', 'Когда мои интересы отходили на второй план', 'Как менялись мои ожидания', 'Что хорошего я хочу сохранить', 'Мне интересен опыт в целом'],
+        ['Что для вас теперь важнее замечать в начале общения?', 'Слова и поступки совпадают', 'Интерес идёт с двух сторон', 'Со мной считаются', 'У нас есть своё пространство', 'Мой взгляд не изменился']
+      ],[
+        ['С кем вам легче быть собой?', 'С теми, кто умеет слушать', 'С теми, с кем легко шутить', 'С теми, с кем есть общее дело', 'С теми, кто уважает моё молчание', 'Зависит от ситуации'],
+        ['Как обычно зарождается ваше доверие?', 'Сразу, пока нет повода сомневаться', 'Через небольшие поступки', 'После честного разговора', 'Со временем, без особого повода']
+      ]
+    ],
+    money:[
+      [
+        ['За какой результат вам приятнее получать деньги?', 'За конкретную вещь или готовую работу', 'За решение сложной задачи', 'За помощь другому человеку', 'За организацию общего дела', 'Пока присматриваюсь'],
+        ['Какой рабочий ритм вам подошёл бы больше?', 'Предсказуемые задачи и график', 'Свои проекты в удобном темпе', 'Короткие задачи с разными людьми', 'Постоянное дело и эксперименты рядом', 'Пока не знаю']
+      ],[
+        ['Как бы вы определили цену за новую задачу?', 'По времени и усилиям', 'По пользе для другого человека', 'Сравню с похожими предложениями', 'Уточню, сколько предлагают', 'Сначала попробую выполнить её'],
+        ['Если задача оказалась больше, чем договаривались, что вам ближе?', 'Сразу обсудить новые условия', 'Сначала помочь, потом поговорить', 'Оставить только оговорённую часть', 'Сделать целиком на прежних условиях', 'Зависит от того, кто просит']
+      ],[
+        ['Представьте, что появились свободные деньги. Что приятнее?', 'Отложить их на потом', 'Вложить в навык или идею', 'Исполнить давнее желание', 'Порадовать близких', 'Часть оставить, часть потратить'],
+        ['Если хочется купить что-то незапланированное, как вы решаете?', 'Беру, если это укладывается в бюджет', 'Даю себе время подумать', 'Сравниваю с другими целями', 'Ориентируюсь на ощущение в моменте', 'Нет одного правила']
+      ],[
+        ['Что могло бы склонить вас к новому способу заработка?', 'Можно попробовать понемногу', 'Есть удачный пример знакомого', 'Понятно, чем я рискую', 'Мне интересна сама идея', 'Предпочту знакомый способ'],
+        ['Если первые результаты скромнее ожидаемых, что вам ближе?', 'Заранее дать себе ещё одну попытку', 'Разобраться, что можно изменить', 'Вернуться к привычному варианту', 'Спросить мнение опытного человека', 'Зависит от того, чем рискую']
+      ],[
+        ['Какой выбор лучше показывает ваше отношение к деньгам?', 'Копить на то, о чём давно мечтаю', 'Получать удовольствие здесь и сейчас', 'Вкладываться в будущие возможности', 'Сохранять запас на случай перемен', 'У меня нет постоянного правила'],
+        ['Что чаще помогает вам принять денежное решение?', 'Конкретный план', 'Сравнение нескольких вариантов', 'Разговор с тем, кому доверяю', 'Ощущение, что выбор мой', 'Время на размышление']
+      ]
+    ],
+    purpose:[
+      [
+        ['С чем к вам скорее обратились бы за помощью?', 'Объяснить сложное простыми словами', 'Найти нестандартный выход', 'Навести порядок в делах', 'Поддержать в трудный момент', 'Пока не знаю'],
+        ['Какая похвала вас даже немного удивляет?', '«Как ты это замечаешь?»', '«С тобой всё становится понятно»', '«Ты умеешь увлечь людей»', '«Как тебе хватает терпения?»', 'Не узнаю себя в этих примерах']
+      ],[
+        ['Что вам приятнее всего в новом занятии?', 'Попробовать незнакомое', 'Видеть, как растёт мастерство', 'Создать что-то своё', 'Понять, кому это полезно', 'Найти единомышленников'],
+        ['Чего вам хочется от дела, даже если его никто не оценит?', 'Увлечённости процессом', 'Возможности выразить себя', 'Знания, что я кому-то помогаю', 'Ощущения, что я расту', 'Пока не знаю']
+      ],[
+        ['Как вы обычно совмещаете разные интересы?', 'Чередую их по настроению', 'Нахожу общий проект', 'Один становится главным, другие остаются для себя', 'Погружаюсь в одно, потом меняю занятие', 'Пока ищу свой способ'],
+        ['Что вам особенно нравится переносить из одного дела в другое?', 'Идеи и образы', 'Способы решать задачи', 'Знакомства и совместные проекты', 'Привычки и распорядок', 'Предпочитаю их разделять']
+      ],[
+        ['Как хотелось бы применить знакомый навык?', 'Научить кого-то', 'Сделать собственный проект', 'Решить новую задачу', 'Объединиться с другими', 'Использовать в обычной жизни'],
+        ['Какой результат подсказал бы, что навык пригодился?', 'Другой человек справился сам', 'Получилась вещь, которой можно пользоваться', 'Стало проще делать то, что раньше было трудно', 'Появилось желание продолжать', 'Мне важно признание со стороны']
+      ],[
+        ['Что хочется попробовать, если не нужно сразу уметь?', 'Выступить перед людьми', 'Сделать что-то своими руками', 'Исследовать незнакомую тему', 'Собрать людей вокруг идеи', 'Пока не знаю'],
+        ['В каких условиях вам проще впервые показать результат?', 'Наедине с близким человеком', 'В небольшой группе новичков', 'Когда могу спокойно подготовиться', 'Сразу на публике', 'Мне интереснее делать для себя']
+      ]
+    ],
+    patterns:[
+      [
+        ['Какой момент в новом деле вам интереснее разобрать?', 'Переход от идеи к действию', 'Когда проходит первая увлечённость', 'Когда возникает препятствие', 'Последние шаги до результата', 'Хочу понять, что помогает завершать'],
+        ['Что чаще возвращает вас к отложенному делу?', 'Свежая идея', 'Конкретный срок', 'Договорённость с другим человеком', 'Напоминание о том, зачем это нужно', 'Иногда я осознанно не возвращаюсь']
+      ],[
+        ['Когда вам труднее всего отказаться от просьбы?', 'Когда просят близкие', 'Когда знаю, что сделаю быстрее', 'Когда на меня уже рассчитывают', 'Когда дело кажется интересным', 'Обычно мне несложно отказаться'],
+        ['Что помогает понять, сколько задач вам по силам?', 'Распределить время заранее', 'Заметить усталость', 'Свериться со своими планами', 'Уточнить, кто ещё может помочь', 'Чаще понимаю по ходу дела']
+      ],[
+        ['Что вы обычно делаете, когда планы меняются?', 'Составляю новый план', 'Беру время на привыкание', 'Ищу, что теперь можно сделать иначе', 'Сначала обсуждаю с кем-то', 'Бывает по-разному'],
+        ['Что важнее всего сохранить во время перемен?', 'Привычный ритм', 'Связь с близкими', 'Возможность выбирать', 'Понятную цель', 'Мне нравится начинать с чистого листа']
+      ],[
+        ['Если ваши планы расходятся с чужими, что вы делаете сначала?', 'Уточняю, что важно каждому', 'Объясняю свою позицию', 'Ищу, в чём могу уступить', 'Прошу время подумать', 'Зависит от человека'],
+        ['По чему вы узнаёте, что договорённость вас устраивает?', 'У меня осталось время на своё', 'Оба вложились примерно поровну', 'Мне не пришлось скрывать свою позицию', 'Мы сохранили хорошие отношения', 'Понимаю только со временем']
+      ],[
+        ['В каких ситуациях вам любопытнее сравнить свои реакции?', 'Когда нужно решиться на новое', 'Когда кто-то просит помощи', 'Когда меняются планы', 'Когда нужно довести дело до конца', 'Интересно любое сходство'],
+        ['Что у вас обычно остаётся прежним даже в новых обстоятельствах?', 'Как я готовлюсь', 'К кому обращаюсь', 'Что замечаю в первую очередь', 'Сколько времени даю себе', 'Не замечаю постоянства']
+      ]
+    ],
+    general:[
+      [
+        ['Какую вашу черту обычно замечают вначале?', 'Спокойствие', 'Открытость', 'Наблюдательность', 'Решительность', 'Трудно сказать'],
+        ['А что можно заметить, только узнав вас ближе?', 'Чувствительность', 'Упорство', 'Чувство юмора', 'Самостоятельность', 'Обычно я сразу показываю себя']
+      ],[
+        ['Ради чего вы охотно меняете планы?', 'Ради близких людей', 'Ради интересной возможности', 'Ради времени наедине с собой', 'Ради важной для меня цели', 'Предпочитаю придерживаться плана'],
+        ['На что вам не жалко потратить свободный день?', 'Что-то создать', 'Разобраться в интересной теме', 'Побыть с близкими', 'Помочь кому-то', 'Никуда не спешить']
+      ],[
+        ['Что чаще всего пробуждает желание перемен?', 'Любопытство', 'Пример другого человека', 'Ощущение, что прежнее уже не подходит', 'Неожиданная возможность', 'Мне и сейчас хорошо'],
+        ['Как вам проще освоиться в новом?', 'Найти знакомую часть', 'Разобраться самостоятельно', 'Посмотреть, как делают другие', 'Сразу включиться в дело', 'Не торопить себя']
+      ],[
+        ['Какая пара качеств вам ближе?', 'Общительность и любовь к уединению', 'Практичность и мечтательность', 'Смелость и осторожность', 'Самостоятельность и желание поддержки', 'Мне сложно выбрать'],
+        ['Когда особенно заметна разница в вашем поведении?', 'С близкими и незнакомыми', 'В общем деле и наедине с собой', 'Когда есть время и когда надо спешить', 'В новом и привычном', 'Заметной разницы нет']
+      ],[
+        ['Что вы замечаете первым в незнакомом месте?', 'Людей и их настроение', 'Детали обстановки', 'Как всё устроено', 'Что можно попробовать', 'Каждый раз что-то своё'],
+        ['Какой момент обычного дня вам особенно дорог?', 'Тихое время для себя', 'Разговор по душам', 'Увлечённость интересным делом', 'Ощущение, что что-то удалось', 'Момент, когда можно ничего не планировать']
+      ]
+    ]
+  };
+  // Distinct core questions per topic, then the angle for the final interpretation.
+  const core = {
+    money:[
+      ['Что лично вам дают деньги прежде всего?', 'Спокойствие за завтра', 'Свободу распоряжаться временем', 'Возможность создавать что-то своё', 'Возможность заботиться о близких', 'Право пробовать новое'],
+      ['Какая часть общего проекта вам была бы интереснее?', 'Придумать, что предложить', 'Увидеть, кому это нужно', 'Договориться об условиях', 'Сделать работу качественно', 'Проследить, чтобы всё сошлось'],
+      ['Что убедительнее всего показывает вам ценность вашей работы?', 'За ней приходят снова', 'Вижу конкретную пользу', 'За неё достойно платят', 'Я замечаю собственный рост', 'Важно сочетание нескольких вещей'],
+      ['Выбирая между двумя предложениями с равной оплатой, что вы предпочтёте?', 'Больше самостоятельности', 'Больше стабильности', 'Рядом сильная команда', 'Есть чему научиться', 'Больше времени остаётся на себя'],
+      ['Какое сочетание хочется лучше понять в себе?', 'Щедрость и забота о себе', 'Амбиции и спокойный темп', 'Бережливость и удовольствие от покупок', 'Любимое дело и достойная оплата', 'Пока нет предпочтений'],
+      ['На какой вопрос о деньгах особенно хочется получить ответ?', 'На какие умения мне опереться в заработке?', 'Когда я недооцениваю свой вклад?', 'Что помогает мне принимать денежные решения?', 'Какой формат работы подходит моему характеру?', 'Хочу увидеть денежную линию в целом']
+    ],
+    relationships:[
+      ['Как вы чаще даёте понять, что человек вам дорог?', 'Говорю об этом прямо', 'Помогаю в мелочах', 'Нахожу время побыть вместе', 'Делюсь чем-то личным', 'Зависит от человека'],
+      ['Какую заботу вам приятнее получать?', 'Чтобы меня выслушали', 'Чтобы помогли с конкретным делом', 'Чтобы заметили без напоминания', 'Чтобы дали время для себя', 'Мне проще попросить о том, что нужно'],
+      ['Если важный человек не согласен с вами, что вам ближе?', 'Понять его логику', 'Сначала объяснить свою', 'Вернуться к разговору позже', 'Найти, в чём мы согласны', 'Зависит от темы'],
+      ['Что для вас особенно важно сохранить, сближаясь с человеком?', 'Время на свои занятия', 'Свои взгляды и решения', 'Круг общения', 'Привычный темп жизни', 'Мне нравится многое делать вместе'],
+      ['Какой баланс в отношениях вам интереснее изучить?', 'Открытость и осторожность', 'Близость и самостоятельность', 'Забота о другом и о себе', 'Привычность и новизна', 'Пока нет предпочтений'],
+      ['Какой вопрос о близости вы бы задали своей матрице?', 'Как я выбираю, кому довериться?', 'Что мне важно получать в ответ?', 'Как говорить о своём, не отдаляясь?', 'Какие черты я особенно ценю в другом?', 'Мне интересна линия отношений в целом']
+    ],
+    purpose:[
+      ['За каким занятием вы легче теряете счёт времени?', 'Когда ищу закономерности', 'Когда придумываю и создаю', 'Когда объясняю или помогаю', 'Когда что-то улучшаю', 'Не замечаю такого за собой'],
+      ['Какая роль вам ближе, когда нужно сделать что-то вместе?', 'Предложить направление', 'Соединить идеи разных людей', 'Разобраться в деталях', 'Превратить идею в результат', 'Предпочитаю работать самостоятельно'],
+      ['Если можно спокойно ошибаться, за что вы возьмётесь охотнее?', 'За задачу без готового ответа', 'За тонкую работу, где нужна точность', 'За разговор, в котором важно понять людей', 'За организацию сложного дела', 'За совершенно новое для меня дело'],
+      ['В каких условиях вам проще совершенствовать мастерство?', 'В одиночку и в своём темпе', 'С наставником', 'В команде единомышленников', 'На настоящих задачах', 'Чередуя разные способы'],
+      ['Какие два желания вам особенно хочется совместить?', 'Свободу и понятный план', 'Глубину и разнообразие', 'Самовыражение и пользу для других', 'Признание и удовольствие от процесса', 'Мне интересны разные сочетания'],
+      ['Какой вопрос о предназначении для вас главный?', 'Какую способность я принимаю за обычное дело?', 'Какие занятия подходят моему характеру?', 'В какой роли я могу принести больше пользы?', 'С чего начать развивать свой дар?', 'Хочу увидеть весь рисунок талантов']
+    ],
+    patterns:[
+      ['Когда вы особенно замечаете свои привычные реакции?', 'Когда нужно быстро ответить', 'Когда меня ждут другие', 'Когда нет понятных правил', 'Когда многое зависит от меня', 'Пока не замечаю'],
+      ['Если привычный способ не срабатывает, что вы скорее сделаете?', 'Попробую ещё раз', 'Поменяю подход', 'Отложу и вернусь позже', 'Посмотрю, как поступают другие', 'Зависит от цели'],
+      ['А какую привычку вам точно хочется сохранить?', 'Проверять детали', 'Выполнять обещания', 'Находить запасной вариант', 'Учитывать чувства других', 'У меня свой пример'],
+      ['Что чаще помогает вам поступить по-новому?', 'Сначала попробовать на мелочи', 'Увидеть, как получилось у другого', 'Иметь время без спешки', 'Поменять обстановку', 'У меня нет одного способа'],
+      ['В каком случае хочется лучше понимать себя?', 'Когда поправляю сделанное снова и снова', 'Когда соглашаюсь раньше, чем успеваю подумать', 'Когда долго выбираю', 'Когда меняю решение на ходу', 'Ни один пример не похож на меня'],
+      ['Какой вопрос о своих сценариях вы бы выбрали?', 'Что запускает мою привычную реакцию?', 'Когда знакомый способ мне помогает?', 'В какой момент я могу выбрать иначе?', 'Какой мой сильный навык иногда мешает?', 'Пока хочу просто заметить повторения']
+    ],
+    general:[
+      ['Что помогает вам почувствовать связь с другим человеком?', 'Общие взгляды', 'Возможность быть собой', 'Взаимная поддержка', 'Общие впечатления', 'Зависит от человека'],
+      ['Что ценнее всего в финансовой свободе для вас?', 'Возможность выбирать, чем заниматься', 'Спокойствие за близких', 'Время на свои интересы', 'Новые впечатления', 'Мне ближе стабильность'],
+      ['Какую роль вы охотнее берёте в общем деле?', 'Подать идею', 'Объединить людей', 'Продумать, как всё сделать', 'Довести начатое до конца', 'Мне ближе самостоятельные задачи'],
+      ['В какой момент вы чаще замечаете силу привычки?', 'Когда берусь за новое', 'Когда меня просят об услуге', 'Когда пора принять решение', 'Когда что-то идёт не по плану', 'Пока не замечаю'],
+      ['Какие стороны себя хочется научиться сочетать?', 'Заботу о себе и о близких', 'Осторожность и любопытство', 'Самостоятельность и умение просить помощи', 'Мечты и практичность', 'Мне интересно, что покажет сама матрица'],
+      ['Что хотелось бы вынести из общего разбора?', 'Увидеть свою главную сильную сторону', 'Понять связь между разными сферами', 'Посмотреть по-новому на знакомую привычку', 'Найти, куда направить свои способности', 'Просто лучше узнать себя']
+    ]
+  };
+  // Three secondary angles. The selected extras are used in choice order;
+  // remaining slots stay with the focus rather than forcing unrelated topics.
+  const angles = {
+    money:[
+      ['В чём вы предпочли бы видеть отдачу от своих усилий?', 'В стабильном заработке', 'В росте стоимости моего труда', 'В возможности меньше зависеть от других', 'В новых возможностях для развития', 'Пока не знаю'],
+      ['На что вам легче выделить деньги без долгих раздумий?', 'На то, что экономит время', 'На впечатления', 'На обучение', 'На уют и комфорт', 'Обычно обдумываю любую покупку'],
+      ['Что вам легче обсудить до начала общего дела?', 'Какой результат нужен', 'Кто за что отвечает', 'Какой будет оплата', 'Сколько времени это займёт', 'Предпочитаю сначала присмотреться']
+    ],
+    relationships:[
+      ['В чём вам легче проявлять инициативу с людьми?', 'Начать общение', 'Предложить встретиться', 'Сказать о том, что для меня важно', 'Поддержать другого', 'Мне комфортнее откликаться на инициативу'],
+      ['Что делает разговор по-настоящему близким для вас?', 'Внимание без советов', 'Возможность сказать всё прямо', 'Чувство, что меня поняли', 'Общий юмор', 'Мне важнее совместные дела'],
+      ['По какому признаку вы узнаёте взаимность?', 'Другой человек тоже ищет встреч', 'Обо мне помнят в мелочах', 'Мои слова влияют на общие решения', 'Человек прямо говорит о своих чувствах', 'Мне важна вся картина']
+    ],
+    purpose:[
+      ['Какое занятие вы бы выбрали для себя на свободный вечер?', 'Погрузиться в интересную тему', 'Сделать что-то по собственному замыслу', 'Поделиться своим опытом', 'Продумать новое дело', 'Пока хочется просто отдохнуть'],
+      ['Чему вам было бы приятно научить другого?', 'Увидеть суть за деталями', 'Найти свой способ самовыражения', 'Наладить контакт с людьми', 'Завершить трудную задачу', 'Мне интереснее учиться, чем учить'],
+      ['Что для вас главный признак, что дело вам подходит?', 'К нему хочется возвращаться', 'Мои усилия заметны людям', 'Со временем я могу всё больше', 'Оно отражает мои ценности', 'Пока ищу этот признак']
+    ],
+    patterns:[
+      ['В чём вы чаще узнаёте свой привычный почерк?', 'В том, как встречаю новое', 'В том, как помогаю другим', 'В том, как обращаюсь со временем', 'В том, как завершаю дела', 'Пока не знаю'],
+      ['Какую фразу вы чаще говорите себе перед важным шагом?', '«Надо ещё всё проверить»', '«Попробую и посмотрю»', '«Что подумают другие?»', '«Сейчас или никогда»', 'У меня нет такой фразы'],
+      ['Когда вам проще заметить, как вы обычно поступаете?', 'Ещё до принятия решения', 'В момент действия', 'Уже после результата', 'Когда мне об этом говорят', 'Не всегда это замечаю']
+    ],
+    general:[
+      ['Как вам проще о себе рассказывать?', 'Через людей, которые мне близки', 'Через то, что умею делать', 'Через то, во что верю', 'Через то, к чему стремлюсь', 'Предпочитаю, чтобы за меня говорили поступки'],
+      ['Что из повседневных мелочей лучше всего показывает ваш характер?', 'Как планирую день', 'Как выбираю подарки', 'Как осваиваю незнакомое', 'Как обустраиваю место вокруг себя', 'У меня есть другой пример'],
+      ['Что вы охотнее привнесли бы в жизнь других людей?', 'Уверенность и спокойствие', 'Новые идеи', 'Уют и красоту', 'Умение понимать друг друга', 'Мне пока интересно узнать себя']
+    ]
+  };
+  const branch = a => {
+    const key = focus(a);
+    const i = lens[key].slice(1).findIndex((_,n) => a.mx_lens === key + '_' + n);
+    return Math.max(0,i);
+  };
+  const probe = (id,i) => row(id, a => follow[focus(a)][branch(a)][i], a => focus(a) + '_' + branch(a));
+  const main = (id,i) => row(id, a => core[focus(a)][i], focus);
+  const angle = (id,i) => {
+    const key = a => {
+      const extra = Array.isArray(a.mx_more) && a.mx_more[i];
+      return topics.some(t => t[0] === extra) ? extra : focus(a);
+    };
+    return row(id,a => angles[key(a)][i],key);
+  };
+  const samples = {
+    money:'Например, как понять, за какую работу мне легче называть свою цену?',
+    relationships:'Например, как понять, что рядом с человеком я могу быть собой?',
+    purpose:'Например, как связать любовь к творчеству и умение объяснять?',
+    patterns:'Например, почему в новом деле мне легче начать, чем закончить?',
+    general:'Например, какую сильную сторону я в себе не замечаю?'
+  };
+  const steps = [
+    {id:'birth',mx:true,type:'date',need:true,label:'Дата рождения',q:'Введите вашу дату рождения',
+      hint:'По дате рассчитаем числа матрицы. Ответы помогут объяснить их на примерах, которые вам близки.'},
+    {id:'mx_primary',mx:true,type:'chips',req:true,label:'Главная тема',q:'Что вам интереснее всего узнать о себе?',
+      hint:'С этой темы начнём разбор. В матрице будут все четыре сферы.',opts:entries},
+    {id:'mx_more',mx:true,type:'multi',label:'Дополнительные темы',
+      q:a=>focus(a)==='general'?'Какие темы выделить в общем разборе?':'Что ещё вам интересно?',
+      hint:'Можно отметить несколько тем или просто продолжить.',
+      opts:a=>topics.filter(o=>o[0]!==focus(a))},
+    row('mx_lens',a=>lens[focus(a)],focus),
+    probe('mx_example',0),probe('mx_response',1),
+    main('mx_value',0),main('mx_role',1),main('mx_choice',2),main('mx_conditions',3),
+    shared('mx_decide',['Когда нет очевидного ответа, на что вы опираетесь?', 'На свой опыт', 'На факты и сравнение вариантов', 'На внутреннее ощущение', 'На разговор с тем, кому доверяю', 'Проверяю идею на небольшом примере']),
+    shared('mx_strength',['Что у вас обычно получается даже в непростой день?', 'Успокоить и поддержать', 'Найти главное среди мелочей', 'Придумать другой подход', 'Собраться и действовать', 'В такой день мне важнее сделать паузу']),
+    shared('mx_feedback',['Какие слова о себе вам особенно приятно услышать?', '«С тобой спокойно»', '«Ты видишь то, чего не замечают другие»', '«На тебя можно положиться»', '«Ты умеешь вдохновлять»', 'Для меня важнее собственное ощущение']),
+    shared('mx_recharge',['Что лучше помогает вам восстановить силы?', 'Побыть в тишине', 'Поговорить с близким человеком', 'Сменить обстановку', 'Заняться чем-то знакомым', 'Увлечься новой идеей']),
+    angle('mx_angle_one',0),angle('mx_angle_two',1),angle('mx_angle_three',2),
+    main('mx_balance',4),main('mx_question',5),
+    {id:'context',mx:true,type:'area',max:500,label:'Свой вопрос или уточнение',q:'Что ещё стоит учесть в разборе?',
+      hint:'Необязательно. Если хочется, добавьте свой вопрос или пример без имён и контактов.',
+      ph:a=>samples[focus(a)]}
+  ];
+  return {matrix:true,matrixDepth:true,ver:3,display:()=>tt('nav_matrix'),steps};
+}
+const FN_MATRIX_DEPTH_FORM = makeMatrixDepthForm();
+
+// Only clear answers whose original question changed, not the whole draft.
+function fnMatrixChoose(st, a, value){
+  if(st.id === 'mx_primary' && a.mx_primary !== value){
+    for(const field of FN_MATRIX_DEPTH_FORM.steps){
+      if(!['birth','mx_primary','mx_decide','mx_strength','mx_feedback','mx_recharge','context'].includes(field.id)) delete a[field.id];
+    }
+  }else if(st.id === 'mx_lens' && a.mx_lens !== value){
+    delete a.mx_example;
+    delete a.mx_response;
+  }else if(st.id === 'mx_more'){
+    const old = Array.isArray(a.mx_more) ? a.mx_more : [];
+    ['mx_angle_one','mx_angle_two','mx_angle_three'].forEach((id,i)=>{
+      if(old[i] !== value[i]) delete a[id];
+    });
+  }
+}
+
+function fnSetMatrixDraftHistory(active){
+  const state = history.state;
+  if(state?.v !== 'table' || state.tableType !== 'matrix' || !!state.matrixDraft === !!active) return;
+  try{
+    const next = {...state};
+    if(active) next.matrixDraft = true;
+    else delete next.matrixDraft;
+    history.replaceState(next, '', location.href);
+  }catch(e){}
+}
+function fnCanRestoreMatrixDraft(){
+  const state = history.state;
+  if(NEO_QA || !isGuest() || !FN_RU() || state?.v !== 'table' ||
+      state.tableType !== 'matrix' || state.matrixDraft !== true || state.mxChart) return false;
+  const p = new URLSearchParams(location.search);
+  if(['paid_spread','resume_spread','use_energy','card_binding','k'].some(k=>p.has(k)) || fnPendingCheckouts().length) return false;
+  const d = fnDraftLoad('matrix', {id:'matrix',matrixDepth:true});
+  return d.v === FN_MATRIX_DEPTH_FORM.ver && Number.isInteger(d.i) &&
+    d.i >= 0 && d.i < FN_MATRIX_DEPTH_FORM.steps.length && !!d.a &&
+    typeof d.a === 'object' && !Array.isArray(d.a);
+}
+
 const FN_COMPAT_DEPTH_FORM = makeLongCompatForm(FUNNEL_FORMS.compat);
 
 function fnUseCompatDepth(item, energySeed){
@@ -11765,11 +12270,13 @@ function fnUseCompatDepth(item, energySeed){
 }
 
 function fnCompatDepthDraftKey(id, sp = S.spread){
+  if(id === 'matrix' && sp?.id === id && sp.matrixDepth) return 'neo_form_matrix_depth_v1';
   return 'neo_form_' + (id === 'compat' && sp?.id === id && sp.compatDepth ? 'compat_depth_v1' : id);
 }
 
 function fnFormFor(sp){
   const key = fnFormKey(sp);
+  if(key === 'matrix' && sp.matrixDepth) return FN_MATRIX_DEPTH_FORM;
   if(key === 'compat' && sp.compatDepth) return FN_COMPAT_DEPTH_FORM;
   return (key && FUNNEL_FORMS[key]) || null;
 }
@@ -11786,7 +12293,7 @@ function fnStartQuestion(id){
 }
 
 function fnDraftLoad(id, sp = S.spread){ try{ return JSON.parse(localStorage.getItem(fnCompatDepthDraftKey(id, sp)) || '{}') || {}; }catch(e){ return {}; } }
-function fnDraftSave(id, d){ try{ localStorage.setItem(fnCompatDepthDraftKey(id), JSON.stringify(d)); }catch(e){} }
+function fnDraftSave(id, d, sp = S.spread){ try{ localStorage.setItem(fnCompatDepthDraftKey(id, sp), JSON.stringify(d)); }catch(e){} }
 function fnDraftClear(id){
   try{
     localStorage.removeItem(fnCompatDepthDraftKey(id));
@@ -11820,13 +12327,13 @@ function qzDateRowHtml(key, lbl, nextKey){
   return `<div class="qz-dblock">` +
     (lbl ? `<span class="qz-dlbl">${esc(lbl)}</span>` : '') +
     `<div class="qz-drow">
-      <input class="qz-din" id="qzd-${key}-d" aria-label="${esc([lbl, qzR('День', 'Day')].filter(Boolean).join(', '))}" type="tel" inputmode="numeric" maxlength="2" placeholder="ДД" value="${esc(p.d)}" oninput="qzDateIn('${key}','d',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','d',event,this)" ${['mydate','pdate'].includes(key) ? `onpaste="qzPairDatePaste('${key}',event,this,'${nextKey||''}')"` : ''}>
+      <input class="qz-din" id="qzd-${key}-d" aria-label="${esc([lbl, qzR('День', 'Day')].filter(Boolean).join(', '))}" type="tel" inputmode="numeric" maxlength="2" placeholder="ДД" value="${esc(p.d)}" oninput="qzDateIn('${key}','d',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','d',event,this)" ${['mydate','pdate','birth'].includes(key) ? `onpaste="qzPairDatePaste('${key}',event,this,'${nextKey||''}')"` : ''}>
       <input class="qz-din" id="qzd-${key}-m" aria-label="${esc([lbl, qzR('Месяц', 'Month')].filter(Boolean).join(', '))}" type="tel" inputmode="numeric" maxlength="2" placeholder="ММ" value="${esc(p.m)}" oninput="qzDateIn('${key}','m',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','m',event,this)">
       <input class="qz-din" id="qzd-${key}-y" aria-label="${esc([lbl, qzR('Год', 'Year')].filter(Boolean).join(', '))}" type="tel" inputmode="numeric" maxlength="4" placeholder="ГГГГ" value="${esc(p.y)}" oninput="qzDateIn('${key}','y',this,'${nextKey||''}')" onkeydown="qzDateBack('${key}','y',event,this)">
     </div></div>`;
 }
 function qzBuildLiveText(st){
-  if(!st) return '';
+  if(!st || st.mx) return '';
   if(st.type === 'date'){
     const iso = QZ.a[st.id];
     if(!qzIsoOk(iso)) return '';
@@ -11968,6 +12475,12 @@ function qzHuman(st, a){
   return String(v).trim();
 }
 function qzValid(st, a){
+  if(st.mx && st.type === 'chips') return qzOpts(st,a).some(o=>o.v === a[st.id]);
+  if(st.mx && st.type === 'multi'){
+    const vals = a[st.id], opts = qzOpts(st,a);
+    return vals == null || (Array.isArray(vals) && vals.length <= opts.length &&
+      new Set(vals).size === vals.length && vals.every(v=>opts.some(o=>o.v === v)));
+  }
   if(st.type === 'echo') return true;
   if(st.type === 'pair_dates') return st.part === 'partner' || qzIsoOk(a.mydate);
   if(st.type === 'date'){
@@ -11996,6 +12509,25 @@ function fnRenderForm(prefill, energySeed = null){
   if(deal) deal.style.display = 'none';
   const needVer = form.ver || 2;
   let d = energySeed ? { v:needVer, a:energySeed, i:-1, hist:[] } : (fnDraftLoad(S.spread.id) || {});
+  if(form.matrixDepth){
+    if(d.v !== needVer || !d.a || typeof d.a !== 'object' || Array.isArray(d.a)){
+      // Prefill only the date. A saved legacy question must not silently become
+      // part of the new interpretation, and the original draft stays intact.
+      const birth = S.birth || fnDraftLoad('matrix', null)?.a?.birth;
+      d = {v:needVer,a:qzIsoOk(birth,'birth') ? {birth} : {},i:0,hist:[]};
+    }
+    const a = d.a;
+    if(!Array.isArray(a.mx_more)) a.mx_more = [];
+    const extras = qzOpts(form.steps[2],a);
+    a.mx_more = [...new Set(a.mx_more.filter(v=>extras.some(o=>o.v === v)))];
+    if(typeof a.context !== 'string') delete a.context;
+    else a.context = a.context.slice(0,500);
+    // Recover at the first unanswered required question after an interrupted save.
+    const wanted = Number.isInteger(d.i) && form.steps[d.i] ? d.i : 0;
+    const missing = form.steps.findIndex((st,i)=>i < wanted && !qzValid(st,a));
+    d.i = missing < 0 ? wanted : missing;
+    d.hist = Array.from({length:d.i},(_,i)=>i);
+  }
   if(S.spread.compatDepth && d.v === 4 && needVer === 5){
     // v4 combined both dates on screen zero. Preserve completed screens when restoring.
     d = {...d, v:5, i:d.i > 0 ? d.i + 1 : d.i,
@@ -12069,7 +12601,8 @@ function qzRender(){
   if(pos < 0) pos = asked.filter(s => steps.indexOf(s) < QZ.i).length;
   const pct = Math.max(8, Math.round(pos / Math.max(asked.length, 1) * 100));
   const last = qzNextIdx(steps, QZ.i) === -1;
-  const nextTx = form.matrix ? qzR('Рассчитать матрицу', 'Calculate my matrix')
+  const nextTx = form.matrixDepth ? (last ? 'Показать мою матрицу' : 'Продолжить')
+    : form.matrix ? qzR('Рассчитать матрицу', 'Calculate my matrix')
     : last ? tt('table_deal') : (st.type === 'echo' ? qzR('Продолжить', 'Continue') : qzR('Далее', 'Next'));
 
   let html = `<div class="qz" data-step="${esc(st.id)}">`;
@@ -12091,7 +12624,7 @@ function qzRender(){
     if(st.type === 'chips' || st.type === 'multi'){
       html += `<div class="qz-opts${st.type === 'multi' ? ' is-multi' : ''}">` + qzOpts(st, a).map((o, k) => {
         const on = st.type === 'multi' ? (Array.isArray(v) && v.indexOf(o.v) !== -1) : v === o.v;
-        return `<button type="button" class="qz-opt${on ? ' on' : ''}" onclick="qzPick(${k})">${esc(o.l)}</button>`;
+        return `<button type="button" class="qz-opt${on ? ' on' : ''}" ${st.mx ? `aria-pressed="${on}"` : ''} onclick="qzPick(${k})">${esc(o.l)}</button>`;
       }).join('') + `</div>`;
     } else if(st.type === 'pair_dates'){
       if(st.part !== 'partner'){
@@ -12106,14 +12639,14 @@ function qzRender(){
       html += `<div class="qz-dlive${liveTx ? ' is-on' : ''}" id="qz-dlive">${liveTx}</div>`;
     } else if(st.type === 'date'){
       html += qzDateRowHtml(st.id, '', '');
-      if(form.matrix){
+      if(form.matrix && !form.matrixDepth){
         html += `<div class="qz-dblock">
           <label class="qz-dlbl" for="qz-matrix-context">${esc(qzR('Вопрос или ситуация · необязательно', 'Question or situation · optional'))}</label>
           <textarea class="field qz-in" id="qz-matrix-context" rows="2" maxlength="500"
             placeholder="${esc(qzR('Например, хочу понять, в чём мои сильные стороны', 'For example, I want to understand my strengths'))}"
             oninput="QZ.a.context=this.value;qzSave()">${esc(a.context || '')}</textarea>
         </div>`;
-      }else{
+      }else if(!form.matrixDepth){
         const liveTx = qzBuildLiveText(st);
         html += `<div class="qz-dlive${liveTx ? ' is-on' : ''}" id="qz-dlive">${liveTx}</div>`;
       }
@@ -12151,16 +12684,18 @@ function qzPick(k){
   if(st.type === 'multi'){
     let arr = Array.isArray(QZ.a[st.id]) ? QZ.a[st.id].slice() : [];
     arr = arr.indexOf(o.v) !== -1 ? arr.filter(x => x !== o.v) : arr.concat([o.v]);
+    if(st.mx) fnMatrixChoose(st,QZ.a,arr);
     QZ.a[st.id] = arr;
     qzSave(); qzRender();
     return;
   }
+  if(st.mx) fnMatrixChoose(st,QZ.a,o.v);
   QZ.a[st.id] = o.v;
   if(typeof st.after === 'function'){ try{ st.after(QZ.a); }catch(e){} }
   qzSave(); qzRender();
   if(qzNextIdx(form.steps, QZ.i) !== -1){
-    const at = QZ.i;
-    setTimeout(() => { if(QZ.i === at) qzAdvance(); }, 220);
+    const at = QZ.i, source = S.spread;
+    setTimeout(() => { if(S.spread === source && QZ.i === at && (!st.mx || QZ.a[st.id] === o.v)) qzAdvance(); }, 220);
   }
 }
 function qzInput(v){ const st = qzStep(); if(!st) return; QZ.a[st.id] = v; qzSave(); }
@@ -12304,11 +12839,12 @@ function fnCollect(form){
     if(!hv) continue;
     const lbl = String(qzVal(st.label, a));
     if(st.id === 'gender') hasGenderLabel = true;
-    details.push({ label: lbl, value: hv });
+    if(form.matrixDepth) details.push({k:st.id,label:lbl,value:st.id === 'birth' ? hv.split('-').reverse().join('.') : hv});
+    else details.push({ label: lbl, value: hv });
     if(st.subject) subject = hv.split(/[,;]/).pop().trim();
     if(st.display) display = hv;
   }
-  if(!hasGenderLabel && (a.gender === 'm' || a.gender === 'f')){
+  if(!form.matrixDepth && !hasGenderLabel && (a.gender === 'm' || a.gender === 'f')){
     details.push({ label: 'О ком расклад', value: a.gender === 'f' ? 'О женщине' : 'О мужчине' });
   }
   if(!display && typeof form.display === 'function') display = form.display(a);
@@ -12321,7 +12857,7 @@ function fnCollect(form){
       partner_date: qzIsoOk(a.pdate) ? a.pdate : ''
     };
   }
-  if(form.matrix && String(a.context || '').trim()){
+  if(form.matrix && !form.matrixDepth && String(a.context || '').trim()){
     details.push({ label: qzR('Вопрос или ситуация', 'Question or situation'), value: String(a.context).trim().slice(0, 500) });
   }
   const question = details.map(x => x.label + ': ' + x.value).join('\n');
@@ -13327,7 +13863,7 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
 
     wrapFn('qzPick', function(k) {
       var st = (typeof qzStep === 'function') ? qzStep() : null;
-      if (st) rec('quiz_opt', S.spread?.compatDepth ? st.id : st.id + ':' + k);
+      if (st) rec('quiz_opt', (S.spread?.compatDepth || S.spread?.matrixDepth) ? st.id : st.id + ':' + k);
     });
 
     wrapFn('qzAdvance', function() {
@@ -13409,7 +13945,7 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
         clickHistory = [];
         var el = e.target;
         var label = (el && (el.id || el.className || el.tagName)) || 'el';
-        var fromDepthQuiz = S.spread?.compatDepth && el?.closest?.('#tb-form');
+        var fromDepthQuiz = (S.spread?.compatDepth || S.spread?.matrixDepth) && el?.closest?.('#tb-form');
         var txt = !fromDepthQuiz && el && el.innerText ? el.innerText.slice(0, 28) : '';
         rec('rage_click', label + (txt ? ':' + txt : ''));
       }
