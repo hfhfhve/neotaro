@@ -1536,8 +1536,6 @@ html[data-theme="dawn"] .fnq-prog{background:linear-gradient(#FBF7EF 70%,transpa
 /* === NEOTARO: квиз (один вопрос на экран) === */
 .qz{max-width:560px;margin:0 auto}
 .qz-top{display:flex;align-items:center;justify-content:space-between;min-height:30px;margin-bottom:8px}
-.qz-back{background:none;border:0;padding:4px 2px;color:var(--mist);font-size:13.5px;cursor:pointer}
-.qz-back:hover{color:var(--brass-bright)}
 .qz-count{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--brass-pale)}
 .qz-bar{height:3px;border-radius:3px;background:rgba(217,174,95,.15);overflow:hidden;margin-bottom:18px}
 .qz-bar i{display:block;height:100%;background:linear-gradient(90deg,#B8873A,#F2D49A);transition:width .4s ease}
@@ -2401,9 +2399,6 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
 #v-table:has(.fn-status-only) :is(#tb-preview-head,#tb-qshow,#tb-cards-out,#tb-reading-label){display:none}
 #v-table:has(.mx-preview) #tb-result>.panel{background:none;border:0;padding:0;box-shadow:none}
 #v-table:has(.mx-preview) #tb-reading{opacity:1}
-@media(max-width:900px){
-  #vback.is-on~#v-table:has([data-matrix-preview])>button[data-t="back"]{display:none}
-}
 .mx-preview{overflow-wrap:anywhere}
 .mx-cover{border:1px solid var(--line);border-radius:18px;padding:clamp(16px,4vw,28px);background:radial-gradient(ellipse at 100% 0,rgba(217,174,95,.14),transparent 58%),var(--ink-800)}
 .mx-cover-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -2688,7 +2683,7 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
 
         <!-- ============ СТОЛ ============ -->
         <section class="view" id="v-table">
-          <button class="btn btn-quiet btn-sm" onclick="tbBack()" style="margin-bottom:24px" data-t="back">← Назад</button>
+          <button id="tb-back" type="button" class="btn btn-quiet btn-sm" onclick="tbBack()" style="margin-bottom:24px" data-t="back">← Назад</button>
           <div class="ritual">
             <div id="tb-preview-head">
               <div class="eyebrow" style="margin-bottom:12px"><span id="tb-cards">—</span> · <span id="tb-price">—</span></div>
@@ -5549,7 +5544,8 @@ function go(view, fromPop, spreadType){
   if(prevView === 'practices' && BACKABLE.indexOf(view) !== -1) BACK_TO = 'practices';
   else if(BACKABLE.indexOf(view) === -1) BACK_TO = null;
   const vb = document.getElementById('vback');
-  if(vb) vb.classList.toggle('is-on', !!BACK_TO);
+  // The reading table already has its own Back button, including on mobile.
+  if(vb) vb.classList.toggle('is-on', view !== 'table' && !!BACK_TO);
   if(!fromPop){
     try{
       if(state?.v !== view){
@@ -9714,6 +9710,8 @@ function fnTrackPaidOffer(event, plan){
 }
 
 function tbBack(){
+  const quiz = document.querySelector('#tb-form .qz');
+  if(quiz?.getClientRects().length && QZ.hist.length && !qzDealing.has(S.spread)) return qzBack();
   go('spreads');
 }
 
@@ -12075,9 +12073,7 @@ function qzRender(){
     : last ? tt('table_deal') : (st.type === 'echo' ? qzR('Продолжить', 'Continue') : qzR('Далее', 'Next'));
 
   let html = `<div class="qz" data-step="${esc(st.id)}">`;
-  html += `<div class="qz-top">` + (QZ.hist.length
-    ? `<button type="button" class="qz-back" onclick="qzBack()">‹ ${esc(qzR('Назад', 'Back'))}</button>`
-    : `<span></span>`) +
+  html += `<div class="qz-top"><span></span>` +
     `<span class="qz-count">${st.type === 'echo' ? '✦' : esc((ru ? 'Вопрос ' : 'Question ') + (pos + 1) + (ru ? ' из ' : ' of ') + asked.length)}</span></div>`;
   html += `<div class="qz-bar"><i style="width:${pct}%"></i></div>`;
   if(a.q && st.id !== 'q'){
@@ -12251,7 +12247,7 @@ function qzResetViewport(){
   }
 }
 function qzScrollTop(){
-  const sc = document.getElementById('scroll'), box = document.getElementById('tb-form');
+  const sc = document.getElementById('scroll'), box = document.getElementById('tb-back');
   if(sc && box && sc.getBoundingClientRect){
     const top = box.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 16;
     if(top < sc.scrollTop){ try{ sc.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); }catch(e){ sc.scrollTop = Math.max(0, top); } }
