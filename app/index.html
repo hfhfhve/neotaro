@@ -2112,8 +2112,6 @@ html[data-theme="dawn"] .fn-compat-blur,html[data-theme="dawn"] .fn-compat-ltxt,
 .ret-pico{width:26px;height:26px;border-radius:7px;border:1px solid var(--line);background:rgba(217,174,95,.1);color:var(--brass-bright);display:flex;align-items:center;justify-content:center;font-size:13px;flex:none;margin-top:1px}
 .ret-perk b{display:block;font-size:13.5px;color:var(--ivory);line-height:1.3;margin-bottom:2px}
 .ret-perk span{display:block;font-size:12px;color:var(--mist);line-height:1.4}
-.ret-safe{display:flex;gap:10px;align-items:flex-start;padding:11px 13px;border-radius:11px;border:1px solid rgba(110,158,144,.4);background:rgba(110,158,144,.1);font-size:12.5px;line-height:1.5;color:var(--ivory);margin-bottom:12px}
-.ret-safe i{font-style:normal;font-size:15px;line-height:1.2;flex:none}
 .ret-gift{padding:12px 14px;border-radius:12px;border:1px solid var(--brass);background:radial-gradient(120% 120% at 50% 0%,rgba(217,174,95,.2),rgba(18,24,41,.9));margin-bottom:14px;text-align:center}
 .ret-gift b{display:block;font-family:var(--serif);font-size:16.5px;color:var(--brass-bright);margin-bottom:3px}
 .ret-gift span{display:block;font-size:12.5px;color:var(--ivory);opacity:.9;line-height:1.45}
@@ -5073,13 +5071,6 @@ function openSubRetention(mode){
             <span class="ret-pico">${p[0]}</span>
             <div><b>${esc(p[1])}</b><span>${esc(p[2])}</span></div>
           </div>`).join('')}
-      </div>
-
-      <div class="ret-safe">
-        <i>🔔</i>
-        <span>${esc(ru
-          ? 'Никаких внезапных списаний: за 24 часа до продления мы заранее пришлём вам письмо на почту с прямой кнопкой отмены в 1 клик. Спокойно тестируйте все разделы сейчас!'
-          : 'No surprise charges: 24 hours before renewal we send an email reminder with a 1-click cancel link.')}</span>
       </div>
 
       ${hasBonus ? `
