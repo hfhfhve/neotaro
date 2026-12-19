@@ -9862,11 +9862,24 @@ function fnPickTier(plan, record = true){
   const ru = FN_RU();
   const amount = fmtNum(price) + ' ₽';
   const catalog = FN.plans?.[plan]?.catalog;
+  const weekly = !!catalog && catalog.period !== 'month';
   const tierPrice = document.getElementById('fn-tier-total-' + plan)?.querySelector('[data-fn-price]');
   if(tierPrice) tierPrice.textContent = amount;
   const matrixChapters = !!document.querySelector('#fn-fog .mx-chapters');
   const binding = price === 0;
   const canBind = binding && !!FN.plans?.[plan]?.card_binding && Number(catalog?.amount) > 0;
+  const renewal = document.getElementById('fn-renewal-summary');
+  if(renewal){
+    renewal.hidden = !(catalog?.recurring_available && (binding ? canBind : bridge.isWeb));
+    if(!renewal.hidden){
+      const interval = weekly ? (ru ? 'в неделю' : 'per week') : (ru ? 'в месяц' : 'per month');
+      const renewalAmount = fmtNum(catalog.amount) + ' ₽ ' + interval;
+      const fallback = catalog.fallback_amount
+        ? (ru ? ' При отказе банка — ПЛЮС ' : ' If declined, PLUS ') + fmtNum(catalog.fallback_amount) + ' ₽ ' + interval + '.'
+        : '';
+      renewal.textContent = (ru ? 'Автопродление: ' : 'Auto-renewal: ') + renewalAmount + '.' + fallback;
+    }
+  }
   const submit = document.getElementById('fn-submit-btn');
   const fog = document.getElementById('fn-fog');
   fog.querySelectorAll('[data-fn-trial-only]').forEach(node => { node.hidden = !canBind; });
@@ -9892,13 +9905,13 @@ function fnPickTier(plan, record = true){
   if(document.getElementById('fn-fog').classList.contains('fn-offer-v2')) return;
   const unlock = document.getElementById('fn-unlock-btn');
   if(unlock) unlock.textContent = plan === 'pro'
-    ? (ru ? 'Оформить ПРО за ' + amount + (catalog ? '/нед.' : '/мес.') : 'Get PRO for ' + amount + (catalog ? '/wk' : '/mo'))
+    ? (ru ? 'Оформить ПРО за ' + amount + (weekly ? '/нед.' : '/мес.') : 'Get PRO for ' + amount + (weekly ? '/wk' : '/mo'))
     : matrixChapters ? (ru ? 'Открыть все три главы за ' : 'Unlock all three chapters for ') + amount
     : FN.type === 'matrix' ? (ru ? 'Открыть расшифровку за ' : 'Unlock my matrix for ') + amount
     : (ru ? 'Открыть мой разбор за ' + amount : 'Unlock my reading for ' + amount);
   const pro = plan === 'pro';
   const energy = Number(FN.plans?.[plan]?.energy) || 0;
-  const title = pro ? (catalog ? (ru ? 'ПРО на 7 дней' : '7 days of PRO') : (ru ? 'ПРО на месяц' : 'Monthly PRO'))
+  const title = pro ? (weekly ? (ru ? 'ПРО на 7 дней' : '7 days of PRO') : (ru ? 'ПРО на месяц' : 'Monthly PRO'))
     : document.getElementById('fn-tier-name-tripwire').textContent;
   const descriptions = {
     compat: ru ? 'Совместимость вашей пары, разбор карт и совет для отношений.' : 'Your compatibility, card interpretations and relationship advice.',
@@ -9909,7 +9922,7 @@ function fnPickTier(plan, record = true){
   };
   document.getElementById('fn-offer-title').textContent = title;
   document.getElementById('fn-offer-description').textContent = pro
-    ? (catalog ? (ru ? 'Этот разбор и доступ ко всем раскладам на 7 дней.' : 'This reading and 7 days of access to all spreads.') : (ru ? 'Этот разбор и доступ ко всем раскладам на месяц.' : 'This reading and access to all spreads for a month.'))
+    ? (weekly ? (ru ? 'Этот разбор и доступ ко всем раскладам на 7 дней.' : 'This reading and 7 days of access to all spreads.') : (ru ? 'Этот разбор и доступ ко всем раскладам на месяц.' : 'This reading and access to all spreads for a month.'))
     : descriptions[FN.type] || (ru ? 'Толкование карт, ответ на ваш вопрос и итоговый совет.' : 'The meaning of your cards, an answer to your question and practical advice.');
   const extras = [];
   if(!pro && !canBind) extras.push(ru ? '3 дня ПРО' : '3 days of PRO');
@@ -10012,7 +10025,8 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
   try{ saved = fnReadingEmail(FN.checkoutEmail) || localStorage.getItem('neo_email') || bridge.webUser?.email || saved; }catch(e){}
   const twPrice = fnPlanPrice('tripwire');
   const proPrice = fnPlanPrice('pro');
-  const weekly = !!FN.plans?.pro?.catalog;
+  const catalog = FN.plans?.pro?.catalog;
+  const weekly = !!catalog && catalog.period !== 'month';
   // Keep the web checkout open after a payment return too: checkout can sign the guest in.
   const inlineCheckout = bridge.isWeb || twPrice === 0;
   const accountLogin = !NEO_QA && isGuest() && FN.energyCost && FN.id && FN.k
@@ -10091,6 +10105,7 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
+          <p class="fn-trial-note" id="fn-renewal-summary" hidden></p>
           ${twPrice === 0 ? `<p class="fn-trial-note" data-fn-trial-only hidden>${ru
             ? 'Привязка счёта по СБП без списания сегодня.'
             : 'Link a bank account via SBP. No charge today.'}</p>` : ''}
@@ -10111,7 +10126,7 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
         ${proPrice ? tier('pro', weekly ? (ru ? 'ПРО на 7 дней' : '7 days of PRO') : (ru ? 'ПРО на месяц' : '1 month of PRO'), proPrice, [
           ru ? 'Этот разбор и доступ ко всем раскладам' : 'This reading and access to all spreads',
           ru ? 'Матрица Судьбы и натальная карта целиком' : 'Full Destiny Matrix and natal chart',
-          proEnergy > 0 && (ru ? fmtNum(proEnergy) + ' ⚡ на месяц для раскладов и чата' : fmtNum(proEnergy) + ' ⚡ each month for readings and chat'),
+          proEnergy > 0 && (ru ? fmtNum(proEnergy) + ' ⚡ для раскладов и чата' : fmtNum(proEnergy) + ' ⚡ for readings and chat'),
         ], !weekly) : ''}
       </fieldset></details>`}
     </section>`;
@@ -10695,6 +10710,7 @@ async function funnelPay(plan){
     d = await api('/funnel/checkout', 'POST', {
       spread_id: id, view_key: key, email, plan, expected_amount: price, agree,
       catalog_version: catalog?.version,
+      expected_period: catalog?.period,
       expected_renewal: catalog?.amount,
       expected_fallback: catalog?.fallback_amount,
       renewal_terms_version: catalog
@@ -10723,7 +10739,7 @@ async function funnelPay(plan){
   }
   if(!(d && d.success && d.invoice_url)){
     const m = d && d.message;
-    if(m === 'price_changed' && Number.isInteger(d.amount) && d.amount > 0 && FN.plans?.[plan]){
+    if(m === 'price_changed' && !catalog && Number.isInteger(d.amount) && d.amount > 0 && FN.plans?.[plan]){
       FN.plans[plan].price = d.amount;
       document.getElementById('fn-agree').checked = false;
       fnPickTier(plan, false);
