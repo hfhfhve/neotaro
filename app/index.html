@@ -4575,7 +4575,7 @@ const S = {
   history: [], histOffset: 0, histMore: false, histCur: -1,
   mx: null, mxText: null,
   access: {plan:'free', plan_title:'', level:0, paid:false, features:{}},
-  plansData: null, per: 'year',
+  plansData: null, per: 'month',
   view: 'home', poll: null, offerTimer: null
 };
 
@@ -8193,11 +8193,11 @@ function paintPlans(){
   /* Переключатель периода */
   const hasCatalog = paidPlans.some(p => p.catalog);
   const perBox = document.getElementById('shop-per');
-  const periodLabels = {week: '7 дн.', month: tt('per_month'), year: tt('per_year')};
+  const periodLabels = {month: tt('per_month'), year: tt('per_year')};
   if(perBox && hasCatalog){
-    perBox.innerHTML = '<div class="plx-seg">' + ['week','month','year'].map(period => {
+    perBox.innerHTML = '<div class="plx-seg">' + ['month','year'].map(period => {
       const discount = period === 'month' ? paidPlans.find(p=>p.catalog).catalog.month_discount_pct
-        : period === 'year' ? paidPlans.find(p=>p.catalog).catalog.annual_discount_pct : 0;
+        : paidPlans.find(p=>p.catalog).catalog.annual_discount_pct;
       return '<button class="' + (S.per === period ? 'on' : '') + '" onclick="setPeriod(this.dataset.period)" data-period="' +
         period + '">' + esc(periodLabels[period]) + (discount ? '<span class="save">−' + discount + '%</span>' : '') + '</button>';
     }).join('') + '</div>';
@@ -8221,8 +8221,9 @@ function paintPlans(){
       if(!Number.isFinite(price) || price <= 0) return '';
       const isCur = p.code === cur && (!catalog || d.access?.paid_term);
       const scheduledChange = (catalog || !yearly) && p.code === 'plus' && cur === 'pro' && d.access?.paid_term;
-      const weeks = { week: 1, month: 4, year: 48 }[period];
-      const referencePrice = catalog ? catalog.prices.week * weeks : (yearly ? p.price_rub : 0);
+      const referencePrice = catalog
+        ? (catalog.reference_prices?.[period] ?? catalog.prices.week * (period === 'year' ? 48 : 4))
+        : (yearly ? p.price_rub : 0);
       const saved = catalog ? Math.max(0, Math.round(referencePrice - price))
         : yearly ? Math.max(0, Math.round(p.price_rub * 12 - p.price_rub_year)) : 0;
       const showReference = catalog ? saved > 0 : Boolean(yearly);
@@ -8288,7 +8289,7 @@ function paintPlans(){
 }
 
 function setPeriod(p){
-  if(!['week','month','year'].includes(p)) return;
+  if(!['month','year'].includes(p)) return;
   S.per = p;
   if(bridge.haptic) bridge.haptic();
   paintPlans();
@@ -8306,7 +8307,6 @@ async function renderShopPlans(force){
     if(box && !S.plansData) box.innerHTML = '<div class="empty" style="grid-column:1/-1"><p>' + esc(tt('err')) + '</p></div>';
     return;
   }
-  if(!S.plansData && d.plans.some(p=>p.catalog)) S.per = 'week';
   S.plansData = d;
   S.recurring = !!d.recurring_enabled;
   if(d.access && d.access.features) S.access = d.access;
@@ -9862,7 +9862,6 @@ function fnPickTier(plan, record = true){
   const ru = FN_RU();
   const amount = fmtNum(price) + ' ₽';
   const catalog = FN.plans?.[plan]?.catalog;
-  const weekly = !!catalog && catalog.period !== 'month';
   const tierPrice = document.getElementById('fn-tier-total-' + plan)?.querySelector('[data-fn-price]');
   if(tierPrice) tierPrice.textContent = amount;
   const matrixChapters = !!document.querySelector('#fn-fog .mx-chapters');
@@ -9872,7 +9871,7 @@ function fnPickTier(plan, record = true){
   if(renewal){
     renewal.hidden = !(catalog?.recurring_available && (binding ? canBind : bridge.isWeb));
     if(!renewal.hidden){
-      const interval = weekly ? (ru ? 'в неделю' : 'per week') : (ru ? 'в месяц' : 'per month');
+      const interval = ru ? 'в месяц' : 'per month';
       const renewalAmount = fmtNum(catalog.amount) + ' ₽ ' + interval;
       const fallback = catalog.fallback_amount
         ? (ru ? ' При отказе банка — ПЛЮС ' : ' If declined, PLUS ') + fmtNum(catalog.fallback_amount) + ' ₽ ' + interval + '.'
@@ -9905,13 +9904,13 @@ function fnPickTier(plan, record = true){
   if(document.getElementById('fn-fog').classList.contains('fn-offer-v2')) return;
   const unlock = document.getElementById('fn-unlock-btn');
   if(unlock) unlock.textContent = plan === 'pro'
-    ? (ru ? 'Оформить ПРО за ' + amount + (weekly ? '/нед.' : '/мес.') : 'Get PRO for ' + amount + (weekly ? '/wk' : '/mo'))
+    ? (ru ? 'Оформить ПРО за ' + amount + '/мес.' : 'Get PRO for ' + amount + '/mo')
     : matrixChapters ? (ru ? 'Открыть все три главы за ' : 'Unlock all three chapters for ') + amount
     : FN.type === 'matrix' ? (ru ? 'Открыть расшифровку за ' : 'Unlock my matrix for ') + amount
     : (ru ? 'Открыть мой разбор за ' + amount : 'Unlock my reading for ' + amount);
   const pro = plan === 'pro';
   const energy = Number(FN.plans?.[plan]?.energy) || 0;
-  const title = pro ? (weekly ? (ru ? 'ПРО на 7 дней' : '7 days of PRO') : (ru ? 'ПРО на месяц' : 'Monthly PRO'))
+  const title = pro ? (ru ? 'ПРО на месяц' : 'Monthly PRO')
     : document.getElementById('fn-tier-name-tripwire').textContent;
   const descriptions = {
     compat: ru ? 'Совместимость вашей пары, разбор карт и совет для отношений.' : 'Your compatibility, card interpretations and relationship advice.',
@@ -9922,7 +9921,7 @@ function fnPickTier(plan, record = true){
   };
   document.getElementById('fn-offer-title').textContent = title;
   document.getElementById('fn-offer-description').textContent = pro
-    ? (weekly ? (ru ? 'Этот разбор и доступ ко всем раскладам на 7 дней.' : 'This reading and 7 days of access to all spreads.') : (ru ? 'Этот разбор и доступ ко всем раскладам на месяц.' : 'This reading and access to all spreads for a month.'))
+    ? (ru ? 'Этот разбор и доступ ко всем раскладам на месяц.' : 'This reading and access to all spreads for a month.')
     : descriptions[FN.type] || (ru ? 'Толкование карт, ответ на ваш вопрос и итоговый совет.' : 'The meaning of your cards, an answer to your question and practical advice.');
   const extras = [];
   if(!pro && !canBind) extras.push(ru ? '3 дня ПРО' : '3 days of PRO');
@@ -10025,8 +10024,6 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
   try{ saved = fnReadingEmail(FN.checkoutEmail) || localStorage.getItem('neo_email') || bridge.webUser?.email || saved; }catch(e){}
   const twPrice = fnPlanPrice('tripwire');
   const proPrice = fnPlanPrice('pro');
-  const catalog = FN.plans?.pro?.catalog;
-  const weekly = !!catalog && catalog.period !== 'month';
   // Keep the web checkout open after a payment return too: checkout can sign the guest in.
   const inlineCheckout = bridge.isWeb || twPrice === 0;
   const accountLogin = !NEO_QA && isGuest() && FN.energyCost && FN.id && FN.k
@@ -10113,7 +10110,7 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
         </form>
         ${accountLogin}
       </div>
-      ${contents ? '' : `<details class="fn-alternatives" ${proPrice ? (FN.afterLimit ? 'open' : '') : 'hidden'}><summary>${weekly ? (ru ? 'Сравнить с ПРО на 7 дней' : 'Compare weekly PRO') : (ru ? 'Сравнить с ПРО на месяц' : 'Compare monthly PRO')}</summary><fieldset class="fn-tier-switch">
+      ${contents ? '' : `<details class="fn-alternatives" ${proPrice ? (FN.afterLimit ? 'open' : '') : 'hidden'}><summary>${ru ? 'Сравнить с ПРО на месяц' : 'Compare monthly PRO'}</summary><fieldset class="fn-tier-switch">
         <legend>${ru ? 'Выберите вариант доступа' : 'Choose an access option'}</legend>
         ${tier('tripwire', complete, twPrice, [
           matrix ? (ru ? 'Деньги, отношения и предназначение по вашей матрице' : 'Money, relationships and purpose in your matrix')
@@ -10123,11 +10120,11 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
             ? (ru ? '3 дня ПРО при запуске триала' : '3 days of PRO when a trial starts')
             : (ru ? '3 дня доступа ПРО' : '3 days of PRO access'),
         ])}
-        ${proPrice ? tier('pro', weekly ? (ru ? 'ПРО на 7 дней' : '7 days of PRO') : (ru ? 'ПРО на месяц' : '1 month of PRO'), proPrice, [
+        ${proPrice ? tier('pro', ru ? 'ПРО на месяц' : '1 month of PRO', proPrice, [
           ru ? 'Этот разбор и доступ ко всем раскладам' : 'This reading and access to all spreads',
           ru ? 'Матрица Судьбы и натальная карта целиком' : 'Full Destiny Matrix and natal chart',
           proEnergy > 0 && (ru ? fmtNum(proEnergy) + ' ⚡ для раскладов и чата' : fmtNum(proEnergy) + ' ⚡ for readings and chat'),
-        ], !weekly) : ''}
+        ], true) : ''}
       </fieldset></details>`}
     </section>`;
 }
