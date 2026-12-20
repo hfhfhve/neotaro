@@ -2113,6 +2113,15 @@ html[data-theme="dawn"] .qz-dlive{background:rgba(217,174,95,.14);color:#2A1E08}
 html[data-theme="dawn"] .fn-compat-lock{background:rgba(255,255,255,.85)}
 html[data-theme="dawn"] .fn-compat-blur,html[data-theme="dawn"] .fn-compat-ltxt,html[data-theme="dawn"] .fn-compat-arc{color:#5C3D08}
 /* === RETENTION-ОКНО СОХРАНЕНИЯ ПОДПИСКИ === */
+.sub-current-terms{margin-top:16px;border:1px solid var(--line);border-radius:11px}
+.sub-current-terms>summary{padding:12px 14px;cursor:pointer;line-height:1.45;color:var(--brass-pale);font-size:14px;font-weight:650}
+.sub-current-terms>summary::marker{color:var(--brass)}
+.sub-current-terms-body{padding:0 14px 14px;color:var(--ivory);font-size:13px;line-height:1.55}
+.sub-current-terms-body p{margin:8px 0}
+.sub-current-terms-body a{text-decoration:underline;text-underline-offset:2px}
+.sub-current-terms-check{display:flex;align-items:flex-start;gap:8px;margin:12px 0;cursor:pointer}
+.sub-current-terms-check input{flex:none;margin-top:3px;accent-color:var(--brass)}
+.sub-current-terms button:disabled{opacity:.55;cursor:not-allowed}
 .ret-wrap{animation:qzIn .26s ease both}
 .ret-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;border:1px solid var(--line);background:rgba(217,174,95,.12);font-family:var(--mono);font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--brass-pale);margin-bottom:10px}
 .ret-title{font-family:var(--serif);font-size:21px;line-height:1.25;color:var(--brass-bright);margin-bottom:6px}
@@ -4530,8 +4539,10 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
   }
   const isHeavy = /\/funnel\/(spread|checkout|upsell)|\/tarot\/(daily|spread|synastry)|\/free\/(daily|yesno)|\/chat\/send|\/astro\/(chart|reading)|\/matrix\/(get|reading|compat)|\/stt\//.test(endpoint);
   const timeoutMs = isHeavy ? 45000 : 18000;
-  // Energy creation debits on the server and is not idempotent. Never replay it after a timeout.
-  const maxAttempts = endpoint === '/tarot/spread' && method === 'POST' ? 1 : (isHeavy ? 2 : 3);
+  // Never replay an energy debit or an explicit renewal consent after a timeout.
+  const isOneShot = method === 'POST' && (endpoint === '/tarot/spread' ||
+    (endpoint === '/subscription/billing-consent' && data?.replace_legacy === true));
+  const maxAttempts = isOneShot ? 1 : (isHeavy ? 2 : 3);
 
   for(let attempt = 0; attempt < maxAttempts; attempt++){
     const ctrl = new AbortController();
@@ -4990,6 +5001,201 @@ function subRowHtml(d){
   </button>`;
 }
 
+
+
+const SUB_CURRENT_TERMS_VERSION = '2026-12-12-cycle-v1';
+const subCurrentTermsCopy = {
+  "ru": {
+    "toggle": "Посмотреть новые условия автопродления",
+    "previous": "Сейчас: {rate} за ПРО",
+    "updated": "Новые условия: {rate} за ПРО",
+    "monthly": "{amount} ₽ за {days} дней",
+    "previousFallback": "Сейчас резервный ПЛЮС стоит {rate}.",
+    "fallback": "Если ЮKassa окончательно отклонит оплату ПРО из-за нехватки средств или с отказом без уточнения причины, при этой попытке продления один раз попробуем списать {rate} за ПЛЮС. Если ПЛЮС оплатится, следующее продление снова начнётся с ПРО.",
+    "noFallback": "Резервного списания не будет.",
+    "timing": "Сейчас списания не будет, оплаченный период не изменится. Продление по новой цене возможно после его окончания. Дата может сдвинуться из-за даты уведомления; её можно проверить в профиле.",
+    "keep": "Если не согласиться, действующие условия сохранятся. Отключить автопродление можно в профиле.",
+    "terms": "Условия подписки",
+    "confirm": "Я согласен на автопродление по указанным новым условиям",
+    "send": "Подтвердить новые условия",
+    "success": "Новые условия приняты. Сейчас списания не было.",
+    "changed": "Условия или статус подписки изменились. Проверьте их ещё раз.",
+    "unknown": "Не удалось подтвердить результат. Проверьте условия подписки перед повторной попыткой.",
+    "email": "Добавьте почту для напоминаний об оплате.",
+    "next": "Обработка продления уже началась. Проверьте подписку чуть позже."
+  },
+  "en": {
+    "toggle": "Review new auto-renewal terms",
+    "previous": "Current: {rate} for PRO",
+    "updated": "New terms: {rate} for PRO",
+    "monthly": "{amount} ₽ for {days} days",
+    "previousFallback": "Your current PLUS fallback costs {rate}.",
+    "fallback": "If YooKassa definitively declines the PRO payment due to insufficient funds or an unspecified reason, we will try one PLUS charge of {rate} during that renewal attempt. If PLUS is paid, the following renewal will start with PRO again.",
+    "noFallback": "There is no fallback charge.",
+    "timing": "There is no charge now, and the paid period will not change. Renewal at the new price can happen after it ends. The notice date can move the charge date; check it in your profile.",
+    "keep": "If you do not accept, your current terms remain. You can turn off auto-renewal in your profile.",
+    "terms": "Subscription terms",
+    "confirm": "I agree to auto-renewal on the new terms shown above",
+    "send": "Accept the new terms",
+    "success": "New terms accepted. There was no charge now.",
+    "changed": "The terms or subscription status have changed. Please review them again.",
+    "unknown": "We could not confirm the result. Check your subscription terms before trying again.",
+    "email": "Add an email address for payment reminders.",
+    "next": "A renewal is already being processed. Check your subscription again shortly."
+  },
+  "es": {
+    "toggle": "Ver las nuevas condiciones de renovación automática",
+    "previous": "Actual: {rate} por PRO",
+    "updated": "Nuevas condiciones: {rate} por PRO",
+    "monthly": "{amount} ₽ por {days} días",
+    "previousFallback": "La alternativa actual de PLUS cuesta {rate}.",
+    "fallback": "Si YooKassa rechaza definitivamente el pago de PRO por falta de fondos o sin indicar una causa, en ese intento de renovación haremos un único intento de cobro de {rate} por PLUS. Si se paga PLUS, la siguiente renovación volverá a empezar con PRO.",
+    "noFallback": "No habrá un cobro alternativo.",
+    "timing": "No se hará ningún cobro ahora y el período ya pagado no cambiará. La renovación con el nuevo precio puede ocurrir al finalizar ese período. La fecha del aviso puede modificar la del cobro; puedes consultarla en el perfil.",
+    "keep": "Si no aceptas, se mantienen las condiciones actuales. Puedes desactivar la renovación automática en tu perfil.",
+    "terms": "Condiciones de suscripción",
+    "confirm": "Acepto la renovación automática con las nuevas condiciones indicadas",
+    "send": "Aceptar las nuevas condiciones",
+    "success": "Se han aceptado las nuevas condiciones. No se ha realizado ningún cobro ahora.",
+    "changed": "Han cambiado las condiciones o el estado de la suscripción. Revísalos de nuevo.",
+    "unknown": "No pudimos confirmar el resultado. Revisa las condiciones antes de volver a intentarlo.",
+    "email": "Añade un correo electrónico para los avisos de pago.",
+    "next": "Ya se está tramitando una renovación. Comprueba tu suscripción un poco más tarde."
+  },
+  "fr": {
+    "toggle": "Voir les nouvelles conditions de renouvellement automatique",
+    "previous": "Actuellement : {rate} pour PRO",
+    "updated": "Nouvelles conditions : {rate} pour PRO",
+    "monthly": "{amount} ₽ pour {days} jours",
+    "previousFallback": "Votre option de repli PLUS coûte actuellement {rate}.",
+    "fallback": "Si YooKassa refuse définitivement le paiement PRO pour fonds insuffisants ou sans préciser la raison, une seule tentative de paiement de {rate} pour PLUS sera faite lors de cette tentative de renouvellement. Si PLUS est payé, le renouvellement suivant commencera de nouveau par PRO.",
+    "noFallback": "Aucun prélèvement de repli n’est prévu.",
+    "timing": "Aucun prélèvement immédiat, et la période déjà payée ne change pas. Le renouvellement au nouveau tarif peut avoir lieu après la fin de cette période. La date de l’avis peut décaler le prélèvement ; consultez la date dans votre profil.",
+    "keep": "Si vous refusez, vos conditions actuelles restent en vigueur. Vous pouvez désactiver le renouvellement automatique dans votre profil.",
+    "terms": "Conditions de l’abonnement",
+    "confirm": "J’accepte le renouvellement automatique aux nouvelles conditions indiquées",
+    "send": "Accepter les nouvelles conditions",
+    "success": "Nouvelles conditions acceptées. Aucun prélèvement n’a été effectué maintenant.",
+    "changed": "Les conditions ou le statut de l’abonnement ont changé. Vérifiez-les à nouveau.",
+    "unknown": "Nous n’avons pas pu confirmer le résultat. Consultez vos conditions avant de réessayer.",
+    "email": "Ajoutez une adresse e-mail pour les rappels de paiement.",
+    "next": "Un renouvellement est déjà en cours. Vérifiez votre abonnement un peu plus tard."
+  },
+  "de": {
+    "toggle": "Neue Bedingungen für die automatische Verlängerung ansehen",
+    "previous": "Aktuell: {rate} für PRO",
+    "updated": "Neue Bedingungen: {rate} für PRO",
+    "monthly": "{amount} ₽ für {days} Tage",
+    "previousFallback": "Die derzeitige PLUS-Alternative kostet {rate}.",
+    "fallback": "Wenn YooKassa die Zahlung für PRO wegen fehlender Deckung oder ohne nähere Begründung endgültig ablehnt, versuchen wir bei diesem Verlängerungsversuch einmalig, {rate} für PLUS abzubuchen. Wird PLUS bezahlt, beginnt die nächste Verlängerung wieder mit PRO.",
+    "noFallback": "Es gibt keine alternative Abbuchung.",
+    "timing": "Jetzt wird nichts abgebucht; der bezahlte Zeitraum bleibt unverändert. Eine Verlängerung zum neuen Preis ist erst danach möglich. Der Zeitpunkt der Benachrichtigung kann das Abbuchungsdatum verschieben; es steht in Ihrem Profil.",
+    "keep": "Wenn Sie nicht zustimmen, bleiben die bisherigen Bedingungen bestehen. Die automatische Verlängerung lässt sich im Profil deaktivieren.",
+    "terms": "Abonnementbedingungen",
+    "confirm": "Ich stimme der automatischen Verlängerung zu den neuen Bedingungen zu",
+    "send": "Neue Bedingungen akzeptieren",
+    "success": "Neue Bedingungen akzeptiert. Es wurde jetzt nichts abgebucht.",
+    "changed": "Bedingungen oder Abonnementstatus haben sich geändert. Bitte prüfen Sie sie erneut.",
+    "unknown": "Das Ergebnis konnte nicht bestätigt werden. Prüfen Sie die Bedingungen, bevor Sie es erneut versuchen.",
+    "email": "Fügen Sie eine E-Mail-Adresse für Zahlungserinnerungen hinzu.",
+    "next": "Eine Verlängerung wird bereits verarbeitet. Prüfen Sie Ihr Abonnement später erneut."
+  }
+};
+
+function subCurrentTermsOffer(d){
+  const sub = d?.subscription;
+  const offer = sub?.flexible_renewal?.current_terms_offer;
+  const agreement = sub?.billing_agreement;
+  const positive = n => Number.isSafeInteger(n) && n > 0;
+  const fallback = (n,price) => n === null || (positive(n) && n < price);
+  // Only an authenticated, eligible profile can advertise this action. Do
+  // not reconstruct an offer from the public catalog or a legacy price.
+  if(!offer || d?.access?.paid !== true || sub.plan !== 'pro' || sub.period !== 'month' ||
+     sub.status !== 'active' || sub.paid_term !== true || !sub.autopay ||
+     !sub.has_payment_method || sub.autopay_paused === true || sub.cancel_at_period_end ||
+     sub.paused_plus_until || sub.scheduled_plus_price != null ||
+     !(Date.parse(sub.expires_at) > Date.now()) ||
+     offer.version !== SUB_CURRENT_TERMS_VERSION || offer.plan !== sub.plan ||
+     offer.period !== sub.period || offer.days !== 30 ||
+     !positive(offer.amount) || !positive(offer.previous_amount) ||
+     !fallback(offer.fallback_amount,offer.amount) ||
+     !fallback(offer.previous_fallback_amount,offer.previous_amount) ||
+     (offer.amount === offer.previous_amount && offer.fallback_amount === offer.previous_fallback_amount) ||
+     (agreement != null && (agreement.active !== true || agreement.period !== offer.period ||
+      agreement.amount !== offer.previous_amount || agreement.fallback_amount !== offer.previous_fallback_amount))) return null;
+  return Object.freeze({
+    version:offer.version, plan:offer.plan, period:offer.period, days:offer.days,
+    amount:offer.amount, fallback_amount:offer.fallback_amount, expiry:sub.expires_at,
+    previous_amount:offer.previous_amount, previous_fallback_amount:offer.previous_fallback_amount,
+  });
+}
+function subCurrentTermsText(id, params = {}){
+  const code = String(S.lang || lang || 'ru').split('-')[0];
+  const dict = subCurrentTermsCopy[code] || subCurrentTermsCopy.en;
+  return dict[id].replace(/\{(\w+)\}/g, (_, key) => String(params[key] ?? ''));
+}
+function subCurrentTermsHtml(offer){
+  if(!offer) return '';
+  const say = (id,args) => esc(subCurrentTermsText(id,args));
+  const rate = amount => subCurrentTermsText('monthly',{amount:fmtNum(amount),days:offer.days});
+  return `<details class="sub-current-terms" id="sub-current-terms">
+    <summary>${say('toggle')}</summary>
+    <div class="sub-current-terms-body">
+      <div>${say('previous',{rate:rate(offer.previous_amount)})}${offer.previous_fallback_amount === null ? '' :
+        ' ' + say('previousFallback',{rate:rate(offer.previous_fallback_amount)})}</div>
+      <p><strong>${say('updated',{rate:rate(offer.amount)})}</strong></p>
+      <p>${offer.fallback_amount === null ? say('noFallback') : say('fallback',{rate:rate(offer.fallback_amount)})}</p>
+      <p>${say('timing')}</p>
+      <p>${say('keep')}</p>
+      <p><a href="/soglashenie/#p6-flex" target="_blank" rel="noopener">${say('terms')}</a></p>
+      <form id="sub-current-terms-form">
+        <label class="sub-current-terms-check">
+          <input type="checkbox" id="sub-current-terms-agree" required>
+          <span>${say('confirm')}</span>
+        </label>
+        <button type="submit" class="btn btn-brass btn-wide" id="sub-current-terms-submit" disabled>${say('send')}</button>
+      </form>
+    </div>
+  </details>`;
+}
+function bindSubCurrentTerms(box,offer){
+  const form = box.querySelector('#sub-current-terms-form');
+  const check = form?.querySelector('#sub-current-terms-agree');
+  const button = form?.querySelector('#sub-current-terms-submit');
+  const disclosure = form?.closest('details');
+  if(!form || !check || !button || !disclosure) return;
+  let sending = false;
+  disclosure.addEventListener('toggle', () => {
+    if(!disclosure.open){ check.checked = false; button.disabled = true; }
+  });
+  check.addEventListener('change', () => { if(!sending) button.disabled = !check.checked; });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if(sending || !check.checked || !disclosure.open) return;
+    const latest = subCurrentTermsOffer(SUB);
+    if(!latest || Object.keys(offer).some(k=>offer[k] !== latest[k])){
+      toast(subCurrentTermsText('changed'));
+      await loadProfileSub();
+      return;
+    }
+    sending = true;
+    check.disabled = button.disabled = true;
+    form.setAttribute('aria-busy','true');
+    const result = await api('/subscription/billing-consent','POST',{
+      version:offer.version, enabled:true, plan:offer.plan, period:offer.period,
+      expected_amount:offer.amount, expected_fallback:offer.fallback_amount, replace_legacy:true,
+    },true);
+    if(result?.success) toast(subCurrentTermsText('success'));
+    else if(result?.detail === 'billing_email_required') toast(subCurrentTermsText('email'));
+    else if(result?.detail === 'renewal_in_progress') toast(subCurrentTermsText('next'));
+    else if(result?.detail) toast(subCurrentTermsText('changed'));
+    else toast(subCurrentTermsText('unknown'));
+    // Re-fetch before any later action. Never replay a consent POST if the
+    // previous response was lost, and never keep prior consent checked.
+    await loadProfileSub();
+  });
+}
+
 /* Шторка управления. Здесь живёт кнопка отвязки карты — требование ЮКассы:
    покупатель обязан уметь отвязать карту сам, без обращения в поддержку. */
 function renderSubSheet(){
@@ -5011,6 +5217,7 @@ function renderSubSheet(){
 
   const flex = sub.flexible_renewal || {};
   const agreement = sub.billing_agreement;
+  const currentTermsOffer = subCurrentTermsOffer(d);
   let pmHtml = '';
   if(sub.has_payment_method || S.recurring){
     const hasPm = !!sub.has_payment_method;
@@ -5054,10 +5261,12 @@ function renderSubSheet(){
     ${sub.paused_plus_until ? '<p class="label">' + esc(tt('sub_switch_restores')) + '</p>' : ''}
     ${sub.scheduled_plus_price != null ? '<p class="label">' + esc(tt('sub_switch_due').replace('{date}', dateStr).replace('{sum}', sub.scheduled_plus_price)) + '</p>' : ''}
     ${pmHtml}
+    ${subCurrentTermsHtml(currentTermsOffer)}
     <div class="sheet-acts">
       <button class="btn btn-quiet btn-wide" onclick="closeSheets();goPlans()">${esc(tt('sub_manage_btn'))}</button>
     </div>
     <div class="label" style="margin-top:14px"><a href="#" onclick="showSubTerms();return false">${esc(tt('sub_terms_btn'))}</a></div>`;
+  if(currentTermsOffer) bindSubCurrentTerms(box,currentTermsOffer);
 }
 
 function openSubRetention(mode){
