@@ -93,12 +93,47 @@
    k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)})
    (window, document, "script", "https://mc.yandex.ru/metrika/tag.js", "ym");
 
+   window.dataLayer = window.dataLayer || [];
    ym(111297297, "init", {
         clickmap: true,
         trackLinks: true,
         accurateTrackBounce: true,
-        webvisor: true
+        webvisor: true,
+        ecommerce: "dataLayer"
    });
+
+   // Только отдельное Ecommerce-событие, не подмена рекламных JS/офлайн-целей.
+   // Сумма и идентификатор заказа должны происходить из подтверждённого платежа.
+   const neoEcommerceQueued = new Set();
+   window.neoEcommercePurchase = function(orderId, amount, sku, name, category){
+     const raw = typeof amount === 'string' && /^\d+(?:\.\d{1,2})?$/.test(amount) ? Number(amount) : amount;
+     if(!/^(?:funnel-\d+|yoo-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(orderId) || typeof raw !== 'number' ||
+         !Number.isFinite(raw) || raw <= 0 || !sku || !name) return;
+     const cents = Math.round(raw * 100);
+     if(!Number.isSafeInteger(cents) || cents <= 0) return;
+     const revenue = cents / 100;
+     const key = 'neo_ecommerce_v1:' + orderId;
+     const enqueue = () => {
+       if(neoEcommerceQueued.has(orderId)) return;
+       for(const which of ['localStorage','sessionStorage']){
+         try { if(window[which].getItem(key) === '1') return; } catch(e){}
+       }
+       try {
+         window.dataLayer.push({ecommerce: {
+           currencyCode: 'RUB',
+           purchase: {actionField: {id: orderId, revenue}, products: [{id: sku, name, category, price: revenue, quantity: 1}]}
+         }});
+       } catch(e){ return; }
+       neoEcommerceQueued.add(orderId);
+       for(const which of ['localStorage','sessionStorage']){
+         try { window[which].setItem(key,'1'); break; } catch(e){}
+       }
+     };
+     if(navigator.locks?.request) {
+       try { return navigator.locks.request(key, enqueue).catch(enqueue); } catch(e){}
+     }
+     enqueue();
+   };
 
    /* Единая точка для целей. Везде в коде зовём neoGoal('register'),
       а не ym(...) напрямую: номер счётчика остаётся в одном месте,
@@ -5825,6 +5860,9 @@ async function watchSubscription(id){
           forgetSubPayment(key);
           const parts = (d.item_id || '').split('_');
           const meta = {kind: 'subscription', plan: parts[1], period: parts[2], payment_id: id};
+          const catalogItem = /^sub_(plus|pro)_(week|month|year)$/.test(d.item_id || '') ? d.item_id : 'sub_neotaro';
+          const title = parts[1] === 'plus' ? 'Подписка Плюс' : parts[1] === 'pro' ? 'Подписка Про' : 'Подписка NeoTaro';
+          if(d.confirmed === true && window.neoEcommercePurchase) window.neoEcommercePurchase('yoo-' + id, d.amount, catalogItem, title, 'Подписки');
           if(window.neoPurchase){
             neoPurchase('purchase_sub', d.amount, meta);
             if(d.first_payment){
@@ -10881,6 +10919,25 @@ function fnPaymentNotice(teaser, message, checking, invoiceUrl){
   fnActions(false);
 }
 
+function fnTrackEcommerce(spreadId, status){
+  if(NEO_QA || !window.neoEcommercePurchase || status?.success !== true || status?.paid !== true ||
+      status.card_binding || !Number.isSafeInteger(spreadId) || spreadId <= 0) return;
+  // Не превращаем просмотр архивных раскладов и старых ссылок в новые покупки.
+  const paidAt = Date.parse(status.paid_at);
+  if(!Number.isFinite(paidAt) || Date.now() - paidAt > 24 * 3600 * 1000 || paidAt - Date.now() > 5 * 60 * 1000) return;
+  const catalog = {
+    tripwire: ['funnel_reading', 'Полный расклад', 'Расклады'],
+    tripwire_save: ['funnel_reading', 'Полный расклад', 'Расклады'],
+    plus: ['sub_plus_month', 'Подписка Плюс', 'Подписки'],
+    pro: ['sub_pro_month', 'Подписка Про', 'Подписки'],
+    upsell: status.reading_kind === 'followup'
+      ? ['funnel_followup', 'Продолжение расклада', 'Расклады']
+      : ['funnel_addon', 'Дополнительный расклад', 'Расклады']
+  };
+  if(!Object.prototype.hasOwnProperty.call(catalog, status.plan)) return;
+  window.neoEcommercePurchase('funnel-' + spreadId, status.amount, ...catalog[status.plan]);
+}
+
 function fnTrackSbpPurchase(spreadId, status){
   if(!status?.paid || status.track_sbp_purchase !== true || !window.neoPurchase) return;
   try{
@@ -11124,6 +11181,7 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null, energy
 }
 
 function funnelRenderPaid(d){
+  if(FN.paymentPending || fnPendingCheckouts().some(item => item.id === FN.id)) fnTrackEcommerce(FN.id, d);
   const ru = FN_RU();
 
   if(d && d.neotaro_token){
@@ -11600,8 +11658,9 @@ function fnRenderUpsell(errText){
   </div>`;
 }
 
-function fnUpsellPaid(o){
+function fnUpsellPaid(o, status){
   if(!o) return;
+  fnTrackEcommerce(o.spread_id, status);
   o.paid = true;
   o.payment_pending = false;
   fnForgetCheckout(o.spread_id);
@@ -11625,7 +11684,7 @@ async function fnBuyUpsell(){
     const status = await api('/funnel/status/' + o.spread_id + '?k=' + encodeURIComponent(o.view_key), 'GET', null, true);
     o.busy = false;
     if(FN.up !== o || S.view !== 'table') return;
-    if(status?.paid){ fnUpsellPaid(o); return; }
+    if(status?.paid){ fnUpsellPaid(o, status); return; }
     if(status?.canceled || status?.payment_pending === false){
       o.payment_pending = false;
       fnForgetCheckout(o.spread_id);
@@ -11654,7 +11713,7 @@ async function fnBuyUpsell(){
       for(let i = 0; i < 24; i++){
         await new Promise(res => setTimeout(res, 2500));
         const s = await api('/funnel/status/' + o.spread_id + '?k=' + encodeURIComponent(o.view_key), 'GET', null, true);
-        if(s && s.success && s.paid){ o.busy = false; fnUpsellPaid(o); return; }
+        if(s && s.success && s.paid){ o.busy = false; fnUpsellPaid(o, s); return; }
         if(FN.up !== o || S.view !== 'table'){ o.busy = false; return; }
         if(s?.canceled){
           o.payment_pending = false;
@@ -11681,7 +11740,7 @@ async function fnBuyUpsell(){
   }
   if(d && d.success && d.already_paid){
     const s = await api('/funnel/status/' + o.spread_id + '?k=' + encodeURIComponent(o.view_key), 'GET', null, true);
-    if(s && s.success && s.paid){ o.busy = false; fnUpsellPaid(o); return; }
+    if(s && s.success && s.paid){ o.busy = false; fnUpsellPaid(o, s); return; }
   }
   if(d?.message === 'payment_pending' || d?.already_paid){
     o.payment_pending = true;
@@ -11705,7 +11764,7 @@ async function fnBuyUpsell(){
   for(let i = 0; i < 72; i++){
     await new Promise(res => setTimeout(res, 2500));
     const s = await api('/funnel/status/' + o.spread_id + '?k=' + encodeURIComponent(o.view_key), 'GET', null, true);
-    if(s && s.success && s.paid){ o.busy = false; fnUpsellPaid(o); return; }
+    if(s && s.success && s.paid){ o.busy = false; fnUpsellPaid(o, s); return; }
     if(s && s.success && s.canceled){
       fnForgetCheckout(o.spread_id);
       break;
