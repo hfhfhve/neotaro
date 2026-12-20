@@ -5035,8 +5035,6 @@ function renderSubSheet(){
         <input type="checkbox" id="sub-autopay-cb" ${sub.autopay ? 'checked' : ''} ${canToggle ? '' : 'disabled'} onchange="toggleAutopay(this.checked)">
         <span class="label">${esc(tt('pm_autopay_cb'))}</span>
       </label>
-      ${flex.accepted && !agreement ? `<div class="label" style="margin-top:10px">${esc(combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), flex.accepted_terms_version, sub.period))}</div>` : ''}
-      ${flex.legacy_terms ? `<button type="button" class="btn btn-quiet btn-sm" style="margin-top:10px" onclick="disableLegacyFallback(this)">${esc((S.lang || 'ru').startsWith('ru') ? 'Отключить резервное списание' : 'Disable fallback charge')}</button>` : ''}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
         <button class="btn btn-quiet btn-sm" ${hasPm ? '' : 'disabled'} onclick="unbindPaymentMethod()">${esc(tt('pm_unbind_btn'))}</button>
         ${cancelled ? '' : `<button class="btn btn-quiet btn-sm" onclick="cancelSub()">${esc(tt('sub_cancel_btn'))}</button>`}
@@ -5208,22 +5206,10 @@ async function toggleAutopay(on){
   }
   const payload = {};
   if(on){
-    const amount = sub.next_charge_amount;
-    const period = sub.period;
-    const ended = new Date(sub.expires_at).getTime() <= Date.now();
     const flex = sub.flexible_renewal;
-    const version = sub.plan === 'pro' && period === 'month' && Number(amount) === 990 && !sub.scheduled_plus_price
-      ? (flex?.general_decline_terms_version || flex?.combined_terms_version) : null;
-    const message = version ? combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), version)
-      : tt(ended ? 'pm_resume_expired' : 'pm_resume_confirm')
-          .replace('{sum}', amount.toLocaleString(S.lang || 'ru'))
-          .replace('{per}', tt(period === 'year' ? 'per_year' : 'per_month'));
-    if(!window.confirm(message)){
-      cb.checked = !!sub.autopay;
-      return;
-    }
-    payload.expected_amount = amount;
-    payload.period = period;
+    const version = flex?.general_decline_terms_version || flex?.combined_terms_version || null;
+    payload.expected_amount = sub.next_charge_amount;
+    payload.period = sub.period;
     if(version) payload.renewal_terms_version = version;
   }
   cb.disabled = true;
@@ -8554,7 +8540,6 @@ async function subscribeCheckout(plan, period, amount, recurring, catalog = null
       toast(tt('sub_switch_manual').replace('{date}', stamp));
       return;
     }
-    if(!confirmCatalogRenewal(catalog.days, amount, null)) return;
     const change = await api('/subscription/billing-consent', 'POST', {
       version: catalog.version, enabled: true, plan, period, expected_amount: amount, expected_fallback: null,
     });
@@ -8582,19 +8567,11 @@ async function subscribeCheckout(plan, period, amount, recurring, catalog = null
   }
   const preservesPlus = Boolean(sub?.paused_plus_until ||
     (sub?.paid_term && sub.plan === 'plus' && sub.period === 'year' && plan === 'pro'));
-  if(preservesPlus && !confirm(tt('sub_switch_annual').replace('{sum}', amount))) return;
   let renewalTermsVersion;
   if(catalog && recurring && !preservesPlus){
-    if(!confirmCatalogRenewal(catalog.days, amount, catalog.fallback)) return;
     renewalTermsVersion = catalog.version;
   } else if(recurring && !preservesPlus){
-    const per = period === 'year' ? tt('per_year') : tt('per_month');
-    if(plan === 'pro' && period === 'month' && Number(amount) === 990){
-      renewalTermsVersion = current.general_decline_terms_version || current.renewal_terms_version;
-    }
-    const message = renewalTermsVersion ? combinedRenewalDisclosure((S.lang || 'ru').startsWith('ru'), renewalTermsVersion)
-      : tt('sub_recurring_consent').replace('{per}', per);
-    if(!confirm(message)) return;
+    renewalTermsVersion = current.general_decline_terms_version || current.renewal_terms_version;
   }
   toast(tt('wait'));
   if(window.neoGoal) neoGoal('purchase_start', { kind: 'subscription', plan, period });
