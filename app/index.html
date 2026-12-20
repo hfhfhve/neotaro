@@ -1857,25 +1857,33 @@ html[data-theme="dawn"] .plx-seg button.on{background:linear-gradient(140deg,#B9
 .plx-row-key .ic,.plx-value .ic{width:15px;height:15px;flex:none;margin-top:1px;color:var(--brass)}
 .plx-value .ic{width:13px;height:13px}
 .plx-cmp-no-diff{padding:10px 14px;color:var(--mist);font-size:12px}
-.plx-full{margin-top:9px}
-.plx-full summary{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--brass-pale);min-height:39px;padding:6px 3px;cursor:pointer;font-size:12px;list-style:none}
+.plx-full{margin-top:11px}
+.plx-full summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:10px 14px;border:1px solid var(--line);border-radius:11px;background:var(--ink-850);color:var(--brass-pale);cursor:pointer;font-size:13px;font-weight:700;line-height:1.35;list-style:none;transition:background .18s,border-color .18s}
 .plx-full summary::-webkit-details-marker{display:none}
-.plx-full summary::after{content:'+';font-size:18px;font-weight:400}
-.plx-full[open] summary::after{content:'−'}
+.plx-full summary::after{content:'';flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);transition:transform .18s;margin-right:3px}
+.plx-full summary:hover{border-color:var(--brass);background:var(--ink-800)}
+.plx-full summary:focus-visible{outline:2px solid var(--brass);outline-offset:3px;border-radius:11px}
+.plx-full[open] summary::after{transform:translateY(2px) rotate(225deg)}
+.plx-full[open] summary{margin-bottom:7px}
 .plx-full .plx-table thead th:first-child{width:43%}
 .plx-divider{margin:25px auto 16px;display:flex;align-items:center;gap:15px}
 .plx-divider::before,.plx-divider::after{content:"";flex:1;height:1px;background:var(--line-soft)}
 .plx-divider span{color:var(--brass)}
+.plx-energy-shelf{padding:18px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(160deg,var(--ink-850),var(--ink-900))}
 .plx-energy-head .eyebrow{margin-bottom:7px}
-.plx-energy-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:13px}
+.plx-energy-head .h2{font-size:clamp(23px,3vw,29px);color:var(--brass-bright)}
+.plx-energy-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
 #shop-offer:not(:empty){margin-top:16px}
-.plx-pack{display:flex;align-items:center;text-align:left;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;padding:9px 10px;min-height:53px;color:var(--ivory);border-radius:12px}
-.plx-pack:hover{border-color:var(--line)}
-.plx-pack-unit,.plx-pack-amount{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;line-height:1.25}
-.plx-pack-unit .ic{width:14px;height:14px;color:var(--brass)}
-.plx-pack-amount{color:var(--brass-pale);gap:3px 6px;flex-wrap:wrap;font-weight:400}
-.plx-pack-amount .plx-old{font-size:10px}
-.plx-energy-foot{margin:13px auto 0;text-align:center;line-height:1.55;color:var(--mist);font-size:11px}
+.plx-pack{display:flex;align-items:center;text-align:left;justify-content:space-between;gap:5px 9px;flex-wrap:wrap;padding:10px 12px;min-height:66px;color:var(--ivory);border:1px solid var(--line);border-radius:12px;transition:border-color .18s}
+.plx-pack:hover,.plx-pack:focus-visible{border-color:var(--brass)}
+.plx-pack:focus-visible{border-radius:12px}
+.plx-pack-unit,.plx-pack-amount{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;line-height:1.25}
+.plx-pack-unit .ic{width:16px;height:16px;color:var(--brass)}
+.plx-pack-amount{color:var(--brass-bright);gap:3px 6px;flex-wrap:wrap;font-size:15px}
+.plx-pack-amount .plx-old{font-size:11px;font-weight:400}
+.plx-pack-hint,.plx-pack-fallback{grid-column:1/-1;text-align:center;color:var(--mist);font-size:12px;line-height:1.55}
+.plx-pack-fallback{display:grid;justify-items:center;gap:10px;padding-block:12px}
+.plx-energy-foot{margin:12px auto 0;text-align:center;line-height:1.55;color:var(--mist);font-size:11px}
 @media(max-width:680px){
   .plx-hero .eyebrow{font-size:9.5px;gap:9px;margin-bottom:9px}
   .plx-hero .eyebrow::before,.plx-hero .eyebrow::after{width:18px}
@@ -1905,7 +1913,11 @@ html[data-theme="dawn"] .plx-seg button.on{background:linear-gradient(140deg,#B9
   .plx-row-key,.plx-value{gap:4px}
   .plx-row-key .ic,.plx-value .ic{width:11px;height:11px}
   .plx-full .plx-table th,.plx-full .plx-table td{overflow-wrap:anywhere}
-  .plx-energy-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .plx-full summary{min-height:44px;padding:9px 11px;font-size:12px}
+  .plx-energy-shelf{padding:13px 10px}
+  .plx-energy-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:13px}
+  .plx-pack{display:grid;align-content:center;justify-content:stretch;gap:4px;min-height:64px;padding:8px 9px}
+  .plx-pack-amount{padding-left:21px;font-size:14px}
   .plx-divider{margin:20px auto 13px}
 }
 @media(max-width:360px){
@@ -2870,14 +2882,16 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
 
           <section data-energy-pack-purchase aria-labelledby="shop-energy-title">
             <div class="plx-divider" aria-hidden="true"><span>✦</span></div>
-            <div class="plx-energy-head">
-              <div class="eyebrow" data-t="shop_eyebrow">РАЗОВАЯ ПОКУПКА</div>
-              <h2 class="h2" id="shop-energy-title" data-t="shop_title">Нужна только энергия?</h2>
-              <p class="sub" data-t="shop_lead">Энергия нужна для раскладов и сообщений Оракулу. Разовые пакеты не сгорают, а цена зависит от тарифа.</p>
+            <div class="plx-energy-shelf">
+              <div class="plx-energy-head">
+                <div class="eyebrow" data-t="shop_eyebrow">РАЗОВАЯ ПОКУПКА</div>
+                <h2 class="h2" id="shop-energy-title" data-t="shop_title">Нужна только энергия?</h2>
+                <p class="sub" data-t="shop_lead">Энергия нужна для раскладов и сообщений Оракулу. Разовые пакеты не сгорают, а цена зависит от тарифа.</p>
+              </div>
+              <div id="shop-offer"></div>
+              <div id="shop-list" class="plx-energy-grid"></div>
+              <p class="plx-energy-foot" id="shop-note" data-t="shop_note">Оплата банковской картой. Энергия зачисляется сразу после подтверждения.</p>
             </div>
-            <div id="shop-offer"></div>
-            <div id="shop-list" class="plx-energy-grid"></div>
-            <p class="plx-energy-foot" id="shop-note" data-t="shop_note">Оплата банковской картой. Энергия зачисляется сразу после подтверждения.</p>
           </section>
         </section>
 
@@ -3905,6 +3919,9 @@ const STR = {
   shop_eyebrow:{ru:'РАЗОВАЯ ПОКУПКА',en:'ONE-TIME PURCHASE',es:'COMPRA ÚNICA',fr:'ACHAT UNIQUE',de:'EINMALIGER KAUF'},
   shop_title:{ru:'Нужна только энергия?',en:'Only need energy?',es:'¿Solo necesitas energía?',fr:'Besoin seulement d’énergie ?',de:'Brauchst du nur Energie?'},
   shop_lead:{"ru":"Энергия нужна для раскладов и сообщений Оракулу. Разовые пакеты не сгорают, а цена зависит от тарифа.","en":"Use energy for readings and messages to the Oracle. One-time packs do not expire, and prices depend on your plan.","es":"Usa energía para las tiradas y los mensajes al Oráculo. Los paquetes no caducan y su precio depende de tu plan.","fr":"L’énergie sert aux tirages et aux messages à l’Oracle. Les packs n’expirent pas et leur prix dépend de votre offre.","de":"Energie brauchst du für Legungen und Nachrichten an das Orakel. Pakete verfallen nicht; der Preis hängt von deinem Tarif ab."},
+  plx_guest_pack_hint:{"ru":"Показаны цены без скидок. Чтобы купить пакет, войдите в аккаунт.","en":"Prices shown before discounts. Sign in to buy a pack.","es":"Precios sin descuentos. Inicia sesión para comprar un paquete.","fr":"Prix hors remises. Connectez-vous pour acheter un pack.","de":"Preise ohne Rabatte. Melde dich an, um ein Paket zu kaufen."},
+  plx_pack_catalog_error:{"ru":"Не удалось загрузить пакеты энергии.","en":"Could not load energy packs.","es":"No se pudieron cargar los paquetes de energía.","fr":"Impossible de charger les packs d’énergie.","de":"Energiepakete konnten nicht geladen werden."},
+  plx_pack_catalog_retry:{"ru":"Попробовать снова","en":"Try again","es":"Reintentar","fr":"Réessayer","de":"Erneut versuchen"},
   shop_note:{ru:'Оплата банковской картой. Энергия зачисляется сразу после подтверждения.',en:'Card payment. Energy arrives right after confirmation.'},
   shop_pick:{ru:'Выбрать',en:'Choose',es:'Elegir',fr:'Choisir',de:'Wählen'},
   shop_guest_note:{ru:'Для покупки энергии нужен аккаунт.',en:'You need an account to buy energy.',es:'Necesitas una cuenta para comprar energía.',fr:'Vous avez besoin d’un compte pour acheter de l’énergie.',de:'Du brauchst ein Konto, um Energie zu kaufen.'},
@@ -7222,24 +7239,41 @@ function energyPacksHidden(){
   return String(S.refCode) === '8986988830';
 }
 
+/* Для гостя показываем базовую цену из публичной витрины, не скидки. */
+function shopPackPrice(item, guest, catalogDiscount){
+  if(guest){
+    if(Number(item.price_rub_base) > 0 && Number.isFinite(Number(item.price_rub_base))) return fmtNum(item.price_rub_base) + ' ₽';
+    if(catalogDiscount > 0 || Number(item.discount_pct) > 0) return '';
+    if(Number(item.price_rub) > 0 && Number.isFinite(Number(item.price_rub))) return fmtNum(item.price_rub) + ' ₽';
+    if(Number(item.price_usd) > 0 && Number.isFinite(Number(item.price_usd))) return fmtNum(item.price_usd) + ' $';
+    return '';
+  }
+  return item.price_rub != null ? (item.price_rub + ' ₽') : (item.price_usd + ' $');
+}
+
+function shopPackError(box){
+  box.removeAttribute('aria-busy');
+  box.innerHTML = '<div class="plx-pack-fallback"><p role="status">' + esc(tt('plx_pack_catalog_error')) +
+    '</p><button type="button" class="btn btn-line btn-sm" onclick="loadShop()">' + esc(tt('plx_pack_catalog_retry')) + '</button></div>';
+}
+
+let shopLoadSequence = 0;
 async function loadShop(){
-  // Подписки — главный продукт экрана. Пакеты энергии загружаются независимо ниже.
+  const sequence = ++shopLoadSequence;
+  // Подписки и пакеты загружаются независимо.
   renderShopPlans();
   if(energyPacksHidden()) return;
   const box = document.getElementById('shop-list');
+  const guest = isGuest();
 
-  if(isGuest()){
+  if(guest){
+    clearInterval(S.offerTimer);
     document.getElementById('shop-offer').innerHTML = '';
-    box.innerHTML = `<div class="panel panel-pad" style="grid-column:1/-1;text-align:center;padding:30px 22px">
-      <p class="sub" style="margin-bottom:20px">${esc(tt('shop_guest_note'))}</p>
-      <button class="btn btn-brass" onclick="requireAuth({action:'shop'})">${esc(tt('shop_guest_signup'))}</button>
-    </div>`;
-    return;
   }
-
   // Бесплатный тариф: энергия не продаётся — только ежедневное восстановление.
   // Показываем это красиво, а не ошибкой после оплаты.
-  if(!featOk('shop.energy')){
+  if(!guest && !featOk('shop.energy')){
+    box.removeAttribute('aria-busy');
     document.getElementById('shop-offer').innerHTML = '';
     box.innerHTML = `<div class="panel panel-pad" style="grid-column:1/-1;text-align:center;padding:30px 22px">
       <div style="display:flex;justify-content:center;margin-bottom:14px">${lockTag('shop.energy')}</div>
@@ -7250,11 +7284,13 @@ async function loadShop(){
     return;
   }
 
-  box.innerHTML = '<div class="shimmer" style="height:53px;border-radius:12px"></div>'.repeat(4);
+  box.setAttribute('aria-busy','true');
+  box.innerHTML = '<div class="shimmer" style="height:64px;border-radius:12px" aria-hidden="true"></div>'.repeat(4);
   const data = await api('/shop/items', 'GET', {}, true);
-  if(data?.unauthorized){ loadShop(); return; }
-  if(!data || !data.success || !data.items){ box.innerHTML = `<div class="empty"><div class="g">${IC.bolt}</div><p>${esc(tt('err'))}</p></div>`; return; }
-  S.shop = data.items;
+  if(sequence !== shopLoadSequence || energyPacksHidden()) return;
+  if(guest !== isGuest()){ loadShop(); return; }
+  if(!data?.success || !Array.isArray(data.items) || !data.items.length){ shopPackError(box); return; }
+  if(!guest) S.shop = data.items;
   /* Скидка по тарифу должна быть ВИДНА. Раньше бэк её считал, а экран показывал
      просто итоговую цифру — подписчик не видел, что ему сделали дешевле, а free
      не видел причины подписаться ровно в тот момент, когда уже готов платить. */
@@ -7263,24 +7299,28 @@ async function loadShop(){
     return Math.max(m, Number(p.shop_discount_pct || 0));
   }, 0)) || 0);
   let note = '';
-  if(dpct > 0){
+  if(!guest && dpct > 0){
     note = '<div class="panel panel-pad" style="grid-column:1/-1;padding:12px 16px;border-color:var(--verdigris)">'
          + '<span class="label" style="color:var(--verdigris)">' + esc(tt('shop_disc_on').replace('{n}', dpct)) + '</span></div>';
-  } else if(maxd > 0){
+  } else if(!guest && maxd > 0){
     note = '<div class="panel panel-pad" style="grid-column:1/-1;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">'
          + '<span class="label" style="flex:1;min-width:180px">' + esc(tt('shop_disc_off').replace('{n}', maxd)) + '</span>'
          + '<button class="btn btn-line" onclick="goPlans(\'energy.monthly\')">' + esc(tt('pw_open_plans')) + '</button></div>';
   }
-  box.innerHTML = note + data.items.map(it => {
-    const price = it.price_rub != null ? (it.price_rub + ' ₽') : (it.price_usd + ' $');
-    const base = (it.price_rub_base && it.price_rub != null && it.price_rub_base > it.price_rub)
+  const tiles = data.items.map(it => {
+    const price = shopPackPrice(it, guest, dpct);
+    if(!price) return '';
+    const base = (!guest && it.price_rub_base && it.price_rub != null && it.price_rub_base > it.price_rub)
       ? '<del class="plx-old">' + Math.round(it.price_rub_base) + ' ₽</del>' : '';
     return `<button type="button" class="plx-pack panel" data-pack="${esc(it.id)}" onclick="pickPack(this.dataset.pack)">
       <span class="plx-pack-unit">${IC.bolt}${esc(fmtNum(it.amount))} ${esc(energyWord(it.amount))}</span>
       <span class="plx-pack-amount">${base}<span>${esc(price)}</span></span>
     </button>`;
   }).join('');
-  paintOffer(data.special_offer || S.offer);
+  if(!tiles){ shopPackError(box); return; }
+  box.innerHTML = note + tiles + (guest ? '<p class="plx-pack-hint">' + esc(tt('plx_guest_pack_hint')) + '</p>' : '');
+  box.removeAttribute('aria-busy');
+  if(!guest) paintOffer(data.special_offer || S.offer);
 }
 function paintOffer(offer){
   const box = document.getElementById('shop-offer');
