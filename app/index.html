@@ -4236,8 +4236,7 @@ const STR = {
   saved:{ru:'Сохранено',en:'Saved',es:'Guardado',fr:'Enregistré',de:'Gespeichert'},
   wait:{ru:'Минуту…',en:'One moment…',es:'Un momento…',fr:'Un instant…',de:'Einen Moment…'},
   err:{ru:'Не получилось. Попробуйте ещё раз',en:'That did not go through. Try again',es:'No funcionó. Inténtalo otra vez',fr:'Échec. Essayez encore',de:'Hat nicht geklappt. Erneut versuchen'},
-  no_energy:{ru:'Энергия закончилась — пополните запас',en:'Energy has run out — top up the reserve'},
-  premium_note:{ru:'Откроется после первого пополнения энергии',en:'Opens after your first energy purchase'}
+  no_energy:{ru:'Энергия закончилась — пополните запас',en:'Energy has run out — top up the reserve'}
 };
 
 const IC = {
@@ -5386,12 +5385,6 @@ function pendingQHtml(){
   return '<div class="hm-pend"><span class="k">' + esc(tt('hm_pend_k')) + '</span><span class="q">«' + esc(S.pendingQ) + '»</span><span class="s">' + esc(tt('hm_pend_s')) + '</span><button type="button" class="hm-pend-x" onclick="S.pendingQ=\'\';renderSpreads()" aria-label="×">×</button></div>';
 }
 
-function goSpreadCta(){
-  var mob = window.matchMedia && window.matchMedia('(max-width:900px)').matches;
-  go(mob ? 'practices' : 'spreads');
-}
-
-/* ---------- потянуть вниз = обновить ---------- */
 /* ---------- потянуть вниз = обновить ---------- */
 async function refreshCurrent(){
   var view = (typeof S !== 'undefined' && S.view) ? S.view : 'home';
@@ -6713,7 +6706,6 @@ async function renderSpreads(){
     : '';
   box.innerHTML = resume + pendingQHtml() + html;
 }
-function lockedSpread(){ toast(tt('premium_note')); go('shop'); }
 function pickSpread(id, fromPop = false, energySeed = null){
   const s = S.spreads.find(x => x.id === id);
   if(!s) return;
@@ -8219,7 +8211,6 @@ const IC_OK   = '<svg viewBox="0 0 24 24"><path d="M5 13l4.5 4.5L19 7"/></svg>';
 
 function featOf(key){ return (S.access && S.access.features ? S.access.features[key] : null) || null; }
 function featOk(key){ const f = featOf(key); return f ? !!f.allowed : true; }        /* нет данных — не ломаем старое поведение */
-function featQuota(key){ const f = featOf(key); return f && typeof f.quota_left === 'number' ? f.quota_left : null; }
 function planTitleFor(key, fallback){
   const f = featOf(key);
   return (f && f.required_plan_title) || fallback || 'PRO';
@@ -11961,17 +11952,6 @@ function qzSign(v){
   const mo = +m[2], d = +m[3];
   for(const s of QZ_SIGNS){ if(mo < s[0] || (mo === s[0] && d <= s[1])) return { name: s[2], el: s[3] }; }
   return null;
-}
-function qzCompatEcho(a){
-  const s1 = qzSign(a.mydate), s2 = qzSign(a.pdate), n = qzN(a);
-  if(!s1) return 'Даты сохранены. Карты свяжут их с тем, что происходит между вами.';
-  if(!s2) return `Ваш знак — ${s1.name}. Даже без даты рождения партнёра карты увидят, как ${n} проявляется рядом с вами.`;
-  const pair = [s1.el, s2.el].sort().join('+');
-  let t;
-  if(s1.el === s2.el) t = 'Одна стихия: вы чувствуете друг друга без слов, но и раздражаетесь из-за одного и того же.';
-  else if(pair === 'air+fire' || pair === 'earth+water') t = 'Ваши стихии питают друг друга — такие пары держатся крепче, чем кажется со стороны.';
-  else t = 'Стихии разные: притяжение сильное, но и искры неизбежны. Карты покажут, что перевесит.';
-  return `${s1.name} и ${s2.name}. ${t}`;
 }
 
 const FUNNEL_FORMS = {
