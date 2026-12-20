@@ -1512,6 +1512,9 @@ textarea.qz-in{min-height:110px;resize:vertical}
 .qz-chip.on{background:rgba(217,174,95,.18);border-color:#D9AE5F;color:#F2D49A}
 .qz-next{margin-top:18px;min-height:50px}
 .qz-skip{display:block;margin:12px auto 0;background:none;border:0;color:var(--mist);font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.qz[data-reading-depth] .qz-skip{min-height:44px;padding:4px 16px;margin-top:8px}
+.qz-intro{padding:10px 12px;border:1px solid var(--line-soft);border-radius:8px}
+.qz-phase{margin:0 0 7px;font-size:12px;color:var(--brass-pale);letter-spacing:.03em}
 .qz-card.is-echo{text-align:center;padding:26px 18px 20px;border-radius:16px;border:1px solid rgba(217,174,95,.35);background:radial-gradient(circle at 50% 0%,rgba(217,174,95,.14),rgba(18,24,41,.6) 70%)}
 .qz-email-error{color:#f4aaa6;font-size:12px;margin:5px 0 0}
 .qz-email-error:empty{display:none}
@@ -6318,11 +6321,19 @@ async function boot(){
     paintEnergy();
     var _gh = (location.hash || '').replace('#','');
     const reopenMatrixDraft = _gh === 'table' && fnCanRestoreMatrixDraft();
+    const reopenReadingDraft = _gh === 'table' && fnReadingDraftToReopen();
     if(_gh === 'subscription'){
       requireAuth({ action: 'subscription' });
       return;
     } else if(reopenMatrixDraft){
       go('matrix', true);
+    } else if(reopenReadingDraft){
+      go('spreads', true);
+      renderSpreads().then(() => {
+        if(history.state?.readingDraft !== true || S.view !== 'spreads') return;
+        if(S.spreads.some(item=>item.id === reopenReadingDraft)) pickSpread(reopenReadingDraft, true);
+        else go('spreads');
+      }).catch(() => { if(S.view === 'spreads' && history.state?.readingDraft) go('spreads'); });
     } else if(!fnDeepLink(_gh)){
       go(_gh && document.getElementById('v-' + _gh) ? _gh : 'home');
     }
@@ -6331,7 +6342,7 @@ async function boot(){
     renderShopPlans().then(() => { if(S.view === 'spreads') renderSpreads(); }).catch(() => {});
     renderSpreads();
     showYnReading();
-    if(!reopenMatrixDraft) funnelResume();
+    if(!reopenMatrixDraft && !reopenReadingDraft) funnelResume();
     return;
   }
 
@@ -6755,7 +6766,8 @@ function pickSpread(id, fromPop = false, energySeed = null){
   const s = S.spreads.find(x => x.id === id);
   if(!s) return;
   S.spread = { id, cards: s.cards_count, price: s.price, name: s.name, question: '', picked: [], energyOnly: !!energySeed,
-    compatDepth: fnUseCompatDepth(s, energySeed), matrixDepth: fnUseMatrixDepth(s, energySeed) };
+    compatDepth: fnUseCompatDepth(s, energySeed), matrixDepth: fnUseMatrixDepth(s, energySeed),
+    readingDepth: fnUsesReadingDepth(s, energySeed) };
   document.getElementById('tb-name').textContent = s.name;
   document.getElementById('tb-desc').textContent = s.description || '';
   document.getElementById('tb-cards').textContent = id === 'matrix' ? qzR('По дате рождения', 'By birth date') : s.cards_count + ' ' + cardsWord(s.cards_count);
@@ -6775,6 +6787,7 @@ function pickSpread(id, fromPop = false, energySeed = null){
   fnActions(false);
   go('table', fromPop, id);
   if(id === 'matrix' && !s._matrixFallback) fnSetMatrixDraftHistory(S.spread.matrixDepth);
+  if(S.spread.readingDepth) fnSetReadingDraftHistory(true);
 }
 function countQ(){
   const v = document.getElementById('tb-q').value;
@@ -9891,6 +9904,9 @@ async function funnelDeal(q, extra){
   if(guestEmail) body.guest_email = guestEmail;
   if(S.spread.compatDepth && extra?.compat) body.quiz_variant = 'depth_v1';
   if(S.spread.matrixDepth && extra?.compat) body.quiz_variant = 'matrix_depth_v1';
+  if(isGuest() && extra?.quizVariant === FN_READING_DEPTH_MODE && FN_READING_DEPTH_IDS.has(S.spread.id)){
+    body.quiz_variant = extra.quizVariant;
+  }
   body.req_id = fnReqId(q, picked);
 
   /* До 2 автоматических попыток на случай сетевого чиха или долгого ответа LLM */
@@ -9915,6 +9931,7 @@ async function funnelDeal(q, extra){
   if(data && data.success){
     if(extra) fnDraftClear(S.spread.id);
     if(isMx) fnSetMatrixDraftHistory(false);
+    if(extra?.quizVariant === FN_READING_DEPTH_MODE) fnSetReadingDraftHistory(false);
     S.spread.reqBase = null;
     FN.id = data.spread_id; FN.k = data.view_key; FN.q = shown; FN.picked = picked;
     FN.checkoutEmail = guestEmail;
@@ -10896,7 +10913,9 @@ async function funnelPay(plan){
   controls.forEach(control => { control.disabled = true; });
   form.setAttribute('aria-busy', 'true');
   if(FN.checkoutEmail || FN.allowStatusEmail) FN.checkoutEmail = email;
-  try{ localStorage.setItem('neo_email', email); }catch(e){}
+  if(!(isGuest() && FN_RU() && FN_READING_DEPTH_IDS.has(FN.type))){
+    try{ localStorage.setItem('neo_email', email); }catch(e){}
+  }
 
   let d;
   try{
@@ -11176,7 +11195,8 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null, energy
         FN.q = FN.q || fnShortQ(data.question);
         FN.picked = data.cards || FN.picked;
         FN.type = data.spread_type || FN.type;
-        if(FN.allowStatusEmail && !FN.checkoutEmail && FN.type === 'compat' && isGuest() && FN_RU()) FN.checkoutEmail = fnReadingEmail(data.email);
+        if(FN.allowStatusEmail && !FN.checkoutEmail && isGuest() && FN_RU() &&
+           (FN.type === 'compat' || FN_READING_DEPTH_IDS.has(FN.type))) FN.checkoutEmail = fnReadingEmail(data.email);
         FN.matrixPts = data.matrix_points || FN.matrixPts;
         FN.plans = data.plans || FN.plans;
         FN.energyCost = Number(data.energy_cost) || 0;
@@ -11288,7 +11308,7 @@ function funnelRenderPaid(d){
     try{
       localStorage.setItem('neotaro_token', d.neotaro_token);
       if(d.user) localStorage.setItem('neotaro_user', JSON.stringify(d.user));
-      if(d.email) localStorage.setItem('neo_email', d.email);
+      if(d.email && !(FN_RU() && FN_READING_DEPTH_IDS.has(FN.type))) localStorage.setItem('neo_email', d.email);
     }catch(e){}
     bridge.token = d.neotaro_token;
     if(d.user) bridge.webUser = d.user;
@@ -12649,8 +12669,149 @@ function fnUseCompatDepth(item, energySeed){
 }
 
 function fnCompatDepthDraftKey(id, sp = S.spread){
+  if(sp?.id === id && sp.readingDepth) return 'neo_form_' + id + '_reading_depth_v1';
   if(id === 'matrix' && sp?.id === id && sp.matrixDepth) return 'neo_form_matrix_depth_v1';
   return 'neo_form_' + (id === 'compat' && sp?.id === id && sp.compatDepth ? 'compat_depth_v1' : id);
+}
+
+
+/* Extended intake for the three Russian guest reading funnels only. Keep the
+   short forms for signed-in accounts/energy and all other language paths. */
+const FN_READING_DEPTH_IDS = new Set(['feelings','one-card','past-present']);
+const FN_READING_DEPTH_MODE = 'reading_depth_v1';
+const FN_READING_DEPTH_EMAIL = Object.freeze({
+  id:'_email', type:'email', opt:true,
+  q:'Хотите сохранить расклад на почту?',
+  hint:'Почта необязательна. Если купите полный расклад, пришлём его копию на этот адрес.'
+});
+function fnUsesReadingDepth(sp, energySeed){
+  return !NEO_QA && !energySeed && isGuest() && FN_RU() && FN_READING_DEPTH_IDS.has(sp?.id);
+}
+function fnRedactReadingText(value){
+  const free = String(value || '').trim().replace(/[\p{L}\p{N}._%+'-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, '[адрес скрыт]');
+  return /[\p{L}\p{N}]/u.test(free.replaceAll('[адрес скрыт]', '')) ? free : '';
+}
+function makeReadingDepthForms(){
+  const chip = ([id,label,q,...opts], chapter) => ({id,type:'chips',opt:true,label,q,opts,chapter,readingDepth:true});
+  const base = FUNNEL_FORMS;
+  const [role,name,...feelRest] = base.feelings.steps;
+  const feel = [
+    ["feel_duration","Длительность знакомства","Как давно вы знакомы?",["fresh","Меньше месяца"],["months","Несколько месяцев"],["year","Больше года"],["not_met","Ещё не знакомы"]],
+    ["feel_turn","Повод для вопроса","Почему вопрос появился именно сейчас?",["said","Запомнился разговор"],["met","После встречи"],["change","Что-то поменялось в общении"],["simmer","Давно об этом думаю"],["curiosity","Просто интересно"]],
+    ["feel_observation","Недавний поступок","Что из недавнего вы точно заметили?",["starts","Человек первым начал разговор"],["meet","Предложил(а) встретиться"],["follow","Сдержал(а) обещание"],["distance","Попросил(а) дистанцию"],["no","Конкретного примера нет"]],
+    ["feel_evidence","Источник впечатления","На чём основано ваше впечатление?",["direct","На наших разговорах и встречах"],["text","На переписке"],["others","На словах других"],["guess","Скорее на моих догадках"]],
+    ["feel_pattern","Повторяемость","Замечали такое раньше?",["once","Один раз"],["few","Несколько раз"],["regular","Часто"],["no_compare","Пока не с чем сравнить"]],
+    ["feel_talk","Прямой разговор","Что стало ясно из прямого разговора?",["same","У нас похожие ожидания"],["differ","Хотим разного"],["vague","Говорили, но ясности не стало"],["no","Не обсуждали"]],
+    ["feel_limit","Границы контакта","Есть ли граница, которую важно учитывать?",["other","Меня попросили держать дистанцию"],["own","Мне нужна дистанция"],["both","Договорились не выходить на связь"],["none","Особой договорённости нет"],["private","Не хочу говорить"]],
+    ["feel_after","Ваше ощущение","Как вам обычно после общения?",["calm","Спокойнее"],["energy","Радостнее"],["wary","Тревожнее"],["drained","Чувствую усталость"],["varies","По-разному"],["no","Пока не общались"]],
+    ["feel_need","Что важно дальше","Что для вас сейчас важнее всего?",["clarity","Понять, чего я хочу"],["open","Больше ясности в диалоге"],["steady","Более устойчивое общение"],["space","Сохранить дистанцию"]],
+    ["feel_step","Допустимый шаг","Какой шаг для вас сейчас реалистичен?",["ask","Уточнить ожидания, если это уместно"],["watch","Не спешить с выводами"],["own","Взять паузу для себя"],["no","Ничего не менять"]]
+  ].map(data => chip(data));
+  const contactStep = feel.find(st=>st.id === 'feel_step');
+  const contactOpts = contactStep.opts;
+  contactStep.opts = a => a.feel_duration !== 'not_met' && !['other','own','both','private'].includes(a.feel_limit) && a.ex_contact !== 'none'
+    ? contactOpts : contactOpts.filter(([v])=>v !== 'ask');
+
+  const [topic,question,urgency] = base.yesno.steps;
+  const [kind,...yesno] = [
+    ["yn_kind","Тип вопроса","Вы хотите решить, как поступить, или понять, чего ждать?",["action","Решить, как поступить"],["event","Понять, чего ждать"],["mixed","И то и другое"]],
+    ["yn_stage","Стадия ситуации","На каком этапе сейчас ситуация?",["idea","Пока только думаю об этом"],["ready","Готовлюсь к шагу"],["taken","Шаг уже сделан"],["waiting","Жду ответа"]],
+    ["yn_criterion","Критерий результата","По чему вы поймёте, что всё прошло хорошо?",["clarity","Получу ясный ответ"],["result","Достигну конкретного результата"],["stable","Сохраню то, что важно"],["calm","Станет спокойнее"],["unsure","Пока не знаю"]],
+    ["yn_control","От кого зависит исход","От кого больше всего зависит исход?",["me","От меня"],["other","От другого человека"],["together","От нескольких людей"],["outside","От обстоятельств"]],
+    ["yn_signal","Основание в пользу","Что уже говорит в пользу «да»?",["words","Была ясная договорённость"],["action","Уже есть конкретный шаг"],["chance","Появилась возможность"],["none","Пока ничего конкретного"]],
+    ["yn_blocker","Что мешает","Что больше всего мешает прямо сейчас?",["info","Не хватает информации"],["people","Нет согласия другого человека"],["means","Не хватает времени или средств"],["doubt","Сомневаюсь в самом выборе"],["none","Явных препятствий нет"]],
+    ["yn_reversible","Обратимость","Этот шаг можно будет отменить?",["easy","Да, без больших последствий"],["part","Только частично"],["hard","Скорее нет"],["na","Я не принимаю решение"]],
+    ["yn_downside","Что надо защитить","Что вам особенно важно не поставить под угрозу?",["money","Деньги или время"],["bond","Отношения"],["stability","Стабильность"],["boundaries","Личные границы"],["none","Заметного риска не вижу"]],
+    ["yn_wait","Цена ожидания","Что изменится, если подождать?",["easier","Могу узнать больше"],["same","Почти ничего"],["window","Возможность может исчезнуть"],["tough","Будет труднее сделать шаг"],["unsure","Пока не понимаю"]],
+    ["yn_test","Проверка перед шагом","Что можно проверить до решения?",["fact","Уточнить один факт"],["talk","Поговорить с участником"],["small","Попробовать в небольшом масштабе"],["none","Пока проверить нечего"]],
+    ["yn_fallback","Запасной вариант","Что сделаете, если ответ пока неясен?",["pause","Возьму паузу"],["alternative","Рассмотрю другой вариант"],["help","Обсужу с человеком, которому доверяю"],["stay","Оставлю всё как есть"]]
+  ].map(data => chip(data));
+  const [sphere,...pastRest] = base.ppf.steps;
+  const forecast = [
+    ["ppf_turn","Переломный момент","Что в прошлом заметнее всего изменило эту ситуацию?",["choice","Моё решение"],["event","Неожиданное событие"],["people","Разговор или поступок другого"],["gradual","Изменения копились постепенно"],["none","Одного момента не выделю"]],
+    ["ppf_response","Что вы тогда сделали","Как вы тогда ответили на перемены?",["act","Начал(а) действовать сразу"],["wait","Сначала подождал(а)"],["ask","Попросил(а) поддержки"],["leave","Решил(а) отойти"],["same","Не менял(а) подход"]],
+    ["ppf_lesson","Что удалось понять","Что лучше всего показал прошлый опыт?",["helps","Что реально помогало"],["repeats","Где я повторяюсь"],["limits","Где моя ответственность заканчивается"],["needs","Что мне важно сохранить"],["unsure","Пока трудно выделить"]],
+    ["ppf_signal","Заметный признак сегодня","Что сейчас вы видите яснее всего?",["movement","Есть конкретный сдвиг"],["stuck","Мало меняется"],["options","Появилось несколько вариантов"],["uncertain","Много неопределённости"],["mixed","Есть разные признаки"]],
+    ["ppf_momentum","Темп изменений","Как ситуация меняется в последнее время?",["fast","Быстро"],["slow","Постепенно"],["onoff","То вперёд, то назад"],["still","Почти не меняется"]],
+    ["ppf_resource","Что уже помогает","На что вы сейчас можете опереться?",["person","На поддержку людей"],["skill","На опыт или навык"],["plan","На конкретный план"],["time","На время и паузу"],["none","Пока не вижу опоры"]],
+    ["ppf_barrier","Что тормозит","Что сильнее всего тормозит?",["info","Не хватает ясной информации"],["assets","Не хватает времени или сил"],["others","Решение зависит не только от меня"],["priorities","Трудно выбрать приоритет"],["none","Особых препятствий нет"]],
+    ["ppf_horizon","Горизонт разбора","На какой срок вам полезнее посмотреть?",["weeks","Ближайшие недели"],["quarter","Ближайшие 2–3 месяца"],["half","Около полугода"],["no_date","Без привязки к сроку"]],
+    ["ppf_desired","Какого изменения хотите","Что вы хотите изменить за это время?",["clarity","Понять, куда двигаться"],["relief","Снизить напряжение"],["grow","Сделать конкретный шаг"],["preserve","Сохранить то, что уже работает"],["accept","Принять то, что от меня не зависит"]],
+    ["ppf_indicator","Признак прогресса","Как вы заметите, что дело сдвинулось?",["answer","Появится ясный ответ"],["action","Сделаю первый шаг"],["change","Что-то изменится в повседневности"],["calm","Станет спокойнее"],["unsure","Пока не знаю"]],
+    ["ppf_step","Ближайшее действие","Какой следующий шаг вам по силам?",["learn","Собрать недостающую информацию"],["small","Попробовать небольшое действие"],["talk","Обсудить ситуацию"],["pause","Дать себе время"],["watch","Пока наблюдать"]]
+  ].map((data,i) => chip(data, i < 3 ? 'Прошлое' : i < 7 ? 'Настоящее' : 'Будущее'));
+  const horizon = a => ({
+    weeks:'Как может развиваться эта ситуация в ближайшие недели?',
+    quarter:'Как может развиваться эта ситуация в ближайшие 2–3 месяца?',
+    half:'Как может развиваться эта ситуация в ближайшие полгода?'
+  }[a.ppf_horizon] || 'Как может развиваться эта ситуация дальше?');
+  const pastQ = pastRest.at(-1);
+  const extended = (form,steps,display=form.display) => ({
+    ...form, ver:1, readingDepth:true, variant:FN_READING_DEPTH_MODE, display,
+    steps:[...steps,FN_READING_DEPTH_EMAIL]
+  });
+  return {
+    feelings:extended(base.feelings,[
+      {...role,hint:''},...feelRest.slice(0,-1).map(st => st.id === 'c_signs'
+        ? {...st,opts:[...st.opts,['not_met','Пока почти не общались']]} : st),...feel,
+      {...name,need:false,opt:true,readingDepth:true,q:'Как назвать этого человека в раскладе?',
+        hint:'Можно указать имя или псевдоним. Фамилия и контакты не нужны.',ph:'Имя или псевдоним'},
+      {...feelRest.at(-1),readingDepth:true,q:'Какой вопрос о чувствах вы хотите задать?',
+        hint:'Можно пропустить. Не указывайте контакты.',ph:'Например, что может означать эта перемена в общении?'}
+    ], () => 'Что поступки этого человека могут говорить о чувствах ко мне?'),
+    yesno:extended(base.yesno,[
+      topic,kind,{...question,readingDepth:true,sugg:a=>({
+        love:['Будем ли мы вместе?', 'Стоит ли мне сделать первый шаг?', 'Есть ли у нас будущее?'],
+        work:['Стоит ли мне менять работу?', 'Получу ли я эту должность?', 'Стоит ли просить повышение?'],
+        money:['Достаточно ли у меня информации для решения?', 'Нужно ли уточнить условия до решения?'],
+        move:['Стоит ли мне переезжать?', 'Нужно ли уточнить условия поездки?'],
+        choice:['Правильное ли это решение?', 'Стоит ли соглашаться?', 'Стоит ли ждать?']
+      }[a.topic] || [])},urgency,...yesno
+    ]),
+    ppf:extended(base.ppf,[
+      {...sphere,hint:''},...pastRest.slice(0,-1),...forecast,
+      {...pastQ,readingDepth:true,sugg:a=>[horizon(a),...(pastQ.sugg(a)||[]).filter(q=>!q.includes('ближайшие месяцы')).slice(0,2)]}
+    ],horizon)
+  };
+}
+const FN_READING_DEPTH_FORMS = makeReadingDepthForms();
+
+function fnDepthBeforePick(st,a,next){
+  if(a[st.id] == null || a[st.id] === '' || a[st.id] === next) return;
+  if(st.id === 'role_pick'){
+    for(const k of Object.keys(a)){
+      if(k.startsWith('feel_') || ['ex_contact','ex_want','p_worry','c_signs','x_what','q','name'].includes(k)) delete a[k];
+    }
+  }else if(st.id === 'sphere'){
+    for(const k of Object.keys(a)){
+      if(k.startsWith('ppf_') || ['l_status','w_now','m_now','fm_state','s_feel','q'].includes(k)) delete a[k];
+    }
+  }else if(st.id === 'topic'){
+    for(const k of Object.keys(a)) if(k.startsWith('yn_') || ['q','urgency'].includes(k)) delete a[k];
+  }else if(st.id === 'feel_limit' || st.id === 'feel_duration' || st.id === 'ex_contact'){
+    delete a.feel_step;
+  }
+}
+
+function fnSetReadingDraftHistory(active){
+  const state = history.state;
+  if(state?.v !== 'table' || !FN_READING_DEPTH_IDS.has(state.tableType) || !!state.readingDraft === !!active) return;
+  try{
+    const next = {...state};
+    if(active) next.readingDraft = true;
+    else delete next.readingDraft;
+    history.replaceState(next, '', location.href);
+  }catch(e){}
+}
+function fnReadingDraftToReopen(){
+  const state = history.state, id = state?.tableType;
+  if(state?.v !== 'table' || state.readingDraft !== true || !fnUsesReadingDepth({id})) return '';
+  const params = new URLSearchParams(location.search);
+  if(['paid_spread','resume_spread','use_energy','card_binding','k'].some(k=>params.has(k)) || fnPendingCheckouts().length) return '';
+  const d = fnDraftLoad(id,{id,readingDepth:true});
+  const form = FN_READING_DEPTH_FORMS[FUNNEL_FORM_IDS[id]];
+  return form && d.v === form.ver && Number.isInteger(d.i) && form.steps[d.i] &&
+    d.a && typeof d.a === 'object' && !Array.isArray(d.a) ? id : '';
 }
 
 const FN_QUIZ_EMAIL = Object.freeze({
@@ -12664,6 +12825,7 @@ function fnReadingEmail(value){
 }
 function fnFormFor(sp){
   const key = fnFormKey(sp);
+  if(sp?.readingDepth && isGuest() && FN_RU() && FN_READING_DEPTH_FORMS[key]) return FN_READING_DEPTH_FORMS[key];
   const form = key === 'matrix' && sp?.matrixDepth ? FN_MATRIX_DEPTH_FORM
     : key === 'compat' && sp?.compatDepth ? FN_COMPAT_DEPTH_FORM
     : (key && FUNNEL_FORMS[key]) || null;
@@ -12688,7 +12850,9 @@ function fnDraftLoad(id, sp = S.spread){ try{ return JSON.parse(localStorage.get
 function fnDraftSave(id, d, sp = S.spread){ try{ localStorage.setItem(fnCompatDepthDraftKey(id, sp), JSON.stringify(d)); }catch(e){} }
 function fnDraftClear(id){
   try{
-    localStorage.removeItem(fnCompatDepthDraftKey(id));
+    // Keep an empty version marker so a finished intake doesn't reimport a short draft.
+    if(S.spread?.readingDepth) fnDraftSave(id,{v:1,a:{},i:-1,hist:[]});
+    else localStorage.removeItem(fnCompatDepthDraftKey(id));
     // Once the long quiz is finished, never import the previous short answers again.
     if(id === 'compat' && S.spread?.compatDepth) localStorage.removeItem('neo_form_compat');
   }catch(e){}
@@ -12864,10 +13028,11 @@ function qzHuman(st, a){
     const os = qzOpts(st, a);
     return (Array.isArray(v) ? v : [v]).map(x => { const o = os.find(o => o.v === x); return o ? o.l : String(x); }).join(', ');
   }
-  return String(v).trim();
+  return st.readingDepth ? fnRedactReadingText(v) : String(v).trim();
 }
 function qzValid(st, a){
-  if(st.type === 'email') return !!fnReadingEmail(a[st.id]);
+  if(st.type === 'email') return (st.opt && !String(a[st.id] || '').trim()) || !!fnReadingEmail(a[st.id]);
+  if(st.readingDepth && st.type === 'chips') return !a[st.id] || qzOpts(st,a).some(o=>o.v === a[st.id]);
   if(st.mx && st.type === 'chips') return qzOpts(st,a).some(o=>o.v === a[st.id]);
   if(st.mx && st.type === 'multi'){
     const vals = a[st.id], opts = qzOpts(st,a);
@@ -12888,6 +13053,9 @@ function qzSave(){
   if(!S.spread) return;
   const f = qzForm();
   const { _email, ...answers } = QZ.a;
+  if(f?.readingDepth){
+    for(const k of ['name','q','context']) if(k in answers) answers[k] = fnRedactReadingText(answers[k]);
+  }
   fnDraftSave(S.spread.id, { v: (f && f.ver) || 2, a: answers, i: QZ.i, hist: QZ.hist });
 }
 function qzStep(){ const f = qzForm(); return f ? f.steps[QZ.i] : null; }
@@ -12919,6 +13087,14 @@ function fnRenderForm(prefill, energySeed = null){
   if(deal) deal.style.display = 'none';
   const needVer = form.ver || 2;
   let d = energySeed ? { v:needVer, a:energySeed, i:-1, hist:[] } : (fnDraftLoad(S.spread.id) || {});
+  if(form.readingDepth && (!d.a || d.v !== needVer)){
+    const legacy = fnDraftLoad(S.spread.id, null);
+    const a = {};
+    for(const k of ['role_pick','role','gender','name','sphere','topic','q','urgency','l_status','w_now','m_now','fm_state','s_feel','ex_contact','ex_want','p_worry','c_signs','x_what']){
+      if(typeof legacy.a?.[k] === 'string') a[k] = legacy.a[k];
+    }
+    d = {v:needVer,a,i:-1,hist:[]};
+  }
   if(form.matrixDepth){
     if(d.v !== needVer || !d.a || typeof d.a !== 'object' || Array.isArray(d.a)){
       // Prefill only the date. A saved legacy question must not silently become
@@ -13010,17 +13186,26 @@ function qzRender(){
   let pos = asked.indexOf(st);
   if(pos < 0) pos = asked.filter(s => steps.indexOf(s) < QZ.i).length;
   const emailStep = st.type === 'email';
-  const pct = emailStep ? 100 : Math.max(8, Math.round(pos / Math.max(asked.length, 1) * 100));
+  // Before the first answer these branches are not yet in `asked`, but
+  // the visitor should still see the length of the path they are choosing.
+  const undecidedFeelings = form.readingDepth && S.spread?.id === 'feelings' && !a.role;
+  const undecidedPpf = form.readingDepth && S.spread?.id === 'past-present' && !a.sphere;
+  const count = undecidedFeelings ? '15–16' : undecidedPpf ? '15' : asked.length;
+  const pct = emailStep ? 100 : Math.max(8, Math.round(pos / Math.max(undecidedFeelings || undecidedPpf ? 15 : asked.length, 1) * 100));
   const last = qzNextIdx(steps, QZ.i) === -1;
-  const nextTx = emailStep ? 'Показать расклад →' : form.matrixDepth ? (last ? 'Показать мою матрицу' : 'Продолжить')
+  const nextTx = emailStep ? (st.opt ? 'Перейти к раскладу' : 'Показать расклад →') : form.matrixDepth ? (last ? 'Показать мою матрицу' : 'Продолжить')
     : form.matrix ? qzR('Рассчитать матрицу', 'Calculate my matrix')
     : last ? tt('table_deal') : (st.type === 'echo' ? qzR('Продолжить', 'Continue') : qzR('Далее', 'Next'));
 
-  let html = `<div class="qz" data-step="${esc(st.id)}">`;
+  let html = `<div class="qz" data-step="${esc(st.id)}"${form.readingDepth ? ' data-reading-depth="true"' : ''}>`;
   html += `<div class="qz-top"><span></span>` +
-    `<span class="qz-count">${emailStep ? 'Последний шаг перед раскладом' : st.type === 'echo' ? '✦' : esc((ru ? 'Вопрос ' : 'Question ') + (pos + 1) + (ru ? ' из ' : ' of ') + asked.length)}</span></div>`;
+    `<span class="qz-count">${emailStep ? (st.opt ? 'Последний шаг · необязательно' : 'Последний шаг перед раскладом') : st.type === 'echo' ? '✦' : esc((ru ? 'Вопрос ' : 'Question ') + (pos + 1) + (ru ? ' из ' : ' of ') + count)}</span></div>`;
   html += `<div class="qz-bar"><i style="width:${pct}%"></i></div>`;
-  if(a.q && st.id !== 'q' && !emailStep){
+  if(form.readingDepth && pos === 0){
+    html += '<p class="qz-h qz-intro">Дополнительные вопросы можно пропустить. Если доступен бесплатный фрагмент, покажем его перед покупкой. Полный расклад можно купить отдельно.</p>';
+  }
+  if(st.chapter) html += `<p class="qz-phase">${esc(st.chapter)}</p>`;
+  if(a.q && st.id !== 'q' && !emailStep && (!form.readingDepth || (pos > 0 && pos < 4))){
     html += `<p class="qz-h">${esc(qzR('Ваш вопрос', 'Your question'))}: ${esc(a.q)}</p>`;
   }
   html += `<div class="qz-card${st.type === 'echo' ? ' is-echo' : ''}">`;
@@ -13029,11 +13214,12 @@ function qzRender(){
     html += `<p class="qz-q">${esc(st.q)}</p><p id="qz-email-hint" class="qz-h">${esc(st.hint)}</p>
       <label class="qz-dlbl" for="qz-in">Электронная почта</label>
       <input class="field qz-in" id="qz-in" type="email" inputmode="email" autocomplete="email" autocapitalize="off"
-        spellcheck="false" maxlength="254" aria-describedby="qz-email-hint qz-email-error" required placeholder="you@example.com"
+        spellcheck="false" maxlength="254" aria-describedby="qz-email-hint qz-email-error" ${st.opt ? '' : 'required'} placeholder="you@example.com"
         value="${esc(a[st.id] || '')}" oninput="qzInput(this.value);this.removeAttribute('aria-invalid');document.getElementById('qz-email-error').textContent=''"
         onkeydown="if(event.key==='Enter'){event.preventDefault();qzNext()}">
       <p id="qz-email-error" class="qz-email-error" role="status"></p>
-      <button type="button" class="btn btn-brass btn-wide qz-next" onclick="qzNext()">${esc(nextTx)}</button>`;
+      <button type="button" class="btn btn-brass btn-wide qz-next" onclick="qzNext()">${esc(nextTx)}</button>
+      ${st.opt ? '<button type="button" class="qz-skip" onclick="qzSkip()">Продолжить без email</button>' : ''}`;
   } else if(st.type === 'echo'){
     html += `<div class="qz-echo-mark" aria-hidden="true">✦</div><p class="qz-echo">${esc(qzVal(st.text, a))}</p>`;
     html += `<button type="button" class="btn btn-brass btn-wide qz-next" onclick="qzNext()">${esc(nextTx)}</button>`;
@@ -13083,7 +13269,7 @@ function qzRender(){
     if(st.type !== 'chips' || last){
       html += `<button type="button" class="btn btn-brass btn-wide qz-next" ${st.type === 'pair_dates' ? 'id="qz-pair-next"' : ''} onclick="qzNext()">${esc(st.type === 'pair_dates' ? qzPairDatesActionText() : nextTx)}</button>`;
     }
-    if(st.opt && st.type !== 'chips'){
+    if(st.opt && (st.type !== 'chips' || form.readingDepth)){
       html += `<button type="button" class="qz-skip" onclick="qzSkip()">${esc(last ? qzR('Разложить без этого', 'Skip and deal') : qzR('Пропустить', 'Skip'))}</button>`;
     }
   }
@@ -13110,12 +13296,13 @@ function qzPick(k){
     return;
   }
   if(st.mx) fnMatrixChoose(st,QZ.a,o.v);
+  if(form.readingDepth) fnDepthBeforePick(st,QZ.a,o.v);
   QZ.a[st.id] = o.v;
   if(typeof st.after === 'function'){ try{ st.after(QZ.a); }catch(e){} }
   qzSave(); qzRender();
   if(qzNextIdx(form.steps, QZ.i) !== -1){
     const at = QZ.i, source = S.spread;
-    setTimeout(() => { if(S.spread === source && QZ.i === at && (!st.mx || QZ.a[st.id] === o.v)) qzAdvance(); }, 220);
+    setTimeout(() => { if(S.spread === source && QZ.i === at && (!form.readingDepth || S.view === 'table') && (!(st.mx || form.readingDepth) || QZ.a[st.id] === o.v)) qzAdvance(); }, 220);
   }
 }
 function qzInput(v){ const st = qzStep(); if(!st) return; QZ.a[st.id] = v; qzSave(); }
@@ -13128,8 +13315,8 @@ function qzSugg(k){
   qzSave();
   qzRender();
   try{ bridge.haptic(); }catch(e){}
-  const at = QZ.i;
-  setTimeout(() => { if(QZ.i === at) qzAdvance(); }, 220);
+  const at = QZ.i, source = S.spread;
+  setTimeout(() => { if(S.spread === source && QZ.i === at && (!form.readingDepth || (S.view === 'table' && QZ.a[st.id] === s))) qzAdvance(); }, 220);
 }
 function qzShake(){
   const c = document.querySelector('#tb-form .qz-card');
@@ -13183,7 +13370,13 @@ function qzAdvance(){
   }
   QZ.hist.push(QZ.i); QZ.i = j;
   qzSave(); qzRender();
-  if(window.neoGoal) neoGoal('quiz_step', { spread: (S.spread && S.spread.id) || '', step: form.steps[j].id });
+  if(window.neoGoal){
+    neoGoal('quiz_step', { spread: spread?.id || '', step: form.steps[j].id });
+    if(form.readingDepth && form.steps[j].type === 'email' && spread && !spread._qEmailSent){
+      spread._qEmailSent = true;
+      neoGoal('quiz_before_email', { spread: spread.id });
+    }
+  }
   qzScrollTop();
 }
 function qzBack(){
@@ -13272,14 +13465,20 @@ function fnCollect(form){
     const lbl = String(qzVal(st.label, a));
     if(st.id === 'gender') hasGenderLabel = true;
     if(form.matrixDepth) details.push({k:st.id,label:lbl,value:st.id === 'birth' ? hv.split('-').reverse().join('.') : hv});
+    else if(form.readingDepth) details.push({ id:st.id, label:lbl, value:hv });
     else details.push({ label: lbl, value: hv });
     if(st.subject) subject = hv.split(/[,;]/).pop().trim();
     if(st.display) display = hv;
   }
   if(!form.matrixDepth && !hasGenderLabel && (a.gender === 'm' || a.gender === 'f')){
-    details.push({ label: 'О ком расклад', value: a.gender === 'f' ? 'О женщине' : 'О мужчине' });
+    details.push({ ...(form.readingDepth ? {id:'gender'} : {}), label: 'О ком расклад', value: a.gender === 'f' ? 'О женщине' : 'О мужчине' });
   }
   if(!display && typeof form.display === 'function') display = form.display(a);
+  if(form.readingDepth){
+    const qIndex = details.findIndex(item=>item.id === 'q');
+    const main = qIndex >= 0 ? details.splice(qIndex,1)[0] : { id:'q',label:'Главный вопрос к картам',value:display };
+    details.unshift(main);
+  }
   let compat = null;
   if(form.compat){
     compat = {
@@ -13293,7 +13492,8 @@ function fnCollect(form){
     details.push({ label: qzR('Вопрос или ситуация', 'Question or situation'), value: String(a.context).trim().slice(0, 500) });
   }
   const question = details.map(x => x.label + ': ' + x.value).join('\n');
-  return { ok: true, details, subject, display: display || (details[0] && details[0].value) || '', question, compat, guestEmail };
+  return { ok: true, details, subject, display: display || (details[0] && details[0].value) || '', question, compat, guestEmail,
+    ...(form.readingDepth ? {quizVariant:form.variant} : {}) };
 }
 /* === NEO-QUIZ:END === */
 
