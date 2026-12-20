@@ -1800,81 +1800,121 @@ html[data-theme="dawn"] .fn-lift{background:radial-gradient(120% 90% at 50% 30%,
 .nk-plan li{font-family:var(--sans);font-size:12.5px;color:#C9CBD8;line-height:1.5;padding-left:15px;position:relative}
 .nk-plan li:before{content:"";position:absolute;left:0;top:7px;width:5px;height:5px;background:var(--brass);transform:rotate(45deg)}
 .nk-plan .btn{margin-top:auto}
-/* ====== Экран тарифов: спокойная люксовая подача ====== */
+/* Тарифы и энергия: сравнение Плюс / Про в родной теме приложения */
+#v-shop{max-width:820px;margin-inline:auto}
+.plx-hero,.plx-energy-head{text-align:center}
+.plx-hero .eyebrow{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:12px}
+.plx-hero .eyebrow::before,.plx-hero .eyebrow::after{content:'';width:27px;height:1px;background:var(--line)}
+.plx-hero .sub,.plx-energy-head .sub{max-width:52ch;margin:10px auto 0}
 .plx{margin-top:8px}
-.plx-per{display:flex;justify-content:center;margin:28px 0 24px}
-.plx-seg{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--ink-900)}
-.plx-seg button{font-family:var(--sans);font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:var(--mist);
-  background:transparent;border:0;border-radius:999px;padding:10px 20px;cursor:pointer;transition:color .2s,background .2s;white-space:nowrap}
-.plx-seg button.on{background:linear-gradient(140deg,var(--brass-pale),#C0913F);color:#0B0F1E}
-.plx-seg .save{margin-left:8px;font-family:var(--sans);font-size:10px;letter-spacing:.06em;color:var(--brass)}
-.plx-seg button.on .save{color:#0B0F1E;opacity:.75}
-
-.plx-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;max-width:820px;margin:0 auto}
-.plx-card{position:relative;display:flex;flex-direction:column;gap:15px;padding:34px 30px 28px;
-  border:1px solid var(--line-soft);background:linear-gradient(180deg,var(--ink-850),var(--ink-900))}
-.plx-card.best{border-color:rgba(217,174,95,.5);background:linear-gradient(180deg,#131a2f,var(--ink-900));
-  box-shadow:0 24px 60px -28px rgba(217,174,95,.3)}
-.plx-ribbon{position:absolute;top:0;right:26px;transform:translateY(-50%);
-  font-family:var(--sans);font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:#0B0F1E;
-  background:linear-gradient(140deg,var(--brass-pale),#C0913F);padding:5px 12px}
-.plx-name{font-family:var(--serif);font-size:25px;color:var(--ivory);letter-spacing:.01em}
-.plx-price{display:flex;align-items:baseline;gap:7px;margin-top:2px}
-.plx-price .num{font-family:var(--serif);font-size:46px;line-height:1;color:var(--brass-bright)}
-.plx-price .cur{font-family:var(--serif);font-size:24px;color:var(--brass)}
-.plx-price .per{font-family:var(--sans);font-size:12px;color:var(--mist);letter-spacing:.04em}
-.plx-old{font-family:var(--sans);font-size:14px;color:var(--mist);text-decoration:line-through;
-  text-decoration-color:rgba(217,174,95,.7);align-self:flex-end;padding-bottom:9px;margin-right:2px}
-.plx-save{display:inline-block;align-self:flex-start;font-family:var(--sans);font-size:10px;letter-spacing:.14em;text-transform:uppercase;
-  color:var(--brass);border:1px solid var(--line);padding:4px 9px;margin-top:4px}
-.plx-bill{font-family:var(--sans);font-size:12px;color:var(--mist);line-height:1.5;min-height:18px}
-.plx-hl{list-style:none;margin:6px 0 0;padding:18px 0 0;border-top:1px solid var(--line-soft);display:grid;gap:9px}
-.plx-hl li{font-family:var(--sans);font-size:12.5px;color:#C9CBD8;line-height:1.5;padding-left:16px;position:relative}
-.plx-hl li:before{content:"";position:absolute;left:0;top:7px;width:5px;height:5px;background:var(--brass);transform:rotate(45deg)}
-.plx-card .btn{margin-top:auto}
-.plx-current{margin-top:auto;text-align:center;font-family:var(--sans);font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;
-  color:var(--brass);border:1px solid var(--line);padding:13px}
-
-/* Сравнение */
-.plx-cmp{max-width:820px;margin:44px auto 0}
-.plx-cmp-title{font-family:var(--serif);font-size:22px;color:var(--ivory);text-align:center}
-.plx-cmp-sub{font-family:var(--sans);font-size:12px;color:var(--mist);text-align:center;margin-top:6px}
-.plx-cmp-scroll{margin-top:20px;overflow-x:auto}
-.plx-cmp-table{min-width:560px}
-.plx-cmp-r{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,96px);align-items:center;gap:10px;
-  padding:12px 2px;border-bottom:1px solid var(--line-soft)}
-.plx-cmp-h{border-bottom:1px solid var(--line);padding-bottom:14px}
-.plx-cmp-h span{font-family:var(--sans);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--mist);text-align:center}
-.plx-cmp-h span.pl{color:var(--ivory)}
-.plx-cmp-h span.best{color:var(--brass-bright)}
-.plx-cmp-g{font-family:var(--sans);font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--brass);
-  padding:22px 2px 6px;display:flex;align-items:center;gap:9px}
-.plx-cmp-g i{font-style:normal;opacity:.85}
-.plx-cmp-g:after{content:"";flex:1;height:1px;background:var(--line-soft)}
-.plx-cmp-t{font-family:var(--sans);font-size:13px;color:#C9CBD8;line-height:1.5}
-.plx-cmp-c{display:flex;justify-content:center;align-items:center;font-family:var(--sans);font-size:11px;color:var(--mist);line-height:1.35;text-align:center}
-.plx-cmp-c svg{width:15px;height:15px;stroke:var(--brass-bright);fill:none;stroke-width:1.8}
-.plx-cmp-c.no{color:#4A5270}
-.plx-note{max-width:820px;margin:22px auto 0;font-family:var(--sans);font-size:12px;color:var(--mist);
-  line-height:1.7;text-align:center}
-
-/* Раздел энергии под тарифами */
-.plx-divider{max-width:820px;margin:52px auto 0;display:flex;align-items:center;gap:16px}
-.plx-divider:before,.plx-divider:after{content:"";flex:1;height:1px;background:var(--line-soft)}
-.plx-divider span{font-family:var(--serif);font-size:15px;color:var(--brass);opacity:.9}
-
-@media(max-width:640px){
-  .plx-cards{grid-template-columns:1fr;gap:14px}
-  .plx-card{padding:26px 22px 22px}
-  .plx-price .num{font-size:40px}
-  .plx-cmp-scroll{overflow-x:visible}
-  .plx-cmp-table{min-width:0}
-  .plx-cmp-r{grid-template-columns:minmax(0,1fr) repeat(3,52px);gap:5px;padding:11px 0}
-  .plx-cmp-h span{font-size:8px;letter-spacing:.1em}
-  .plx-cmp-t{font-size:12px}
-  .plx-cmp-c{font-size:9px;line-height:1.25}
-  .plx-cmp-c svg{width:13px;height:13px}
-  .plx-cmp-g{font-size:9px;letter-spacing:.14em}
+.plx-per{display:flex;justify-content:center;margin:24px 0 19px}
+.plx-seg{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--ink-900)}
+.plx-seg button{min-width:100px;min-height:38px;padding:8px 19px;border-radius:999px;font:700 11px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.11em;color:var(--mist)}
+.plx-seg button.on{background:linear-gradient(140deg,var(--brass-pale),#C0913F);color:#110C04}
+.plx-seg button:not(.on):hover{color:var(--brass-pale)}
+.plx-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.plx-card{display:flex;flex-direction:column;min-width:0;padding:24px;border:1px solid var(--line-soft);border-radius:16px;background:linear-gradient(160deg,var(--ink-850),var(--ink-900))}
+.plx-card.best{border-color:var(--line);background:radial-gradient(ellipse at 98% -27%,rgba(217,174,95,.13),transparent 64%),linear-gradient(160deg,var(--ink-800),var(--ink-900));box-shadow:0 20px 60px -45px rgba(217,174,95,.52)}
+html[data-theme="obsidian"] .plx-card.best{border-color:rgba(230,188,102,.46);background:radial-gradient(ellipse at 98% -27%,rgba(230,188,102,.13),transparent 64%),linear-gradient(160deg,#111218,#050608)}
+html[data-theme="dawn"] .plx-card.best{background:linear-gradient(160deg,#FFFCF4,#F4E8CB)}
+html[data-theme="dawn"] .plx-seg button.on{background:linear-gradient(140deg,#B98829,#80550D);color:#FFF8E6}
+.plx-head{display:flex;align-items:center;gap:12px}
+.plx-mark{display:grid;place-items:center;flex:none;width:39px;height:39px;border-radius:9px;border:1px solid var(--line-soft);color:var(--brass);background:rgba(217,174,95,.05)}
+.plx-mark .ic{width:24px;height:24px;stroke-width:1.07}
+.plx-head .h2{color:var(--ivory);overflow-wrap:anywhere}
+.plx-head .sub{font-size:12px;margin-top:3px}
+.plx-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:17px 0 14px}
+.plx-total{color:var(--brass-bright);font:400 33px/1.08 var(--serif);font-variant-numeric:lining-nums tabular-nums;white-space:nowrap}
+.plx-total .cur{color:var(--brass);font-size:.64em}
+.plx-bill{color:var(--mist);font-size:12px;line-height:1.35}
+.plx-old{color:var(--mist);text-decoration:line-through;text-decoration-color:var(--brass)}
+.plx-hl{list-style:none;padding:13px 0 16px;border-top:1px solid var(--line-soft);display:grid;gap:7px;flex:1;align-content:start}
+.plx-hl li{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.4;color:var(--ivory)}
+.plx-hl li .ic{width:15px;height:15px;margin-top:1px;color:var(--brass)}
+.plx-hl .plx-energy-month{color:var(--brass-pale);font-weight:700}
+.plx-card .btn{min-height:44px;margin-top:auto;text-align:center;padding:6px 12px}
+.plx-current{margin-top:auto;display:grid;place-items:center;min-height:44px;border:1px solid var(--line);border-radius:999px;color:var(--brass-pale);text-align:center;font-size:12px}
+.plx-terms{grid-column:1/-1;text-align:center;color:var(--mist);font-size:11.5px}
+.plx-terms a,.plx-energy-foot a{text-decoration:underline;text-underline-offset:3px}
+.plx-cmp{margin:23px 0 0}
+.plx-cmp-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.plx-diff{display:inline-flex;align-items:center;gap:8px;color:var(--mist);min-height:40px;font:700 11px/1.25 var(--sans);text-align:left}
+.plx-diff-mark{flex:none;width:28px;height:17px;border-radius:20px;position:relative;border:1px solid var(--line);background:var(--ink-900)}
+.plx-diff-mark::after{content:'';position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:100%;background:var(--mist);transition:transform .18s}
+.plx-diff[aria-checked=true]{color:var(--brass-pale)}
+.plx-diff[aria-checked=true] .plx-diff-mark::after{transform:translateX(11px);background:var(--brass)}
+.plx-table-frame{border:1px solid var(--line-soft);border-radius:12px;overflow:hidden;background:var(--ink-900)}
+.plx-table{border-collapse:collapse;table-layout:fixed;width:100%;text-align:left}
+.plx-table th,.plx-table td{font:400 12.5px/1.4 var(--sans);vertical-align:middle;border-bottom:1px solid var(--line-soft);padding:10px 15px;overflow-wrap:anywhere}
+.plx-table thead th{font:400 10px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;background:rgba(147,160,192,.07);color:var(--brass-pale)}
+.plx-table thead th:first-child{width:42%;color:var(--mist)}
+.plx-table thead th.plx-best,.plx-table td.plx-best{background-color:rgba(217,174,95,.052);color:var(--brass-pale)}
+.plx-table tbody th{color:var(--ivory);font-weight:700}
+.plx-table td{color:var(--mist)}
+.plx-table tr:last-child>*{border-bottom:0}
+.plx-table .plx-compare-group th{color:var(--brass-pale);font:400 10px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;background:rgba(217,174,95,.055)}
+.plx-row-key,.plx-value{display:flex;align-items:flex-start;gap:6px}
+.plx-row-key .ic,.plx-value .ic{width:15px;height:15px;flex:none;margin-top:1px;color:var(--brass)}
+.plx-value .ic{width:13px;height:13px}
+.plx-cmp-no-diff{padding:10px 14px;color:var(--mist);font-size:12px}
+.plx-full{margin-top:9px}
+.plx-full summary{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--brass-pale);min-height:39px;padding:6px 3px;cursor:pointer;font-size:12px;list-style:none}
+.plx-full summary::-webkit-details-marker{display:none}
+.plx-full summary::after{content:'+';font-size:18px;font-weight:400}
+.plx-full[open] summary::after{content:'−'}
+.plx-full .plx-table thead th:first-child{width:43%}
+.plx-divider{margin:25px auto 16px;display:flex;align-items:center;gap:15px}
+.plx-divider::before,.plx-divider::after{content:"";flex:1;height:1px;background:var(--line-soft)}
+.plx-divider span{color:var(--brass)}
+.plx-energy-head .eyebrow{margin-bottom:7px}
+.plx-energy-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:13px}
+#shop-offer:not(:empty){margin-top:16px}
+.plx-pack{display:flex;align-items:center;text-align:left;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;padding:9px 10px;min-height:53px;color:var(--ivory);border-radius:12px}
+.plx-pack:hover{border-color:var(--line)}
+.plx-pack-unit,.plx-pack-amount{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;line-height:1.25}
+.plx-pack-unit .ic{width:14px;height:14px;color:var(--brass)}
+.plx-pack-amount{color:var(--brass-pale);gap:3px 6px;flex-wrap:wrap;font-weight:400}
+.plx-pack-amount .plx-old{font-size:10px}
+.plx-energy-foot{margin:13px auto 0;text-align:center;line-height:1.55;color:var(--mist);font-size:11px}
+@media(max-width:680px){
+  .plx-hero .eyebrow{font-size:9.5px;gap:9px;margin-bottom:9px}
+  .plx-hero .eyebrow::before,.plx-hero .eyebrow::after{width:18px}
+  .plx-hero .sub,.plx-energy-head .sub{font-size:12px;margin-top:8px}
+  .plx-per{margin:17px 0 13px}
+  .plx-seg button{min-width:92px;min-height:34px;padding-inline:12px;font-size:10px}
+  .plx-cards{gap:9px}
+  .plx-card{padding:13px 11px;border-radius:13px}
+  .plx-head{gap:7px;min-height:32px}
+  .plx-head .h2{font-size:22px}
+  .plx-head .sub{display:none}
+  .plx-mark{width:29px;height:29px;border-radius:7px}
+  .plx-mark .ic{width:18px;height:18px}
+  .plx-price{display:grid;gap:2px;margin:11px 0 9px}
+  .plx-total{font-size:26px}
+  .plx-bill{font-size:10px}
+  .plx-hl{padding:10px 0 12px;gap:5px}
+  .plx-hl li{gap:5px;font-size:11.5px;line-height:1.35}
+  .plx-hl li .ic{width:12px;height:12px}
+  .plx-card .btn{min-height:41px;padding:6px;font-size:11px;gap:3px}
+  .plx-cmp{margin-top:17px}
+  .plx-cmp-head{margin-bottom:6px}
+  .plx-cmp-head .h2{font-size:20px}
+  .plx-diff{font-size:10.5px;gap:5px}
+  .plx-table th,.plx-table td{padding:8px 6px;font-size:11px;line-height:1.3}
+  .plx-table thead th{font-size:8.5px;letter-spacing:.07em}
+  .plx-row-key,.plx-value{gap:4px}
+  .plx-row-key .ic,.plx-value .ic{width:11px;height:11px}
+  .plx-full .plx-table th,.plx-full .plx-table td{overflow-wrap:anywhere}
+  .plx-energy-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .plx-divider{margin:20px auto 13px}
+}
+@media(max-width:360px){
+  #v-shop .plx-card{padding-inline:8px}
+  .plx-head .h2{font-size:20px}
+  .plx-hl li{font-size:10.75px}
+  .plx-diff-mark{width:25px}
+  .plx-diff[aria-checked=true] .plx-diff-mark::after{transform:translateX(8px)}
+  .plx-full .plx-table th,.plx-full .plx-table td{padding-inline:4px;font-size:10px}
 }
 
 /* --- ГЕЙТЫ ТАРИФОВ: один визуальный язык для всего закрытого --- */
@@ -2816,29 +2856,29 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
 
         <!-- ============ МАГАЗИН ============ -->
         <section class="view" id="v-shop">
-          <div style="text-align:center">
-            <div class="eyebrow" style="margin-bottom:12px" data-t="subs_eyebrow">NEOTARO · ПОДПИСКА</div>
-            <h1 class="h1" data-t="subs_title">Выберите свой уровень доступа</h1>
-            <p class="sub" style="margin:12px auto 0;max-width:56ch" data-t="subs_lead">Энергия каждый месяц, глубокие разборы и закрытые расклады, которых нет на бесплатном тарифе.</p>
+          <div class="plx-hero">
+            <div class="eyebrow" data-t="subs_eyebrow">NEOTARO · ПОДПИСКА</div>
+            <h1 class="h1" data-t="subs_title">Тарифы и энергия</h1>
+            <p class="sub" data-t="subs_lead">Сравните, что дают Плюс и Про, и выберите срок подписки.</p>
           </div>
 
           <div class="plx">
             <div class="plx-per" id="shop-per"></div>
             <div class="plx-cards" id="shop-sub-plans"></div>
-            <div class="plx-cmp" id="shop-sub-cmp"></div>
+            <section class="plx-cmp" id="shop-sub-cmp"></section>
           </div>
 
-          <div data-energy-pack-purchase>
-            <div class="plx-divider"><span>✦</span></div>
-            <div style="text-align:center;margin-top:26px">
-              <div class="eyebrow" style="margin-bottom:10px" data-t="shop_eyebrow">РАЗОВАЯ ПОКУПКА</div>
-              <h2 class="h2" data-t="shop_title">Нужна только энергия?</h2>
-              <p class="sub" style="margin:9px auto 0;max-width:52ch" data-t="shop_lead">Пакеты не сгорают и подходят, если подписка пока не нужна.</p>
+          <section data-energy-pack-purchase aria-labelledby="shop-energy-title">
+            <div class="plx-divider" aria-hidden="true"><span>✦</span></div>
+            <div class="plx-energy-head">
+              <div class="eyebrow" data-t="shop_eyebrow">РАЗОВАЯ ПОКУПКА</div>
+              <h2 class="h2" id="shop-energy-title" data-t="shop_title">Нужна только энергия?</h2>
+              <p class="sub" data-t="shop_lead">Энергия нужна для раскладов и сообщений Оракулу. Разовые пакеты не сгорают, а цена зависит от тарифа.</p>
             </div>
-            <div id="shop-offer" style="margin-top:20px"></div>
-            <div id="shop-list" class="grid grid-3"></div>
-            <p class="label" style="margin-top:22px;line-height:1.7" id="shop-note" data-t="shop_note">Оплата банковской картой. Энергия зачисляется сразу после подтверждения.</p>
-          </div>
+            <div id="shop-offer"></div>
+            <div id="shop-list" class="plx-energy-grid"></div>
+            <p class="plx-energy-foot" id="shop-note" data-t="shop_note">Оплата банковской картой. Энергия зачисляется сразу после подтверждения.</p>
+          </section>
         </section>
 
         <!-- ============ ПРОФИЛЬ ============ -->
@@ -3860,11 +3900,11 @@ const STR = {
   sub_free_title:{ru:'Бесплатный тариф',en:'Free plan',es:'Plan gratis',fr:'Offre gratuite',de:'Gratis-Tarif'},
   sub_free_note:{ru:'ПЛЮС и ПРО дают энергию каждый месяц и закрытые разделы',en:'PLUS and PRO give monthly energy and locked sections',es:'PLUS y PRO dan energía mensual y secciones cerradas',fr:'PLUS et PRO donnent de l’énergie chaque mois et les sections verrouillées',de:'PLUS und PRO geben monatliche Energie und gesperrte Bereiche'},
   subs_eyebrow:{ru:'NEOTARO · ПОДПИСКА',en:'NEOTARO · MEMBERSHIP',es:'NEOTARO · SUSCRIPCIÓN',fr:'NEOTARO · ABONNEMENT',de:'NEOTARO · MITGLIEDSCHAFT'},
-  subs_title:{ru:'Выберите свой уровень доступа',en:'Choose your level of access',es:'Elige tu nivel de acceso',fr:'Choisissez votre niveau d’accès',de:'Wähle deinen Zugang'},
-  subs_lead:{ru:'Энергия каждый месяц, глубокие разборы и закрытые расклады, которых нет на бесплатном тарифе.',en:'Monthly energy, deeper readings and locked spreads the free plan does not have.',es:'Más libertad para tu práctica diaria: análisis profundos, tiradas sin gastar energía y ajustes personales.',fr:'Plus de liberté au quotidien : analyses approfondies, tirages sans dépenser d’énergie et réglages personnalisés.',de:'Mehr Freiheit für deine tägliche Praxis: tiefere Deutungen, Legungen ohne Energieverbrauch und persönliche Einstellungen.'},
+  subs_title:{"ru":"Тарифы и энергия","en":"Plans and energy","es":"Planes y energía","fr":"Offres et énergie","de":"Tarife und Energie"},
+  subs_lead:{"ru":"Сравните, что дают Плюс и Про, и выберите срок подписки.","en":"Compare what Plus and Pro include, then choose a subscription term.","es":"Compara lo que incluyen Plus y Pro y elige la duración.","fr":"Comparez les offres Plus et Pro, puis choisissez la durée.","de":"Vergleiche Plus und Pro und wähle deine Laufzeit."},
   shop_eyebrow:{ru:'РАЗОВАЯ ПОКУПКА',en:'ONE-TIME PURCHASE',es:'COMPRA ÚNICA',fr:'ACHAT UNIQUE',de:'EINMALIGER KAUF'},
   shop_title:{ru:'Нужна только энергия?',en:'Only need energy?',es:'¿Solo necesitas energía?',fr:'Besoin seulement d’énergie ?',de:'Brauchst du nur Energie?'},
-  shop_lead:{ru:'Пакеты не сгорают и подходят, если подписка пока не нужна.',en:'Packs never expire and work well if you do not need a subscription yet.',es:'Los paquetes no caducan si aún no necesitas una suscripción.',fr:'Les packs n’expirent pas si vous ne souhaitez pas encore vous abonner.',de:'Pakete verfallen nicht, wenn du noch kein Abo brauchst.'},
+  shop_lead:{"ru":"Энергия нужна для раскладов и сообщений Оракулу. Разовые пакеты не сгорают, а цена зависит от тарифа.","en":"Use energy for readings and messages to the Oracle. One-time packs do not expire, and prices depend on your plan.","es":"Usa energía para las tiradas y los mensajes al Oráculo. Los paquetes no caducan y su precio depende de tu plan.","fr":"L’énergie sert aux tirages et aux messages à l’Oracle. Les packs n’expirent pas et leur prix dépend de votre offre.","de":"Energie brauchst du für Legungen und Nachrichten an das Orakel. Pakete verfallen nicht; der Preis hängt von deinem Tarif ab."},
   shop_note:{ru:'Оплата банковской картой. Энергия зачисляется сразу после подтверждения.',en:'Card payment. Energy arrives right after confirmation.'},
   shop_pick:{ru:'Выбрать',en:'Choose',es:'Elegir',fr:'Choisir',de:'Wählen'},
   shop_guest_note:{ru:'Для покупки энергии нужен аккаунт.',en:'You need an account to buy energy.',es:'Necesitas una cuenta para comprar energía.',fr:'Vous avez besoin d’un compte pour acheter de l’énergie.',de:'Du brauchst ein Konto, um Energie zu kaufen.'},
@@ -4058,7 +4098,33 @@ const STR = {
   plan_badge_paid_hint:{ru:'Ваш активный тариф',en:'Your active plan',es:'Tu plan activo',fr:'Votre offre active',de:'Dein aktiver Tarif'},
   pw_open_plans:{ru:'Посмотреть тарифы',en:'See plans',es:'Ver planes',fr:'Voir les offres',de:'Tarife ansehen'},
   pw_locked_toast:{ru:'Это открывается в {plan}',en:'This opens with {plan}',es:'Se abre con {plan}',fr:'Disponible avec {plan}',de:'Öffnet sich mit {plan}'},
-  cmp_title:{ru:'Что входит в тарифы',en:'What each plan includes',es:'Qué incluye cada plan',fr:'Ce que comprend chaque offre',de:'Was jeder Tarif enthält'},
+  cmp_title:{"ru":"Сравнение тарифов","en":"Compare plans","es":"Comparar planes","fr":"Comparer les offres","de":"Tarife vergleichen"},
+  plx_term:{"ru":"Срок подписки","en":"Subscription term","es":"Duración de la suscripción","fr":"Durée de l’abonnement","de":"Laufzeit des Abos"},
+  plx_30:{"ru":"30 дней","en":"30 days","es":"30 días","fr":"30 jours","de":"30 Tage"},
+  plx_365:{"ru":"365 дней","en":"365 days","es":"365 días","fr":"365 jours","de":"365 Tage"},
+  plx_for_days:{"ru":"за {n} дней","en":"for {n} days","es":"por {n} días","fr":"pour {n} jours","de":"für {n} Tage"},
+  plx_choose:{"ru":"Выбрать {plan}","en":"Choose {plan}","es":"Elegir {plan}","fr":"Choisir {plan}","de":"{plan} wählen"},
+  plx_plus_hint:{"ru":"Расклады и астрология","en":"Readings and astrology","es":"Tiradas y astrología","fr":"Tirages et astrologie","de":"Legungen und Astrologie"},
+  plx_pro_hint:{"ru":"Всё из Плюс и больше","en":"Everything in Plus, and more","es":"Todo lo de Plus y más","fr":"Tout ce que comprend Plus, et plus encore","de":"Alles aus Plus und mehr"},
+  plx_monthly_energy:{"ru":"{n} энергии в месяц","en":"{n} energy per month","es":"{n} de energía al mes","fr":"{n} d’énergie par mois","de":"{n} Energie pro Monat"},
+  plx_feature:{"ru":"Возможность","en":"Feature","es":"Función","fr":"Fonction","de":"Funktion"},
+  plx_included:{"ru":"Включено","en":"Included","es":"Incluido","fr":"Inclus","de":"Enthalten"},
+  plx_spreads:{"ru":"Большие расклады Таро","en":"Large Tarot spreads","es":"Tiradas de tarot grandes","fr":"Grands tirages de tarot","de":"Große Tarot-Legungen"},
+  plx_astro:{"ru":"Разбор натальной карты","en":"Natal chart analysis","es":"Lectura de la carta natal","fr":"Analyse du thème natal","de":"Deutung des Geburtshoroskops"},
+  plx_matrix:{"ru":"Матрица судьбы","en":"Destiny Matrix","es":"Matriz del destino","fr":"Matrice du destin","de":"Schicksalsmatrix"},
+  plx_matrix_full:{"ru":"Полная Матрица судьбы","en":"Full Destiny Matrix","es":"Matriz del destino completa","fr":"Matrice du destin complète","de":"Vollständige Schicksalsmatrix"},
+  plx_matrix_full_value:{"ru":"Полный разбор","en":"Full analysis","es":"Lectura completa","fr":"Analyse complète","de":"Vollständige Deutung"},
+  plx_basic:{"ru":"Базовый расчёт","en":"Basic calculation","es":"Cálculo básico","fr":"Calcul de base","de":"Grundberechnung"},
+  plx_oracle:{"ru":"Оракул","en":"Oracle","es":"Oráculo","fr":"Oracle","de":"Orakel"},
+  plx_fast:{"ru":"Ответы без очереди","en":"No waiting in queue","es":"Respuestas sin espera","fr":"Réponses sans attente","de":"Antworten ohne Warteschlange"},
+  plx_memory:{"ru":"Помнит диалоги","en":"Remembers chats","es":"Recuerda conversaciones","fr":"Se souvient des échanges","de":"Erinnert sich an Gespräche"},
+  plx_memory_fast:{"ru":"Память и ответы без очереди","en":"Memory and no waiting","es":"Memoria y respuestas sin espera","fr":"Mémoire et réponses sans attente","de":"Gedächtnis und antwortet ohne Wartezeit"},
+  plx_voice:{"ru":"Голосовые без лимита","en":"Unlimited voice messages","es":"Mensajes de voz ilimitados","fr":"Messages vocaux illimités","de":"Unbegrenzte Sprachnachrichten"},
+  plx_packs:{"ru":"Пакеты энергии","en":"Energy packs","es":"Paquetes de energía","fr":"Packs d’énergie","de":"Energiepakete"},
+  plx_discount:{"ru":"Скидка {n}%","en":"{n}% off","es":"{n}% de descuento","fr":"{n}% de réduction","de":"{n}% Rabatt"},
+  plx_differences:{"ru":"Только отличия","en":"Differences only","es":"Solo diferencias","fr":"Différences seulement","de":"Nur Unterschiede"},
+  plx_no_differences:{"ru":"В краткой таблице нет отличий.","en":"No differences in the summary.","es":"No hay diferencias en el resumen.","fr":"Aucune différence dans le résumé.","de":"Keine Unterschiede in der Übersicht."},
+  plx_full_compare:{"ru":"Все возможности, включая бесплатный тариф","en":"All features, including the free plan","es":"Todas las funciones, incluido el plan gratuito","fr":"Toutes les fonctions, offre gratuite incluse","de":"Alle Funktionen, auch im kostenlosen Tarif"},
   cmp_free:{ru:'Бесплатно',en:'Free',es:'Gratis',fr:'Gratuit',de:'Kostenlos'},
   per_month:{ru:'Месяц',en:'Monthly',es:'Mensual',fr:'Mensuel',de:'Monat'},
   per_year:{ru:'Год',en:'Yearly',es:'Anual',fr:'Annuel',de:'Jahr'},
@@ -7184,7 +7250,7 @@ async function loadShop(){
     return;
   }
 
-  box.innerHTML = '<div class="shimmer" style="height:150px;border-radius:14px"></div>'.repeat(3);
+  box.innerHTML = '<div class="shimmer" style="height:53px;border-radius:12px"></div>'.repeat(4);
   const data = await api('/shop/items', 'GET', {}, true);
   if(data?.unauthorized){ loadShop(); return; }
   if(!data || !data.success || !data.items){ box.innerHTML = `<div class="empty"><div class="g">${IC.bolt}</div><p>${esc(tt('err'))}</p></div>`; return; }
@@ -7208,12 +7274,10 @@ async function loadShop(){
   box.innerHTML = note + data.items.map(it => {
     const price = it.price_rub != null ? (it.price_rub + ' ₽') : (it.price_usd + ' $');
     const base = (it.price_rub_base && it.price_rub != null && it.price_rub_base > it.price_rub)
-      ? '<span class="plx-old">' + Math.round(it.price_rub_base) + ' ₽</span> ' : '';
-    return `<button class="tile" onclick="pickPack('${it.id}')">
-      <span class="tg num">${it.amount}</span>
-      <h4>${esc(energyWord(it.amount))}</h4>
-      <p>${base}<span class="num">${price}</span></p>
-      <span class="foot">${esc(tt('shop_pick'))} →</span>
+      ? '<del class="plx-old">' + Math.round(it.price_rub_base) + ' ₽</del>' : '';
+    return `<button type="button" class="plx-pack panel" data-pack="${esc(it.id)}" onclick="pickPack(this.dataset.pack)">
+      <span class="plx-pack-unit">${IC.bolt}${esc(fmtNum(it.amount))} ${esc(energyWord(it.amount))}</span>
+      <span class="plx-pack-amount">${base}<span>${esc(price)}</span></span>
     </button>`;
   }).join('');
   paintOffer(data.special_offer || S.offer);
@@ -8164,23 +8228,114 @@ async function refreshAccess(){
   return S.access;
 }
 
-function cmpCell(v){
-  if(v === true)  return '<span class="plx-cmp-c">' + IC_OK + '</span>';
-  if(!v)          return '<span class="plx-cmp-c no">\u2014</span>';
-  return '<span class="plx-cmp-c">' + esc(String(v)) + '</span>';
+let plxDiffOnly = false;
+
+function plxFeatureRows(data){
+  return (data.groups || []).flatMap(function(g){ return g.rows || []; });
 }
 
-/* Преимущества на карточке берём из той же матрицы, что и таблицу сравнения:
-   plus — что появляется против free, pro — что появляется против plus. */
-function planHighlights(code, below, limit){
-  const rows = [];
-  (S.plansData.groups || []).forEach(function(g){
-    (g.rows || []).forEach(function(r){
-      const cells = r.cells || {};
-      if(cells[code] && !cells[below]) rows.push(r.title);
+function plxCell(v){
+  if(v === true) return '<span class="plx-value">' + IC.check + esc(tt('plx_included')) + '</span>';
+  return v ? esc(String(v)) : '—';
+}
+
+/* Карточки кратко описывают то, что действительно открыто на тарифе.
+   Прочие возможности и бесплатный тариф всегда доступны в полной таблице. */
+function plxHighlights(plan, rows){
+  const show = function(key){ return rows.find(function(r){ return r.key === key; }); };
+  const top = plan === 'plus'
+    ? [['spread.premium','plx_spreads'],['astro.reading','plx_astro']]
+    : plan === 'pro' ? [['matrix.full','plx_matrix_full'],['model.premium','plx_fast']] : [];
+  const out = top.filter(function(item){ return show(item[0])?.cells?.[plan] === true; })
+    .map(function(item){ return tt(item[1]); });
+  const below = plan === 'pro' ? 'plus' : 'free';
+  for(const row of rows){
+    if(out.length >= 2) break;
+    if(!row.title || row.key === 'energy.monthly' || top.some(function(item){ return item[0] === row.key; })) continue;
+    if(row.cells?.[plan] === true && !row.cells?.[below]) out.push(row.title);
+  }
+  return out;
+}
+
+function plxCompactRows(paid, rows){
+  const find = function(key){ return rows.find(function(r){ return r.key === key; }); };
+  const keys = [
+    ['spread.premium','plx_spreads','cards'],
+    ['astro.reading','plx_astro','astro'],
+    ['matrix.full','plx_matrix','matrix'],
+    ['model.premium','plx_oracle','chat'],
+    ['stt.unlimited','plx_voice','wave'],
+    ['shop.energy','plx_packs','bolt']
+  ];
+  const out = [];
+  for(const [key, title, icon] of keys){
+    const row = find(key);
+    if(!row) continue;
+    const values = paid.map(function(p){
+      const base = row.cells?.[p.code];
+      if(key === 'matrix.full'){
+        if(base === true) return tt('plx_matrix_full_value');
+        if(!base && find('matrix.basic')?.cells?.[p.code] === true) return tt('plx_basic');
+      }
+      if(key === 'model.premium'){
+        const memory = find('memory.unlimited')?.cells?.[p.code] === true;
+        if(base === true) return tt(memory ? 'plx_memory_fast' : 'plx_fast');
+        if(!base && memory) return tt('plx_memory');
+      }
+      if(key === 'shop.energy' && base && Number(p.shop_discount_pct) > 0) return tt('plx_discount').replace('{n}', fmtNum(p.shop_discount_pct));
+      return base;
     });
+    out.push({title:tt(title), icon, values});
+  }
+  return out.length ? out : rows.slice(0,6).map(function(r){
+    return {title:r.title, values:paid.map(function(p){ return r.cells?.[p.code]; })};
   });
-  return rows.slice(0, limit || 4);
+}
+
+function plxUpdateDiff(button, on){
+  plxDiffOnly = on;
+  button.setAttribute('aria-checked', String(on));
+  const table = document.getElementById('shop-compare-core');
+  if(!table) return;
+  table.querySelectorAll('[data-plx-shared]').forEach(function(row){ row.hidden = on; });
+  const noDiff = table.querySelector('[data-plx-no-diff]');
+  if(noDiff) noDiff.hidden = !on || !!table.querySelector('tbody tr:not([data-plx-shared]):not([data-plx-no-diff])');
+}
+
+function plxPaintComparison(box, d, paid, rows){
+  if(!paid.length || !rows.length){ box.replaceChildren(); return; }
+  const expanded = !!box.querySelector('.plx-full')?.open;
+  const full = [{code:'free', title:tt('cmp_free')}].concat(paid);
+  const titleRow = function(plans){
+    return '<thead><tr><th scope="col">' + esc(tt('plx_feature')) + '</th>' + plans.map(function(p){
+      return '<th scope="col"' + (p.best ? ' class="plx-best"' : '') + '>' + esc(p.title) + '</th>';
+    }).join('') + '</tr></thead>';
+  };
+  const rowHtml = function(r, plans, shared){
+    return '<tr' + (shared ? ' data-plx-shared' : '') + '><th scope="row"><span class="plx-row-key">' +
+      (r.icon ? (IC[r.icon] || '') : '') + esc(r.title || '') + '</span></th>' +
+      r.values.map(function(v, i){ return '<td' + (plans[i].best ? ' class="plx-best"' : '') + '>' + plxCell(v) + '</td>'; }).join('') + '</tr>';
+  };
+  const compact = plxCompactRows(paid, rows);
+  const toggle = paid.length > 1 ? '<button class="plx-diff" type="button" role="switch" aria-checked="false" aria-controls="shop-compare-core"><span class="plx-diff-mark" aria-hidden="true"></span>' + esc(tt('plx_differences')) + '</button>' : '';
+  const groups = (d.groups || []).map(function(g){
+    if(!g.rows?.length) return '';
+    return '<tr class="plx-compare-group"><th colspan="' + full.length + '">' + esc(g.title) + '</th></tr>' +
+      g.rows.map(function(r){ return rowHtml({title:r.title, values:full.map(function(p){ return r.cells?.[p.code]; })}, full, false); }).join('');
+  }).join('');
+  box.innerHTML =
+    '<div class="plx-cmp-head"><h2 class="h2" id="shop-compare-title">' + esc(tt('cmp_title')) + '</h2>' + toggle + '</div>' +
+    '<div class="plx-table-frame"><table class="plx-table" id="shop-compare-core" aria-labelledby="shop-compare-title">' +
+    titleRow(paid) + '<tbody>' + compact.map(function(r){
+      return rowHtml(r, paid, r.values.every(function(v){ return (v || false) === (r.values[0] || false); }));
+    }).join('') + '<tr hidden data-plx-no-diff><td class="plx-cmp-no-diff" colspan="' + (paid.length + 1) + '">' + esc(tt('plx_no_differences')) + '</td></tr></tbody></table></div>' +
+    '<details class="plx-full"' + (expanded ? ' open' : '') + '><summary id="shop-compare-full-title">' + esc(tt('plx_full_compare')) + '</summary>' +
+    '<div class="plx-table-frame"><table class="plx-table" aria-labelledby="shop-compare-full-title">' + titleRow(full) + '<tbody>' + groups + '</tbody></table></div></details>';
+  const switcher = box.querySelector('.plx-diff');
+  if(switcher){
+    plxUpdateDiff(switcher, plxDiffOnly);
+    switcher.addEventListener('click', function(){ plxUpdateDiff(switcher, switcher.getAttribute('aria-checked') === 'false'); });
+  }
 }
 
 function paintPlans(){
@@ -8188,28 +8343,21 @@ function paintPlans(){
   if(!d) return;
   const paidPlans = (d.plans || []).filter(function(p){ return p.code !== 'free'; });
   const cur = (S.access && S.access.plan) || 'free';
-  const disc = Math.max.apply(null, paidPlans.map(function(p){ return p.year_discount_pct || 0; }).concat([0]));
-
-  /* Переключатель периода */
   const hasCatalog = paidPlans.some(p => p.catalog);
+  const rows = plxFeatureRows(d);
+  const periodLabels = hasCatalog
+    ? {month:tt('plx_30'), year:tt('plx_365')}
+    : {month:tt('per_month'), year:tt('per_year')};
   const perBox = document.getElementById('shop-per');
-  const periodLabels = {month: tt('per_month'), year: tt('per_year')};
-  if(perBox && hasCatalog){
-    perBox.innerHTML = '<div class="plx-seg">' + ['month','year'].map(period => {
-      const discount = period === 'month' ? paidPlans.find(p=>p.catalog).catalog.month_discount_pct
-        : paidPlans.find(p=>p.catalog).catalog.annual_discount_pct;
-      return '<button class="' + (S.per === period ? 'on' : '') + '" onclick="setPeriod(this.dataset.period)" data-period="' +
-        period + '">' + esc(periodLabels[period]) + (discount ? '<span class="save">−' + discount + '%</span>' : '') + '</button>';
-    }).join('') + '</div>';
-  } else if(perBox){
-    perBox.innerHTML = '<div class="plx-seg">' +
-      '<button class="' + (S.per === 'month' ? 'on' : '') + '" onclick="setPeriod(\'month\')">' + esc(tt('per_month')) + '</button>' +
-      '<button class="' + (S.per === 'year' ? 'on' : '') + '" onclick="setPeriod(\'year\')">' + esc(tt('per_year')) +
-        (disc > 0 ? '<span class="save">−' + disc + '%</span>' : '') + '</button>' +
-    '</div>';
+  if(perBox){
+    const restoreFocus = perBox.contains(document.activeElement);
+    perBox.innerHTML = paidPlans.length ? '<div class="plx-seg" role="group" aria-label="' + esc(tt('plx_term')) + '">' + ['month','year'].map(function(period){
+      const on = S.per === period;
+      return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" onclick="setPeriod(this.dataset.period)" data-period="' +
+        period + '">' + esc(periodLabels[period]) + '</button>';
+    }).join('') + '</div>' : '';
+    if(restoreFocus) perBox.querySelector('.on')?.focus({preventScroll:true});
   }
-
-  /* Карточки тарифов */
   const cardsBox = document.getElementById('shop-sub-plans');
   if(cardsBox){
     cardsBox.innerHTML = paidPlans.map(function(p){
@@ -8221,71 +8369,34 @@ function paintPlans(){
       if(!Number.isFinite(price) || price <= 0) return '';
       const isCur = p.code === cur && (!catalog || d.access?.paid_term);
       const scheduledChange = (catalog || !yearly) && p.code === 'plus' && cur === 'pro' && d.access?.paid_term;
-      const referencePrice = catalog
-        ? (catalog.reference_prices?.[period] ?? catalog.prices.week * (period === 'year' ? 48 : 4))
-        : (yearly ? p.price_rub : 0);
-      const saved = catalog ? Math.max(0, Math.round(referencePrice - price))
-        : yearly ? Math.max(0, Math.round(p.price_rub * 12 - p.price_rub_year)) : 0;
-      const showReference = catalog ? saved > 0 : Boolean(yearly);
-      const unit = catalog ? periodLabels[period] : tt('pl_month');
       const days = catalog?.days[period];
-      const ru = (S.lang || 'ru').startsWith('ru');
-      const bill = days ? days + (ru ? ' дн. доступа' : ' days of access')
-        : yearly ? tt('pl_year_note').replace('{sum}', Math.round(p.price_rub_year))
-        : p.trial_days ? tt('pl_trial').replace('{n}', p.trial_days) : '';
-      const hl = planHighlights(p.code, p.code === 'pro' ? 'plus' : 'free', 4);
-      return '<div class="plx-card' + (p.best ? ' best' : '') + '">' +
-        (p.best ? '<span class="plx-ribbon">' + esc(tt('as_plan_best')) + '</span>' : '') +
-        '<div class="plx-name">' + esc(p.title) + '</div>' +
-        '<div class="plx-price">' +
-          (showReference ? '<span class="plx-old">' + esc(fmtNum(referencePrice)) + ' ₽</span>' : '') +
-          '<span class="num">' + esc(fmtNum(price)) + '</span><span class="cur"> ₽</span>' +
-          '<span class="per">' + esc(unit) + '</span></div>' +
-        '<div class="plx-bill">' + esc(bill) + '</div>' +
-        (p.monthly_energy ? '<div class="plx-bill" style="color:var(--brass)">' + esc(tt('pl_energy_mo').replace('{n}', p.monthly_energy)) + '</div>' : '') +
-        (saved > 0 ? '<span class="plx-save">' + esc(tt('pl_save').replace('{sum}', fmtNum(saved))) + '</span>' : '') +
-        (hl.length ? '<ul class="plx-hl">' + hl.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') +
-        (isCur
-          ? '<div class="plx-current">' + esc(tt('pl_current')) + '</div>'
-          : '<button type="button" class="btn ' + (p.best ? 'btn-brass' : 'btn-line') + ' btn-wide" onclick="astroSubscribe(this.dataset.plan)" data-plan="' + esc(p.code) + '">' +
-            esc(tt(scheduledChange ? 'sub_switch_schedule' : 'as_plan_open')) + '</button>') +
-      '</div>';
+      const bill = days ? tt('plx_for_days').replace('{n}', fmtNum(days))
+        : yearly ? tt('pl_month') + ' · ' + tt('pl_year_note').replace('{sum}', fmtNum(p.price_rub_year))
+        : tt('pl_month') + (p.trial_days ? ' · ' + tt('pl_trial').replace('{n}', p.trial_days) : '');
+      const title = p.title === 'ПЛЮС' ? 'Плюс' : p.title === 'ПРО' ? 'Про' : p.title;
+      const hint = p.code === 'plus' ? tt('plx_plus_hint')
+        : (p.code === 'pro' && paidPlans.some(t => t.code === 'plus') ? tt('plx_pro_hint') : '');
+      const energy = p.monthly_energy ? '<li class="plx-energy-month">' + IC.bolt + '<span>' +
+        esc(tt('plx_monthly_energy').replace('{n}', fmtNum(p.monthly_energy))) + '</span></li>' : '';
+      const hl = plxHighlights(p.code, rows);
+      const choose = scheduledChange ? tt('sub_switch_schedule') : tt('plx_choose').replace('{plan}', title);
+      return '<article class="plx-card panel' + (p.best ? ' best' : '') + '">' +
+        '<div class="plx-head"><span class="plx-mark">' + (p.code === 'pro' ? IC.matrix : IC.astro) + '</span><div>' +
+        '<h2 class="h2">' + esc(title) + '</h2>' + (hint ? '<p class="sub">' + esc(hint) + '</p>' : '') + '</div></div>' +
+        '<div class="plx-price"><span class="plx-total">' + esc(fmtNum(price)) + ' <span class="cur">₽</span></span><span class="plx-bill">' + esc(bill) + '</span></div>' +
+        '<ul class="plx-hl">' + energy + hl.map(function(t){ return '<li>' + IC.check + '<span>' + esc(t) + '</span></li>'; }).join('') + '</ul>' +
+        (isCur ? '<div class="plx-current">' + esc(tt('pl_current')) + '</div>'
+          : '<button type="button" class="btn ' + (p.best ? 'btn-brass' : 'btn-line') + ' btn-wide" onclick="astroSubscribe(this.dataset.plan)" data-plan="' +
+            esc(p.code) + '">' + esc(choose) + '</button>') + '</article>';
     }).join('') +
-    /* Постоянное уведомление об автопродлении рядом с кнопками оплаты.
-       Показываем только когда автоплатежи реально включены: иначе это ложь. */
+    /* Тот же доступ к условиям, в том числе в старом каталоге. */
     (S.recurring && !hasCatalog
-      ? '<div class="label" style="grid-column:1/-1;margin-top:2px;text-align:center;opacity:.75">' +
-          esc(tt('sub_autopay_note')) +
-          ' <a href="#" onclick="showSubTerms();return false">' + esc(tt('sub_terms_btn')) + '</a></div>'
-      : '') +
-    '<div class="label" style="grid-column:1/-1;text-align:center"><a href="/soglashenie/#p6-switch" target="_blank" rel="noopener">' +
-      esc(tt('sub_switch_terms')) + '</a></div>';
+      ? '<div class="plx-terms">' + esc(tt('sub_autopay_note')) +
+        ' <a href="#" onclick="showSubTerms();return false">' + esc(tt('sub_terms_btn')) + '</a></div>' : '') +
+    (paidPlans.length ? '<div class="plx-terms"><a href="/soglashenie/#p6-switch" target="_blank" rel="noopener">' + esc(tt('sub_switch_terms')) + '</a></div>' : '');
   }
-
-  /* Таблица сравнения */
   const cmpBox = document.getElementById('shop-sub-cmp');
-  if(cmpBox){
-    const cols = ['free'].concat(paidPlans.map(function(p){ return p.code; }));
-    const names = { free: tt('cmp_free') };
-    paidPlans.forEach(function(p){ names[p.code] = p.title; });
-    const bestCode = (paidPlans.filter(function(p){ return p.best; })[0] || {}).code;
-    let html = '<div class="plx-cmp-title">' + esc(tt('cmp_title')) + '</div>';
-    html += '<div class="plx-cmp-scroll"><div class="plx-cmp-table">';
-    html += '<div class="plx-cmp-r plx-cmp-h"><span></span>' +
-      cols.map(function(c){
-        const cls = c === bestCode ? 'pl best' : (c === 'free' ? '' : 'pl');
-        return '<span class="' + cls + '">' + esc(names[c] || c) + '</span>';
-      }).join('') + '</div>';
-    (d.groups || []).forEach(function(g){
-      html += '<div class="plx-cmp-g"><i>' + esc(g.icon || '') + '</i>' + esc(g.title) + '</div>';
-      (g.rows || []).forEach(function(r){
-        html += '<div class="plx-cmp-r"><span class="plx-cmp-t">' + esc(r.title) + '</span>' +
-          cols.map(function(c){ return cmpCell(r.cells ? r.cells[c] : false); }).join('') + '</div>';
-      });
-    });
-    html += '</div></div>';
-    cmpBox.innerHTML = html;
-  }
+  if(cmpBox) plxPaintComparison(cmpBox, d, paidPlans, rows);
 }
 
 function setPeriod(p){
