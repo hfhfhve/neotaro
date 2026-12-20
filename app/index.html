@@ -516,12 +516,15 @@ img{display:block;max-width:100%}
 /* счётчик энергии */
 .meter{display:block;width:100%;text-align:left;border:1px solid var(--line-soft);border-radius:11px;padding:13px 14px;background:rgba(18,24,41,.7);transition:border-color .2s}
 .meter:hover{border-color:var(--line)}
-.meter-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:9px}
-.meter-val{font-family:var(--serif);font-size:26px;line-height:1;color:var(--brass-bright)}
-.meter-unit{font-family:var(--mono);font-size:9px;letter-spacing:.2em;text-transform:uppercase;color:var(--mist)}
-.meter-bar{height:3px;border-radius:2px;background:rgba(147,160,192,.16);overflow:hidden}
-.meter-fill{height:100%;background:linear-gradient(90deg,#B8873F,var(--brass-pale));transition:width .5s ease}
-.meter-note{margin-top:9px;font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--brass);opacity:.85}
+.meter-top{display:flex;align-items:center;gap:8px}
+.meter-val{font-family:var(--serif);font-size:29px;line-height:1;color:var(--brass-bright)}
+.meter-unit{margin-left:auto;font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--mist)}
+.meter-bar{display:block;height:3px;margin-top:9px;border-radius:2px;background:rgba(147,160,192,.16);overflow:hidden}
+.meter-fill{display:block;height:100%;background:linear-gradient(90deg,#B8873F,var(--brass-pale));transition:width .5s ease}
+.meter-note{display:block;margin-top:8px;font-family:var(--mono);font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--brass)}
+.meter[data-energy-guest] .meter-unit{margin-left:0;color:var(--brass-bright)}
+.meter[data-energy-guest] .meter-val,.meter[data-energy-guest] .meter-bar{display:none}
+.meter[data-energy-guest] .meter-note{margin-left:24px}
 
 /* верхняя полоса (мобайл) */
 .topbar{
@@ -532,8 +535,8 @@ img{display:block;max-width:100%}
 .topbar .tb-date{font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--mist)}
 .topbar .tb-mark{font-family:var(--serif);font-size:15px;letter-spacing:.18em;color:var(--brass-pale);line-height:1.1}
 .tb-energy{margin-left:auto;display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:7px 13px}
-.tb-energy .v{font-family:var(--mono);font-size:13px;color:var(--brass-bright)}
-.tb-energy .u{font-family:var(--mono);font-size:8.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--mist)}
+.tb-energy .v{font-family:var(--mono);font-size:15px;color:var(--brass-bright)}
+.tb-energy .u{font-family:var(--mono);font-size:9px;letter-spacing:.11em;text-transform:uppercase;color:var(--mist)}
 
 /* рабочая область */
 .work{flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden}
@@ -926,12 +929,26 @@ textarea.field{resize:none;line-height:1.55}
 body.chat-mode .topbar{display:none}
 body.chat-mode .chat-head{padding-top:16px}
 @media(max-width:900px){body.chat-mode .chat-head{padding-top:calc(var(--sat) + 13px)}}
-.chat-energy{margin-left:auto;display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;padding:7px 12px;flex:0 0 auto}
-.chat-energy .v{font-family:var(--mono);font-size:12.5px;color:var(--brass-bright)}
-.chat-energy .u{font-family:var(--mono);font-size:8px;letter-spacing:.16em;text-transform:uppercase;color:var(--mist)}
+.chat-energy{margin-left:auto;display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:7px 11px;flex:0 0 auto}
+.chat-energy .v{font-family:var(--mono);font-size:14px;color:var(--brass-bright)}
+.chat-energy .u{font-family:var(--mono);font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--mist)}
+.energy-meter-icon{width:16px;height:16px;color:var(--brass);flex:none}
+.energy-meter-copy{display:flex;align-items:baseline;gap:5px}
+.energy-meter-signin{display:none;font:600 10px/1.1 var(--sans);color:var(--mist)}
+.tb-energy[data-energy-guest] .energy-meter-copy,.chat-energy[data-energy-guest] .energy-meter-copy{flex-direction:column;align-items:flex-start;gap:3px}
+.tb-energy[data-energy-guest] .u,.chat-energy[data-energy-guest] .u{display:block;color:var(--brass-bright);font-size:10px;line-height:1}
+[data-energy-guest] .energy-meter-signin{display:block}
+[data-energy-guest] .energy-meter-copy .v,.tb-energy[data-energy-guest] .tb-bar{display:none}
+.meter:focus-visible,.tb-energy:focus-visible,.chat-energy:focus-visible{outline:2px solid var(--brass);outline-offset:3px}
 .chat-head .clear{margin-left:8px}
 .chips.is-off{display:none}
-@media(max-width:420px){.chat-energy .u{display:none}.chat-head .who span{display:none}}
+@media(max-width:420px){
+  .chat-energy:not([data-energy-guest]) .u,.chat-head .who span{display:none}
+  .chat-head:has(.chat-energy[data-energy-guest]){column-gap:8px;padding-inline:12px}
+  .chat-head:has(.chat-energy[data-energy-guest]) .who{min-width:0}
+  .chat-head:has(.chat-energy[data-energy-guest]) .who strong{overflow-wrap:anywhere}
+  .chat-head:has(.chat-energy[data-energy-guest]) .clear{margin-left:0}
+}
 
 /* знак / стихия / планета — всегда в три колонки */
 .grid-trio{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -1096,6 +1113,7 @@ button.alm:active{background:rgba(217,174,95,.1)}
   .dock-btn .tx{font-size:9.5px;letter-spacing:.07em}
   .dock-btn{min-height:58px}
   .tb-energy{flex-direction:column;align-items:flex-end;gap:4px;padding:6px 13px 7px}
+  .tb-energy[data-energy-guest]{padding-block:8px}
   .alm .k{font-size:9.5px;letter-spacing:.14em}
   .label{font-size:10.5px;letter-spacing:.13em}
   .eyebrow{font-size:10px;letter-spacing:.16em}
@@ -1717,7 +1735,8 @@ html[data-theme="dawn"] .plx-seg button.on{background:linear-gradient(140deg,#B9
 .plx-hl{list-style:none;padding:13px 0 16px;border-top:1px solid var(--line-soft);display:grid;gap:7px;flex:1;align-content:start}
 .plx-hl li{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.4;color:var(--ivory)}
 .plx-hl li .ic{width:15px;height:15px;margin-top:1px;color:var(--brass)}
-.plx-hl .plx-energy-month{color:var(--brass-pale);font-weight:700}
+.plx-hl .plx-energy-month{color:var(--brass-pale);font-size:14px;font-weight:700}
+.plx-hl .plx-energy-month .ic{width:17px;height:17px}
 .plx-card .btn{min-height:44px;margin-top:auto;text-align:center;padding:6px 12px}
 .plx-current{margin-top:auto;display:grid;place-items:center;min-height:44px;border:1px solid var(--line);border-radius:999px;color:var(--brass-pale);text-align:center;font-size:12px}
 .plx-terms{grid-column:1/-1;text-align:center;color:var(--mist);font-size:11.5px}
@@ -1743,28 +1762,37 @@ html[data-theme="dawn"] .plx-seg button.on{background:linear-gradient(140deg,#B9
 .plx-row-key .ic,.plx-value .ic{width:15px;height:15px;flex:none;margin-top:1px;color:var(--brass)}
 .plx-value .ic{width:13px;height:13px}
 .plx-cmp-no-diff{padding:10px 14px;color:var(--mist);font-size:12px}
-.plx-full{margin-top:11px}
-.plx-full summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:10px 14px;border:1px solid var(--line);border-radius:11px;background:var(--ink-850);color:var(--brass-pale);cursor:pointer;font-size:13px;font-weight:700;line-height:1.35;list-style:none;transition:background .18s,border-color .18s}
+.plx-full{margin-top:14px}
+.plx-full summary{display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(120deg,rgba(217,174,95,.12),transparent 80%),var(--ink-850);color:var(--ivory);cursor:pointer;font-size:14px;font-weight:700;line-height:1.35;list-style:none;transition:background-color .18s,border-color .18s}
 .plx-full summary::-webkit-details-marker{display:none}
-.plx-full summary::after{content:'';flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);transition:transform .18s;margin-right:3px}
-.plx-full summary:hover{border-color:var(--brass);background:var(--ink-800)}
-.plx-full summary:focus-visible{outline:2px solid var(--brass);outline-offset:3px;border-radius:11px}
-.plx-full[open] summary::after{transform:translateY(2px) rotate(225deg)}
-.plx-full[open] summary{margin-bottom:7px}
+.plx-full-icon,.plx-full-arrow{display:grid;place-items:center;flex:none;border:1px solid var(--line);color:var(--brass-bright);background:var(--ink-900)}
+.plx-full-icon{width:34px;height:34px;border-radius:9px}
+.plx-full-icon .ic{width:17px;height:17px}
+.plx-full-label{flex:1;min-width:0;overflow-wrap:anywhere}
+.plx-full-action{color:var(--brass-bright);font:700 12px/1.3 var(--sans);text-align:right}
+.plx-full-arrow{width:30px;height:30px;border-radius:50%}
+.plx-full-arrow .ic{width:13px;height:13px;transition:transform .18s}
+.plx-full .plx-full-close,.plx-full[open] .plx-full-open{display:none}
+.plx-full[open] .plx-full-close{display:inline}
+.plx-full summary:hover,.plx-full[open] summary{border-color:var(--brass);background-color:var(--ink-800)}
+.plx-full summary:focus-visible{outline:2px solid var(--brass);outline-offset:3px}
+.plx-full[open] .plx-full-arrow .ic{transform:rotate(180deg)}
+.plx-full[open] summary{margin-bottom:8px}
 .plx-full .plx-table thead th:first-child{width:43%}
 .plx-divider{margin:25px auto 16px;display:flex;align-items:center;gap:15px}
 .plx-divider::before,.plx-divider::after{content:"";flex:1;height:1px;background:var(--line-soft)}
 .plx-divider span{color:var(--brass)}
 .plx-energy-shelf{padding:18px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(160deg,var(--ink-850),var(--ink-900))}
 .plx-energy-head .eyebrow{margin-bottom:7px}
-.plx-energy-head .h2{font-size:clamp(23px,3vw,29px);color:var(--brass-bright)}
+.plx-energy-head .h2{font-size:clamp(24px,3.2vw,31px);color:var(--brass-bright)}
 .plx-energy-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:16px}
 #shop-offer:not(:empty){margin-top:16px}
 .plx-pack{display:flex;align-items:center;text-align:left;justify-content:space-between;gap:5px 9px;flex-wrap:wrap;padding:10px 12px;min-height:66px;color:var(--ivory);border:1px solid var(--line);border-radius:12px;transition:border-color .18s}
 .plx-pack:hover,.plx-pack:focus-visible{border-color:var(--brass)}
 .plx-pack:focus-visible{border-radius:12px}
 .plx-pack-unit,.plx-pack-amount{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;line-height:1.25}
-.plx-pack-unit .ic{width:16px;height:16px;color:var(--brass)}
+.plx-pack-unit{font-size:14px;color:var(--brass-bright)}
+.plx-pack-unit .ic{width:17px;height:17px;color:var(--brass)}
 .plx-pack-amount{color:var(--brass-bright);gap:3px 6px;flex-wrap:wrap;font-size:15px}
 .plx-pack-amount .plx-old{font-size:11px;font-weight:400}
 .plx-pack-hint,.plx-pack-fallback{grid-column:1/-1;text-align:center;color:var(--mist);font-size:12px;line-height:1.55}
@@ -1789,6 +1817,8 @@ html[data-theme="dawn"] .plx-seg button.on{background:linear-gradient(140deg,#B9
   .plx-hl{padding:10px 0 12px;gap:5px}
   .plx-hl li{gap:5px;font-size:11.5px;line-height:1.35}
   .plx-hl li .ic{width:12px;height:12px}
+  .plx-hl .plx-energy-month{font-size:12px}
+  .plx-hl .plx-energy-month .ic{width:14px;height:14px}
   .plx-card .btn{min-height:41px;padding:6px;font-size:11px;gap:3px}
   .plx-cmp{margin-top:17px}
   .plx-cmp-head{margin-bottom:6px}
@@ -1799,13 +1829,16 @@ html[data-theme="dawn"] .plx-seg button.on{background:linear-gradient(140deg,#B9
   .plx-row-key,.plx-value{gap:4px}
   .plx-row-key .ic,.plx-value .ic{width:11px;height:11px}
   .plx-full .plx-table th,.plx-full .plx-table td{overflow-wrap:anywhere}
-  .plx-full summary{min-height:44px;padding:9px 11px;font-size:12px}
+  .plx-full summary{min-height:55px;gap:8px;padding:9px 10px;font-size:13px}
+  .plx-full-icon{width:29px;height:29px}
+  .plx-full-arrow{width:26px;height:26px}
   .plx-energy-shelf{padding:13px 10px}
   .plx-energy-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:13px}
   .plx-pack{display:grid;align-content:center;justify-content:stretch;gap:4px;min-height:64px;padding:8px 9px}
-  .plx-pack-amount{padding-left:21px;font-size:14px}
+  .plx-pack-amount{padding-left:22px;font-size:14px}
   .plx-divider{margin:20px auto 13px}
 }
+@media(max-width:480px){.plx-full-action{display:none}}
 @media(max-width:360px){
   #v-shop .plx-card{padding-inline:8px}
   .plx-head .h2{font-size:20px}
@@ -2551,9 +2584,9 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
       <button class="rail-link" data-nav="profile" onclick="go('profile')"><span class="gl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.4" r="3.8"/><path d="M4.8 20.4c.9-3.9 3.7-5.8 7.2-5.8s6.3 1.9 7.2 5.8"/></svg></span><span data-t="nav_profile">Профиль</span></button>
     </nav>
     <div class="rail-foot">
-      <button class="meter" onclick="go('shop')">
-        <span class="meter-top"><span class="meter-val num" id="m-energy">0</span><span class="meter-unit" data-t="energy_unit">энергия</span></span>
-        <span class="meter-bar"><span class="meter-fill" id="m-fill" style="width:0%"></span></span>
+      <button type="button" class="meter" onclick="go('shop')">
+        <span class="meter-top"><svg class="ic energy-meter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2.8L5.6 13.6h4.8l-1.2 7.6 8-11.2h-4.8z"/></svg><span class="meter-val num" id="m-energy"></span><span class="meter-unit" data-t="energy_unit">энергия</span></span>
+        <span class="meter-bar" aria-hidden="true"><span class="meter-fill" id="m-fill" style="width:0%"></span></span>
         <span class="meter-note" data-t="energy_top_up">Пополнить →</span>
       </button>
     </div>
@@ -2565,9 +2598,9 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
         <div class="tb-mark">NEOTARO</div>
         <div class="tb-date" id="tb-date">—</div>
       </div>
-      <button class="tb-energy" onclick="go('shop')" aria-label="Энергия, тарифы и подписка">
-        <span class="tb-row"><span class="v num" id="m-energy-2">0</span><span class="u" data-t="energy_unit">энергия</span></span>
-        <span class="tb-bar"><i class="tb-fill" id="tb-fill"></i></span>
+      <button type="button" class="tb-energy" onclick="go('shop')">
+        <span class="tb-row"><svg class="ic energy-meter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2.8L5.6 13.6h4.8l-1.2 7.6 8-11.2h-4.8z"/></svg><span class="energy-meter-copy"><span class="v num" id="m-energy-2"></span><span class="u" data-t="energy_unit">энергия</span><span class="energy-meter-signin" data-t="energy_sign_in">Войти</span></span></span>
+        <span class="tb-bar" aria-hidden="true"><i class="tb-fill" id="tb-fill"></i></span>
       </button>
     </header>
 
@@ -2804,7 +2837,7 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
             <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
               <div style="flex:1;min-width:130px">
                 <div class="label" data-t="energy_unit">энергия</div>
-                <div class="h2 num" id="pf-energy" style="margin-top:4px">0</div>
+                <div class="h2 num" id="pf-energy" style="margin-top:4px">—</div>
               </div>
               <button class="btn btn-brass btn-sm" onclick="goPlans()" data-t="pf_topup">Пополнить энергию</button>
               <span id="pf-birth" style="display:none">—</span>
@@ -3271,9 +3304,9 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
           <strong data-t="chat_name">Оракул</strong>
           <span data-t="chat_state">читает карты, звёзды и сны</span>
         </div>
-        <button class="chat-energy" onclick="go('shop')" aria-label="Энергия">
-          <span class="v num" id="m-energy-4">0</span>
-          <span class="u" data-t="energy_unit">энергия</span>
+        <button type="button" class="chat-energy" onclick="go('shop')">
+          <svg class="ic energy-meter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2.8L5.6 13.6h4.8l-1.2 7.6 8-11.2h-4.8z"/></svg>
+          <span class="energy-meter-copy"><span class="v num" id="m-energy-4"></span><span class="u" data-t="energy_unit">энергия</span><span class="energy-meter-signin" data-t="energy_sign_in">Войти</span></span>
         </button>
         <button class="btn btn-quiet btn-sm clear" onclick="openSheet('clear')" data-t="chat_clear">Очистить</button>
       </div>
@@ -3695,6 +3728,7 @@ const STR = {
   rail_account:{ru:'Кабинет',en:'Account',es:'Cuenta',fr:'Compte',de:'Konto'},
   energy_unit:{ru:'энергия',en:'energy',es:'energía',fr:'énergie',de:'energie'},
   energy_top_up:{ru:'Пополнить →',en:'Add more →',es:'Añadir →',fr:'Ajouter →',de:'Aufladen →'},
+  energy_sign_in:{ru:'Войти',en:'Sign in',es:'Iniciar sesión',fr:'Se connecter',de:'Anmelden'},
   energy_top_up2:{ru:'пополнить',en:'add more',es:'añadir',fr:'ajouter',de:'aufladen'},
   save:{ru:'Сохранить',en:'Save',es:'Guardar',fr:'Enregistrer',de:'Speichern'},
   cancel:{ru:'Отмена',en:'Cancel',es:'Cancelar',fr:'Annuler',de:'Abbrechen'},
@@ -4028,6 +4062,8 @@ const STR = {
   plx_differences:{"ru":"Только отличия","en":"Differences only","es":"Solo diferencias","fr":"Différences seulement","de":"Nur Unterschiede"},
   plx_no_differences:{"ru":"В краткой таблице нет отличий.","en":"No differences in the summary.","es":"No hay diferencias en el resumen.","fr":"Aucune différence dans le résumé.","de":"Keine Unterschiede in der Übersicht."},
   plx_full_compare:{"ru":"Все возможности, включая бесплатный тариф","en":"All features, including the free plan","es":"Todas las funciones, incluido el plan gratuito","fr":"Toutes les fonctions, offre gratuite incluse","de":"Alle Funktionen, auch im kostenlosen Tarif"},
+  plx_compare_show:{ru:'Показать',en:'Show',es:'Mostrar',fr:'Afficher',de:'Anzeigen'},
+  plx_compare_hide:{ru:'Свернуть',en:'Hide',es:'Ocultar',fr:'Masquer',de:'Einklappen'},
   cmp_free:{ru:'Бесплатно',en:'Free',es:'Gratis',fr:'Gratuit',de:'Kostenlos'},
   per_month:{ru:'Месяц',en:'Monthly',es:'Mensual',fr:'Mensuel',de:'Monat'},
   per_year:{ru:'Год',en:'Yearly',es:'Anual',fr:'Annuel',de:'Jahr'},
@@ -5654,47 +5690,34 @@ function fmtEnergyShort(n){
 function paintEnergy(){
   const guest = isGuest();
 
-  // В верхней шапке (мобайл), в чате и в левой колонке (ПК)
-  const tbBtn = document.querySelector('.tb-energy');
-  if(tbBtn){
-    tbBtn.onclick = guest ? () => requireAuth({ action: S.view || 'home' }) : () => go('shop');
-  }
-  const chatBtn = document.querySelector('.chat-energy');
-  if(chatBtn){
-    chatBtn.onclick = guest ? () => requireAuth({ action: 'chat' }) : () => go('shop');
-  }
-  const meterBtn = document.querySelector('.meter');
-  if(meterBtn){
-    meterBtn.onclick = guest ? () => requireAuth({ action: S.view || 'home' }) : () => go('shop');
-  }
+  const unit = guest ? tt('energy_unit') : (Math.abs(Number(S.energy) || 0) >= 100000 ? tt('energy_unit') : energyWord(S.energy));
 
-  ['m-energy','m-energy-2','m-energy-4'].forEach(id => {
-    const n = document.getElementById(id);
-    if(n) n.textContent = guest ? (lang === 'ru' ? 'Войти' : 'Sign in') : (id === 'm-energy' ? fmtNum(S.energy) : fmtEnergyShort(S.energy));
-  });
-
-  // У гостя рядом с «Войти» ничего не обещаем (стартовой энергии больше нет)
-  document.querySelectorAll('.tb-energy .u, .chat-energy .u, .meter-unit').forEach(el => {
-    el.textContent = guest ? '⚡' : (Math.abs(Number(S.energy) || 0) >= 100000 ? tt('energy_unit') : energyWord(S.energy));
+  // Тот же индикатор на мобильном, в чате и в боковой колонке.
+  [['.meter','m-energy'],['.tb-energy','m-energy-2'],['.chat-energy','m-energy-4']].forEach(([selector,id]) => {
+    const button = document.querySelector(selector);
+    if(!button) return;
+    button.toggleAttribute('data-energy-guest', guest);
+    button.onclick = guest ? () => requireAuth({ action: 'shop' }) : () => go('shop');
+    const value = document.getElementById(id);
+    if(value) value.textContent = guest ? '' : (id === 'm-energy' ? fmtNum(S.energy) : fmtEnergyShort(S.energy));
+    const label = button.querySelector('.meter-unit, .u');
+    if(label) label.textContent = unit;
+    button.setAttribute('aria-label', guest ? tt('energy_unit') + ': ' + tt('energy_sign_in') : fmtNum(S.energy) + ' ' + unit + ' — ' + tt('nav_shop'));
   });
 
   const mNote = document.querySelector('.meter-note');
-  if(mNote) mNote.textContent = guest ? (lang === 'ru' ? 'Войти в кабинет →' : 'Sign in →') : tt('energy_top_up');
+  if(mNote) mNote.textContent = guest ? tt('energy_sign_in') + ' →' : tt('energy_top_up');
 
   const pe = document.getElementById('pf-energy');
-  if(pe) pe.textContent = guest ? '0' : fmtNum(S.energy);
+  if(pe) pe.textContent = guest ? '—' : fmtNum(S.energy);
   const rh = document.getElementById('pf-ref-hint');
   if(rh) rh.textContent = tt('ref_text') + ' \u00b7 ' + tt('pf_refs').toLowerCase() + ': ' + (S.refs || 0);
-  const fill = document.getElementById('m-fill');
-  if(fill){
-    const max = Math.max(S.energyMax, S.energy);
-    fill.style.width = guest ? '100%' : Math.max(3, Math.round(S.energy / max * 100)) + '%';
-  }
-  const tbf = document.getElementById('tb-fill');
-  if(tbf){
-    const tmax = Math.max(S.energyMax, S.energy, 1);
-    tbf.style.width = guest ? '100%' : Math.max(3, Math.round(S.energy / tmax * 100)) + '%';
-  }
+  const max = Math.max(S.energyMax, S.energy, 1);
+  const fillWidth = guest || S.energy <= 0 ? '0%' : Math.max(3, Math.round(S.energy / max * 100)) + '%';
+  ['m-fill','tb-fill'].forEach(id => {
+    const fill = document.getElementById(id);
+    if(fill) fill.style.width = fillWidth;
+  });
   const st = document.getElementById('pf-streak'), al = document.getElementById('alm-streak');
   if(st) st.textContent = S.streak;
   if(al) al.textContent = S.streak;
@@ -8221,7 +8244,9 @@ function plxUpdateDiff(button, on){
 
 function plxPaintComparison(box, d, paid, rows){
   if(!paid.length || !rows.length){ box.replaceChildren(); return; }
-  const expanded = !!box.querySelector('.plx-full')?.open;
+  const previous = box.querySelector('.plx-full');
+  const expanded = !!previous?.open;
+  const restoreFullFocus = !!previous && document.activeElement === previous.querySelector('summary');
   const full = [{code:'free', title:tt('cmp_free')}].concat(paid);
   const titleRow = function(plans){
     return '<thead><tr><th scope="col">' + esc(tt('plx_feature')) + '</th>' + plans.map(function(p){
@@ -8246,8 +8271,13 @@ function plxPaintComparison(box, d, paid, rows){
     titleRow(paid) + '<tbody>' + compact.map(function(r){
       return rowHtml(r, paid, r.values.every(function(v){ return (v || false) === (r.values[0] || false); }));
     }).join('') + '<tr hidden data-plx-no-diff><td class="plx-cmp-no-diff" colspan="' + (paid.length + 1) + '">' + esc(tt('plx_no_differences')) + '</td></tr></tbody></table></div>' +
-    '<details class="plx-full"' + (expanded ? ' open' : '') + '><summary id="shop-compare-full-title">' + esc(tt('plx_full_compare')) + '</summary>' +
-    '<div class="plx-table-frame"><table class="plx-table" aria-labelledby="shop-compare-full-title">' + titleRow(full) + '<tbody>' + groups + '</tbody></table></div></details>';
+    '<details class="plx-full"' + (expanded ? ' open' : '') + '><summary id="shop-compare-full-title" aria-controls="shop-compare-full">' +
+    '<span class="plx-full-icon" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M10 10v9M15 10v9"/></svg></span>' +
+    '<span class="plx-full-label">' + esc(tt('plx_full_compare')) + '</span>' +
+    '<span class="plx-full-action" aria-hidden="true"><span class="plx-full-open">' + esc(tt('plx_compare_show')) + '</span><span class="plx-full-close">' + esc(tt('plx_compare_hide')) + '</span></span>' +
+    '<span class="plx-full-arrow" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></span></summary>' +
+    '<div class="plx-table-frame" id="shop-compare-full"><table class="plx-table" aria-labelledby="shop-compare-full-title">' + titleRow(full) + '<tbody>' + groups + '</tbody></table></div></details>';
+  if(restoreFullFocus) box.querySelector('.plx-full summary').focus({preventScroll:true});
   const switcher = box.querySelector('.plx-diff');
   if(switcher){
     plxUpdateDiff(switcher, plxDiffOnly);
