@@ -108,31 +108,32 @@
    window.neoEcommercePurchase = function(orderId, amount, sku, name, category){
      const raw = typeof amount === 'string' && /^\d+(?:\.\d{1,2})?$/.test(amount) ? Number(amount) : amount;
      if(!/^(?:funnel-\d+|yoo-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(orderId) || typeof raw !== 'number' ||
-         !Number.isFinite(raw) || raw <= 0 || !sku || !name) return;
+         !Number.isFinite(raw) || raw <= 0 || !sku || !name) return false;
      const cents = Math.round(raw * 100);
-     if(!Number.isSafeInteger(cents) || cents <= 0) return;
+     if(!Number.isSafeInteger(cents) || cents <= 0) return false;
      const revenue = cents / 100;
      const key = 'neo_ecommerce_v1:' + orderId;
      const enqueue = () => {
-       if(neoEcommerceQueued.has(orderId)) return;
+       if(neoEcommerceQueued.has(orderId)) return true;
        for(const which of ['localStorage','sessionStorage']){
-         try { if(window[which].getItem(key) === '1') return; } catch(e){}
+         try { if(window[which].getItem(key) === '1') return true; } catch(e){}
        }
        try {
          window.dataLayer.push({ecommerce: {
            currencyCode: 'RUB',
            purchase: {actionField: {id: orderId, revenue}, products: [{id: sku, name, category, price: revenue, quantity: 1}]}
          }});
-       } catch(e){ return; }
+       } catch(e){ return false; }
        neoEcommerceQueued.add(orderId);
        for(const which of ['localStorage','sessionStorage']){
          try { window[which].setItem(key,'1'); break; } catch(e){}
        }
+       return true;
      };
      if(navigator.locks?.request) {
        try { return navigator.locks.request(key, enqueue).catch(enqueue); } catch(e){}
      }
-     enqueue();
+     return enqueue();
    };
 
    /* Единая точка для целей. Везде в коде зовём neoGoal('register'),
@@ -5819,6 +5820,102 @@ function watchPayment(onPaid, meta){
   }, 4000);
 }
 
+// Keep only order UUIDs and timestamps here. The receipt and amount are read from
+// the authenticated backend, never inferred from an energy balance or the UI.
+const shopEcommercePrefix = 'neo_pending_shop_ecommerce_v1:';
+const shopEcommerceTTL = 24 * 3600 * 1000;
+const shopEcommerceMemory = new Map();
+const shopEcommerceWatchers = new Set();
+let shopEcommerceUnavailable = false;
+function shopEcommerceId(id){
+  return typeof id === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? id.toLowerCase() : '';
+}
+function pendingShopEcommerce(key){
+  let started = shopEcommerceMemory.get(key) || 0;
+  for(const which of ['localStorage','sessionStorage']){
+    try { started = Math.max(started, Number(window[which].getItem(key)) || 0); } catch(e){}
+  }
+  return started;
+}
+function forgetShopEcommerce(key){
+  shopEcommerceMemory.delete(key);
+  for(const which of ['localStorage','sessionStorage']){
+    try { window[which].removeItem(key); } catch(e){}
+  }
+}
+function rememberShopEcommerce(rawId){
+  const id = shopEcommerceId(rawId);
+  if(!id || NEO_QA || !window.neoEcommercePurchase) return;
+  const key = shopEcommercePrefix + id;
+  const started = Date.now();
+  shopEcommerceMemory.set(key, started);
+  for(const which of ['localStorage','sessionStorage']){
+    try { window[which].setItem(key, String(started)); break; } catch(e){}
+  }
+  watchShopEcommerce(id, 4000);
+}
+function resumeShopEcommerce(){
+  if(NEO_QA || isGuest() || !window.neoEcommercePurchase || shopEcommerceUnavailable) return;
+  const keys = new Set(shopEcommerceMemory.keys());
+  for(const which of ['localStorage','sessionStorage']){
+    try {
+      for(const key of Object.keys(window[which])){
+        if(key.startsWith(shopEcommercePrefix)) keys.add(key);
+      }
+    } catch(e){}
+  }
+  for(const key of keys){
+    const id = shopEcommerceId(key.slice(shopEcommercePrefix.length));
+    const started = pendingShopEcommerce(key);
+    if(!id || !started || Date.now() - started > shopEcommerceTTL || started > Date.now() + 60000) forgetShopEcommerce(key);
+    else watchShopEcommerce(id);
+  }
+}
+async function watchShopEcommerce(id, waitFirst = 0){
+  if(NEO_QA || isGuest() || shopEcommerceUnavailable || shopEcommerceWatchers.has(id)) return;
+  const key = shopEcommercePrefix + id;
+  shopEcommerceWatchers.add(id);
+  try{
+    for(const pause of [waitFirst, 4000, 8000, 15000, 30000]){
+      if(pause) await new Promise(resolve => setTimeout(resolve, pause));
+      if(isGuest() || shopEcommerceUnavailable) return;
+      const started = pendingShopEcommerce(key);
+      if(!started) return;
+      if(Date.now() - started > shopEcommerceTTL || started > Date.now() + 60000){ forgetShopEcommerce(key); return; }
+      // Best-effort analytics: don't call the general API helper which can reset
+      // authentication or display maintenance UI for unrelated checkout requests.
+      const accountToken = bridge.token;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 6000);
+      let receipt;
+      try{
+        const response = await fetch(API_URL + '/shop/payments/' + id, {
+          headers: bridge.headers(), signal: controller.signal, cache: 'no-store', redirect: 'error'
+        });
+        if(response.status === 404 || response.status === 405){ shopEcommerceUnavailable = true; return; }
+        if(response.status >= 400 && response.status < 500) return;
+        if(!response.ok) continue;
+        receipt = await response.json();
+      }catch(e){ continue; }
+      finally{ clearTimeout(timeout); }
+      if(isGuest() || bridge.token !== accountToken) return;
+      if(receipt?.success !== true || receipt.confirmed !== true) continue;
+      if(shopEcommerceId(receipt.payment_id) !== id || receipt.currency !== 'RUB') return;
+      const pack = receipt.payment_type === 'shop_buy';
+      if(!pack && receipt.payment_type !== 'direct_spread_buy') return;
+      const item = typeof receipt.item_id === 'string' && /^[a-z0-9_-]{1,48}$/i.test(receipt.item_id) ? receipt.item_id : 'standard';
+      const queued = await window.neoEcommercePurchase('yoo-' + id, receipt.amount, (pack ? 'energy:' : 'direct_spread:') + item,
+        pack ? 'Пакет энергии' : 'Расклад Таро', pack ? 'Энергия' : 'Расклады');
+      if(queued) forgetShopEcommerce(key);
+      return;
+    }
+  }finally{ shopEcommerceWatchers.delete(id); }
+}
+window.addEventListener('pageshow', resumeShopEcommerce);
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible') resumeShopEcommerce();
+});
+
 const subPaymentPrefix = 'neo_pending_sub:';
 const subPaymentsInMemory = new Map();
 const subPaymentWatchers = new Set();
@@ -6284,6 +6381,7 @@ async function boot(){
   });
   resumeGuestIntent();
   showYnReading();
+  resumeShopEcommerce();
   funnelResume();
 }
 document.addEventListener('DOMContentLoaded', () => { drawTicks(); applyStrings(); boot(); });
@@ -6876,6 +6974,7 @@ async function paySpreadRub(){
   if(window.neoGoal) neoGoal('purchase_start', { kind: 'spread', item: _meta.item, order_price: _price || undefined }); /* neotaro-goal */
   const data = await api('/shop/invoice-direct-spread-rub', 'POST', { spread_id: S.spread.id });
   if(data && data.success && data.invoice_url){
+    rememberShopEcommerce(data.payment_id);
     closeSheets();
     bridge.openLink(data.invoice_url);
     toast(tt('pay_wait'));
@@ -7337,6 +7436,7 @@ async function payRub(){
   if(data?.unauthorized){ closeSheets(); requireAuth({ action: 'shop' }); return; }
   if(handleGate(data)){ closeSheets(); return; }
   if(data && data.success && data.invoice_url){
+    rememberShopEcommerce(data.payment_id);
     closeSheets();
     bridge.openLink(data.invoice_url);
     toast(tt('pay_wait'));
@@ -11706,7 +11806,7 @@ async function fnBuyUpsell(){
   /* 1) В 1 клик по сохранённой карте */
   if(o.one_click){
     const r = await api('/funnel/upsell/buy', 'POST', { spread_id: o.spread_id, view_key: o.view_key }, true);
-    if(r && r.success && r.paid){ o.busy = false; fnUpsellPaid(o); return; }
+    if(r && r.success && r.paid){ o.busy = false; fnUpsellPaid(o, r.ecommerce_receipt); return; }
     if(r && r.success && r.pending){
       o.payment_pending = true;
       fnRememberCheckout(o.spread_id, o.view_key);
