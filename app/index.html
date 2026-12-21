@@ -10057,18 +10057,6 @@ function fnPickTier(plan, record = true){
   const matrixChapters = !!document.querySelector('#fn-fog .mx-chapters');
   const binding = price === 0;
   const canBind = binding && !!FN.plans?.[plan]?.card_binding && Number(catalog?.amount) > 0;
-  const renewal = document.getElementById('fn-renewal-summary');
-  if(renewal){
-    renewal.hidden = !(catalog?.recurring_available && (binding ? canBind : bridge.isWeb));
-    if(!renewal.hidden){
-      const interval = ru ? 'в месяц' : 'per month';
-      const renewalAmount = fmtNum(catalog.amount) + ' ₽ ' + interval;
-      const fallback = catalog.fallback_amount
-        ? (ru ? ' При отказе банка — ПЛЮС ' : ' If declined, PLUS ') + fmtNum(catalog.fallback_amount) + ' ₽ ' + interval + '.'
-        : '';
-      renewal.textContent = (ru ? 'Автопродление: ' : 'Auto-renewal: ') + renewalAmount + '.' + fallback;
-    }
-  }
   const submit = document.getElementById('fn-submit-btn');
   const fog = document.getElementById('fn-fog');
   fog.querySelectorAll('[data-fn-trial-only]').forEach(node => { node.hidden = !canBind; });
@@ -10292,7 +10280,6 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a>, <a href="/politika/" target="_blank" rel="noopener">политикой</a> и <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">условиями автопродления</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
           </label>
-          <p class="fn-trial-note" id="fn-renewal-summary" hidden></p>
           ${twPrice === 0 ? `<p class="fn-trial-note" data-fn-trial-only hidden>${ru
             ? 'Привязка счёта по СБП без списания сегодня.'
             : 'Link a bank account via SBP. No charge today.'}</p>` : ''}
