@@ -1516,9 +1516,6 @@ textarea.qz-in{min-height:110px;resize:vertical}
 .qz-intro{padding:10px 12px;border:1px solid var(--line-soft);border-radius:8px}
 .qz-phase{margin:0 0 7px;font-size:12px;color:var(--brass-pale);letter-spacing:.03em}
 .qz-card.is-echo{text-align:center;padding:26px 18px 20px;border-radius:16px;border:1px solid rgba(217,174,95,.35);background:radial-gradient(circle at 50% 0%,rgba(217,174,95,.14),rgba(18,24,41,.6) 70%)}
-.qz-email-error{color:#f4aaa6;font-size:12px;margin:5px 0 0}
-.qz-email-error:empty{display:none}
-html[data-theme=dawn] .qz-email-error{color:#a14739}
 .qz-echo-mark{font-size:22px;color:var(--brass);margin-bottom:10px}
 .qz-echo{font-family:var(--serif);font-size:18px;line-height:1.5;color:var(--ivory);margin:0}
 html[data-theme="dawn"] .qz-q,html[data-theme="dawn"] .qz-opt,html[data-theme="dawn"] .qz-chip,html[data-theme="dawn"] .qz-echo{color:#2A1E08}
@@ -9877,8 +9874,6 @@ async function funnelDeal(q, extra){
   S.spread.picked = picked; S.spread.question = q; S.spread.lastExtra = extra || null;
   const body = { spread_type: S.spread.id, cards: picked, question: q, lang: lang || 'ru' };
   if(extra){ body.details = extra.details; body.subject_name = extra.subject || ''; if(extra.compat) body.compat = extra.compat; }
-  const guestEmail = isGuest() ? fnReadingEmail(extra?.guestEmail) : '';
-  if(guestEmail) body.guest_email = guestEmail;
   if(S.spread.compatDepth && extra?.compat) body.quiz_variant = 'depth_v1';
   if(S.spread.matrixDepth && extra?.compat) body.quiz_variant = 'matrix_depth_v1';
   if(isGuest() && extra?.quizVariant === FN_READING_DEPTH_MODE && FN_READING_DEPTH_IDS.has(S.spread.id)){
@@ -9911,9 +9906,8 @@ async function funnelDeal(q, extra){
     if(extra?.quizVariant === FN_READING_DEPTH_MODE) fnSetReadingDraftHistory(false);
     S.spread.reqBase = null;
     FN.id = data.spread_id; FN.k = data.view_key; FN.q = shown; FN.picked = picked;
-    FN.checkoutEmail = guestEmail;
-    FN.allowStatusEmail = !!guestEmail;
-    if(guestEmail) delete QZ.a._email;
+    FN.checkoutEmail = '';
+    FN.allowStatusEmail = false;
     FN.plans = data.plans || FN.plans || null;
     FN.energyCost = Number(data.energy_cost) || 0;
     FN.afterLimit = !!data.after_limit;
@@ -12643,11 +12637,6 @@ function fnCompatDepthDraftKey(id, sp = S.spread){
    short forms for signed-in accounts/energy and all other language paths. */
 const FN_READING_DEPTH_IDS = new Set(['feelings','one-card','past-present']);
 const FN_READING_DEPTH_MODE = 'reading_depth_v1';
-const FN_READING_DEPTH_EMAIL = Object.freeze({
-  id:'_email', type:'email', opt:true,
-  q:'Хотите сохранить расклад на почту?',
-  hint:'Почта необязательна. Если купите полный расклад, пришлём его копию на этот адрес.'
-});
 function fnUsesReadingDepth(sp, energySeed){
   return !NEO_QA && !energySeed && isGuest() && FN_RU() && FN_READING_DEPTH_IDS.has(sp?.id);
 }
@@ -12711,8 +12700,7 @@ function makeReadingDepthForms(){
   }[a.ppf_horizon] || 'Как может развиваться эта ситуация дальше?');
   const pastQ = pastRest.at(-1);
   const extended = (form,steps,display=form.display) => ({
-    ...form, ver:1, readingDepth:true, variant:FN_READING_DEPTH_MODE, display,
-    steps:[...steps,FN_READING_DEPTH_EMAIL]
+    ...form, ver:1, readingDepth:true, variant:FN_READING_DEPTH_MODE, display, steps
   });
   return {
     feelings:extended(base.feelings,[
@@ -12774,15 +12762,10 @@ function fnReadingDraftToReopen(){
   if(['paid_spread','resume_spread','use_energy','card_binding','k'].some(k=>params.has(k)) || fnPendingCheckouts().length) return '';
   const d = fnDraftLoad(id,{id,readingDepth:true});
   const form = FN_READING_DEPTH_FORMS[FUNNEL_FORM_IDS[id]];
-  return form && d.v === form.ver && Number.isInteger(d.i) && form.steps[d.i] &&
+  return form && d.v === form.ver && Number.isInteger(d.i) && d.i >= 0 && d.i <= form.steps.length &&
     d.a && typeof d.a === 'object' && !Array.isArray(d.a) ? id : '';
 }
 
-const FN_QUIZ_EMAIL = Object.freeze({
-  id: '_email', type: 'email', req: true,
-  q: 'Куда отправить расклад?',
-  hint: 'После оплаты пришлём копию расклада на почту. Этот же адрес пригодится для входа в аккаунт.'
-});
 function fnReadingEmail(value){
   const email = String(value || '').trim().toLowerCase();
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : '';
@@ -12790,13 +12773,9 @@ function fnReadingEmail(value){
 function fnFormFor(sp){
   const key = fnFormKey(sp);
   if(sp?.readingDepth && isGuest() && FN_RU() && FN_READING_DEPTH_FORMS[key]) return FN_READING_DEPTH_FORMS[key];
-  const form = key === 'matrix' && sp?.matrixDepth ? FN_MATRIX_DEPTH_FORM
+  return key === 'matrix' && sp?.matrixDepth ? FN_MATRIX_DEPTH_FORM
     : key === 'compat' && sp?.compatDepth ? FN_COMPAT_DEPTH_FORM
     : (key && FUNNEL_FORMS[key]) || null;
-  if(form && key === 'compat' && isGuest() && FN_RU()){
-    return {...form, steps:[...form.steps, FN_QUIZ_EMAIL]};
-  }
-  return form;
 }
 
 function fnStartQuestion(id){
@@ -12995,7 +12974,6 @@ function qzHuman(st, a){
   return st.readingDepth ? fnRedactReadingText(v) : String(v).trim();
 }
 function qzValid(st, a){
-  if(st.type === 'email') return (st.opt && !String(a[st.id] || '').trim()) || !!fnReadingEmail(a[st.id]);
   if(st.readingDepth && st.type === 'chips') return !a[st.id] || qzOpts(st,a).some(o=>o.v === a[st.id]);
   if(st.mx && st.type === 'chips') return qzOpts(st,a).some(o=>o.v === a[st.id]);
   if(st.mx && st.type === 'multi'){
@@ -13016,7 +12994,7 @@ function qzValid(st, a){
 function qzSave(){
   if(!S.spread) return;
   const f = qzForm();
-  const { _email, ...answers } = QZ.a;
+  const answers = {...QZ.a};
   if(f?.readingDepth){
     for(const k of ['name','q','context']) if(k in answers) answers[k] = fnRedactReadingText(answers[k]);
   }
@@ -13026,10 +13004,9 @@ function qzStep(){ const f = qzForm(); return f ? f.steps[QZ.i] : null; }
 
 function fnRestoreCompatDateDraft(d, form){
   // v4 combined the dates; v6 moved them just before the last question.
-  const dateSteps = form.steps.filter(st => st.type !== 'email');
-  const [own,partner,...rest] = dateSteps;
+  const [own,partner,...rest] = form.steps;
   const oldOrder = d.v === 6 ? [...rest.slice(0,-1),own,partner,rest.at(-1)] :
-    d.v === 4 ? [own,...rest] : dateSteps;
+    d.v === 4 ? [own,...rest] : form.steps;
   const wanted = form.steps.indexOf(oldOrder[d.i]);
   if(wanted < 0) return {...d, v:form.ver, i:-1, hist:[]};
   const partnerPending = d.v === 6 && d.i <= oldOrder.indexOf(partner) && !qzIsoOk(d.a.pdate);
@@ -13103,6 +13080,11 @@ function fnRenderForm(prefill, energySeed = null){
   delete QZ.a._email;
   QZ.hist = ok && Array.isArray(d.hist) ? d.hist.filter(n => typeof n === 'number') : [];
   QZ.i = ok && typeof d.i === 'number' ? d.i : -1;
+  // Drafts saved on the removed email step return to the last reading question.
+  if(QZ.i === form.steps.length && (form.compat || form.readingDepth)){
+    QZ.i -= 1;
+    QZ.hist = QZ.hist.filter(i => i < QZ.i);
+  }
   const incoming = prefill || (!ok && (d.q || d.want || d.goal));
   if(form.matrix && incoming && !QZ.a.context) QZ.a.context = String(incoming).trim().slice(0, 500);
   if(incoming){
@@ -13149,42 +13131,31 @@ function qzRender(){
   const asked = steps.filter(s => s.type !== 'echo' && qzOn(s, a));
   let pos = asked.indexOf(st);
   if(pos < 0) pos = asked.filter(s => steps.indexOf(s) < QZ.i).length;
-  const emailStep = st.type === 'email';
   // Before the first answer these branches are not yet in `asked`, but
   // the visitor should still see the length of the path they are choosing.
   const undecidedFeelings = form.readingDepth && S.spread?.id === 'feelings' && !a.role;
   const undecidedPpf = form.readingDepth && S.spread?.id === 'past-present' && !a.sphere;
-  const count = undecidedFeelings ? '15–16' : undecidedPpf ? '15' : asked.length;
-  const pct = emailStep ? 100 : Math.max(8, Math.round(pos / Math.max(undecidedFeelings || undecidedPpf ? 15 : asked.length, 1) * 100));
+  const count = undecidedFeelings ? '14–15' : undecidedPpf ? '14' : asked.length;
+  const pct = Math.max(8, Math.round(pos / Math.max(undecidedFeelings || undecidedPpf ? 14 : asked.length, 1) * 100));
   const last = qzNextIdx(steps, QZ.i) === -1;
-  const nextTx = emailStep ? (st.opt ? 'Перейти к раскладу' : 'Показать расклад →') : form.matrixDepth ? (last ? 'Показать мою матрицу' : 'Продолжить')
+  const nextTx = form.matrixDepth ? (last ? 'Показать мою матрицу' : 'Продолжить')
     : form.matrix ? qzR('Рассчитать матрицу', 'Calculate my matrix')
     : last ? tt('table_deal') : (st.type === 'echo' ? qzR('Продолжить', 'Continue') : qzR('Далее', 'Next'));
 
   let html = `<div class="qz" data-step="${esc(st.id)}"${form.readingDepth ? ' data-reading-depth="true"' : ''}>`;
   html += `<div class="qz-top"><span></span>` +
-    `<span class="qz-count">${emailStep ? (st.opt ? 'Последний шаг · необязательно' : 'Последний шаг перед раскладом') : st.type === 'echo' ? '✦' : esc((ru ? 'Вопрос ' : 'Question ') + (pos + 1) + (ru ? ' из ' : ' of ') + count)}</span></div>`;
+    `<span class="qz-count">${st.type === 'echo' ? '✦' : esc((ru ? 'Вопрос ' : 'Question ') + (pos + 1) + (ru ? ' из ' : ' of ') + count)}</span></div>`;
   html += `<div class="qz-bar"><i style="width:${pct}%"></i></div>`;
   if(form.readingDepth && pos === 0){
     html += '<p class="qz-h qz-intro">Дополнительные вопросы можно пропустить. Если доступен бесплатный фрагмент, покажем его перед покупкой. Полный расклад можно купить отдельно.</p>';
   }
   if(st.chapter) html += `<p class="qz-phase">${esc(st.chapter)}</p>`;
-  if(a.q && st.id !== 'q' && !emailStep && (!form.readingDepth || (pos > 0 && pos < 4))){
+  if(a.q && st.id !== 'q' && (!form.readingDepth || (pos > 0 && pos < 4))){
     html += `<p class="qz-h">${esc(qzR('Ваш вопрос', 'Your question'))}: ${esc(a.q)}</p>`;
   }
   html += `<div class="qz-card${st.type === 'echo' ? ' is-echo' : ''}">`;
 
-  if(emailStep){
-    html += `<p class="qz-q">${esc(st.q)}</p><p id="qz-email-hint" class="qz-h">${esc(st.hint)}</p>
-      <label class="qz-dlbl" for="qz-in">Электронная почта</label>
-      <input class="field qz-in" id="qz-in" type="email" inputmode="email" autocomplete="email" autocapitalize="off"
-        spellcheck="false" maxlength="254" aria-describedby="qz-email-hint qz-email-error" ${st.opt ? '' : 'required'} placeholder="you@example.com"
-        value="${esc(a[st.id] || '')}" oninput="qzInput(this.value);this.removeAttribute('aria-invalid');document.getElementById('qz-email-error').textContent=''"
-        onkeydown="if(event.key==='Enter'){event.preventDefault();qzNext()}">
-      <p id="qz-email-error" class="qz-email-error" role="status"></p>
-      <button type="button" class="btn btn-brass btn-wide qz-next" onclick="qzNext()">${esc(nextTx)}</button>
-      ${st.opt ? '<button type="button" class="qz-skip" onclick="qzSkip()">Продолжить без email</button>' : ''}`;
-  } else if(st.type === 'echo'){
+  if(st.type === 'echo'){
     html += `<div class="qz-echo-mark" aria-hidden="true">✦</div><p class="qz-echo">${esc(qzVal(st.text, a))}</p>`;
     html += `<button type="button" class="btn btn-brass btn-wide qz-next" onclick="qzNext()">${esc(nextTx)}</button>`;
   } else {
@@ -13291,14 +13262,6 @@ function qzNext(){
   if(!qzValid(st, QZ.a)){
     qzShake();
     let msg = qzR('Ответьте, чтобы продолжить', 'Answer to continue');
-    if(st.type === 'email'){
-      const input = document.getElementById('qz-in');
-      const err = document.getElementById('qz-email-error');
-      if(err) err.textContent = 'Проверьте адрес почты, например anna@example.com';
-      input?.setAttribute('aria-invalid','true');
-      input?.focus();
-      return;
-    }
     if(st.type === 'date') msg = qzR('Проверьте дату рождения (день, месяц и 4 цифры года)', 'Check the birth date');
     else if(st.type === 'pair_dates'){
       const parts = qzGetDp('mydate');
@@ -13336,10 +13299,6 @@ function qzAdvance(){
   qzSave(); qzRender();
   if(window.neoGoal){
     neoGoal('quiz_step', { spread: spread?.id || '', step: form.steps[j].id });
-    if(form.readingDepth && form.steps[j].type === 'email' && spread && !spread._qEmailSent){
-      spread._qEmailSent = true;
-      neoGoal('quiz_before_email', { spread: spread.id });
-    }
   }
   qzScrollTop();
 }
@@ -13404,7 +13363,7 @@ function fnSetDeal(){
 function fnCollect(form){
   const a = QZ.a, steps = form.steps;
   const details = [];
-  let subject = '', display = '', guestEmail = '';
+  let subject = '', display = '';
   let hasGenderLabel = false;
   for(let idx = 0; idx < steps.length; idx++){
     const st = steps[idx];
@@ -13419,10 +13378,6 @@ function fnCollect(form){
       if(st.part !== 'partner' && qzIsoOk(a.mydate)) details.push({ label: 'Дата рождения клиента', value: formatDate(a.mydate) });
       if(st.part !== 'own' && qzIsoOk(a.pdate)) details.push({ label: 'Дата рождения партнёра', value: formatDate(a.pdate) });
       continue;
-    }
-    if(st.type === 'email'){
-      guestEmail = fnReadingEmail(a[st.id]);
-      continue; // Email must never be included in the interpretation question or details.
     }
     const hv = qzHuman(st, a);
     if(!hv) continue;
@@ -13456,7 +13411,7 @@ function fnCollect(form){
     details.push({ label: qzR('Вопрос или ситуация', 'Question or situation'), value: String(a.context).trim().slice(0, 500) });
   }
   const question = details.map(x => x.label + ': ' + x.value).join('\n');
-  return { ok: true, details, subject, display: display || (details[0] && details[0].value) || '', question, compat, guestEmail,
+  return { ok: true, details, subject, display: display || (details[0] && details[0].value) || '', question, compat,
     ...(form.readingDepth ? {quizVariant:form.variant} : {}) };
 }
 /* === NEO-QUIZ:END === */
