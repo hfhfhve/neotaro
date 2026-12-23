@@ -1575,12 +1575,13 @@ html[data-theme="dawn"] .qa-payment{background:#fdf9f0}
 .fn-reading-head h1,.fn-follow-title{margin:0;font-family:var(--serif);font-size:clamp(21px,4vw,28px);font-weight:400;line-height:1.22;color:var(--ivory);outline:0}
 .fn-reading-state{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mist);white-space:nowrap}
 .fn-reading-state::before{content:"✓";color:var(--brass)}
-.tb-oracle{display:contents}
+.tb-oracle,.tb-oracle-buttons{display:contents}
 .tb-oracle-copy{display:none}
-.tb-oracle.is-featured{display:flex;flex:1 0 100%;min-width:0;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px 20px;
+.tb-oracle.is-featured{display:flex;flex:1 0 100%;min-width:0;flex-direction:column;gap:14px;
   padding:clamp(16px,4vw,24px);border:1px solid var(--line);border-radius:18px;
   background:linear-gradient(135deg,var(--line-soft),rgba(110,158,144,.08))}
-.tb-oracle.is-featured .tb-oracle-copy{display:block;flex:1 1 235px;min-width:0}
+.tb-oracle.is-featured .tb-oracle-copy{display:block}
+.tb-oracle.is-featured .tb-oracle-buttons{display:flex;flex-wrap:wrap;gap:8px}
 .tb-oracle-copy h2{margin:0 0 6px;font:400 clamp(17px,4vw,21px)/1.4 var(--serif);color:var(--ivory)}
 .tb-oracle-copy p{margin:0;font-size:14px;line-height:1.55;color:var(--mist)}
 .tb-oracle.is-featured .btn{min-height:44px;max-width:100%;white-space:normal}
@@ -2824,12 +2825,14 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
               <div id="tb-actions" style="display:none;gap:10px;flex-wrap:wrap;margin-top:18px">
                 <div class="tb-oracle" id="tb-oracle">
                   <div class="tb-oracle-copy">
-                    <h2 data-t="table_oracle_title">Остались вопросы по раскладу?</h2>
-                    <p data-t="table_oracle_hint">Задайте вопрос. Оракул учтёт карты и выводы этого расклада.</p>
+                    <h2 data-t="table_oracle_title">Продолжить разбор</h2>
+                    <p id="tb-oracle-hint" data-t="table_oracle_hint">Уточните выводы с Оракулом или выберите расклад на другой вопрос.</p>
                   </div>
-                  <button type="button" class="btn btn-line" id="tb-discuss" onclick="tbDiscuss()" data-t="table_discuss">Обсудить с оракулом</button>
+                  <div class="tb-oracle-buttons">
+                    <button type="button" class="btn btn-line" id="tb-discuss" onclick="tbDiscuss()" data-t="table_discuss">Обсудить с оракулом</button>
+                    <button type="button" class="btn btn-quiet" id="tb-another-spread" onclick="go('spreads')" data-t="table_again">Другой расклад</button>
+                  </div>
                 </div>
-                <button class="btn btn-quiet" onclick="go('spreads')" data-t="table_again">Другой расклад</button>
                 <button type="button" class="btn btn-quiet" id="tb-parent-reading" hidden></button>
                 <a class="btn btn-quiet" id="tb-paid-login" href="/login/?from=history" hidden></a>
               </div>
@@ -3852,8 +3855,11 @@ const STR = {
   table_shuffling:{ru:'Тасуем колоду и читаем позиции',en:'Shuffling the deck and reading the positions'},
   table_reading:{ru:'Разбор',en:'Reading',es:'Lectura',fr:'Lecture',de:'Deutung'},
   table_discuss:{ru:'Обсудить с оракулом',en:'Discuss with the oracle'},
-  table_oracle_title:{ru:'Остались вопросы по раскладу?',en:'Questions about your reading?'},
-  table_oracle_hint:{ru:'Задайте вопрос. Оракул учтёт карты и выводы этого расклада.',en:'Ask a question. The Oracle will use the cards and insights from this reading.'},
+  table_oracle_title:{ru:'Продолжить разбор',en:'Explore your next step'},
+  table_oracle_hint:{ru:'Уточните выводы с Оракулом или выберите расклад на другой вопрос.',en:'Discuss the insights with the Oracle or choose a spread for another question.'},
+  table_oracle_hint_feelings:{ru:'Обсудите, что карты говорят о чувствах, или выберите расклад на другой вопрос.',en:'Discuss what the cards suggest about feelings or choose a spread for another question.'},
+  table_oracle_hint_compat:{ru:'Обсудите, что карты показали о вашей паре, или выберите расклад на другой вопрос.',en:'Discuss what the cards suggest about your relationship or choose a spread for another question.'},
+  table_oracle_another:{ru:'Сделать другой расклад',en:'Start another reading',es:'Hacer otra tirada',fr:'Faire un autre tirage',de:'Eine andere Legung machen'},
   table_again:{ru:'Другой расклад',en:'Another spread',es:'Otra tirada',fr:'Autre tirage',de:'Andere Legung'},
   need_q:{ru:'Напишите вопрос — без него карты молчат',en:'Write a question — without it the cards stay silent'},
 
@@ -13443,6 +13449,14 @@ function fnActions(show, featureOracle = false){
   const discuss = document.getElementById('tb-discuss');
   discuss.classList.toggle('btn-brass', featured);
   discuss.classList.toggle('btn-line', !featured);
+  const another = document.getElementById('tb-another-spread');
+  another.dataset.t = featured ? 'table_oracle_another' : 'table_again';
+  another.textContent = tt(another.dataset.t);
+  if(featured){
+    const hint = document.getElementById('tb-oracle-hint');
+    hint.dataset.t = FN.type === 'feelings' || FN.type === 'compat' ? 'table_oracle_hint_' + FN.type : 'table_oracle_hint';
+    hint.textContent = tt(hint.dataset.t);
+  }
   if(!show){
     const energyNext = document.getElementById('tb-energy-next');
     energyNext.hidden = true;
