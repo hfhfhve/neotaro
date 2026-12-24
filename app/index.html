@@ -10851,6 +10851,28 @@ function fnShowError(msg, focusEmail){
   if(typeof bridge !== 'undefined' && bridge.haptic) bridge.haptic();
 }
 
+function fnRecordCheckoutEmailFailure(reason, enteredEmail, binding){
+  if(NEO_QA) return;
+  if(window.neoUxRec) window.neoUxRec(binding ? 'card_bind_blocked' : 'pay_blocked', reason);
+  if(!FN.id || !FN.k) return;
+  let sessionId = null;
+  try{ sessionId = localStorage.getItem('neo_ux_sid'); }catch(e){}
+  try{
+    const body = JSON.stringify({
+      eventId: crypto.randomUUID(),
+      spreadId: Number(FN.id),
+      viewKey: FN.k,
+      sessionId,
+      flow: binding ? 'card_binding' : 'payment',
+      reason,
+      enteredEmail: reason === 'email_missing' ? null : enteredEmail.slice(0, 254)
+    });
+    fetch('https://hyjdjtxjyirfpaniuloe.supabase.co/functions/v1/checkout-email-audit', {
+      method: 'POST', credentials: 'omit', body, keepalive: true
+    }).catch(() => {});
+  }catch(e){}
+}
+
 async function funnelPay(plan){
   if(FN.polling || fnCheckoutRequest) return;
   if(FN.paymentPending){
@@ -10864,10 +10886,11 @@ async function funnelPay(plan){
   const binding = price === 0;
   if(binding && !FN.plans?.[plan]?.card_binding) return;
   const err = document.getElementById('fn-err');
-  const email = ((document.getElementById('fn-email') || {}).value || '').trim().toLowerCase();
+  const enteredEmail = ((document.getElementById('fn-email') || {}).value || '').trim();
+  const email = enteredEmail.toLowerCase();
   const agree = !!(document.getElementById('fn-agree') || {}).checked;
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){
-    if(window.neoUxRec) window.neoUxRec(binding ? 'card_bind_blocked' : 'pay_blocked', 'email_invalid');
+    fnRecordCheckoutEmailFailure(email ? 'email_format_invalid' : 'email_missing', enteredEmail, binding);
     fnShowError(binding
       ? (ru ? 'Введите почту, чтобы получить ссылку на расклад' : 'Enter an email address for your reading link')
       : (ru ? 'Введите почту, чтобы получить чек и ссылку на расклад' : 'Enter a valid email address for your receipt and reading link'), true);
@@ -10946,6 +10969,7 @@ async function funnelPay(plan){
       return;
     }
     if(m === 'not_found'){ try{ localStorage.removeItem(FN_LAST_READING); }catch(e){} }
+    if(m === 'email_invalid') fnRecordCheckoutEmailFailure('email_rejected', enteredEmail, binding);
     fnShowError(
       m === 'email_invalid' ? (ru ? 'Проверьте адрес своей почты' : 'Check your email')
       : m === 'need_agree' ? (ru ? 'Поставьте галочку согласия с условиями' : 'Please accept the offer')
