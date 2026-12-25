@@ -2566,7 +2566,34 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
   <h2>NEOTARO</h2>
   <p id="boot-status">Настраиваем циферблат…</p>
   <span class="spin" aria-hidden="true"></span>
+  <p id="boot-vpn-hint" hidden style="margin:12px 0 0;font-size:12px">Не загружается? Попробуйте отключить VPN.</p>
 </div>
+<script>
+(function(){
+  const gate = document.getElementById('gate-boot');
+  const hint = document.getElementById('boot-vpn-hint');
+  if(!gate || !hint) return;
+  let timer;
+  const isHidden = () => gate.hidden || gate.classList.contains('hidden');
+  const stop = () => {
+    clearTimeout(timer);
+    hint.hidden = true;
+    observer.disconnect();
+  };
+  const observer = new MutationObserver(() => {
+    if(isHidden()) stop();
+  });
+  const reveal = () => {
+    if(isHidden()) stop();
+    else hint.hidden = false;
+  };
+  if(isHidden()) return;
+  observer.observe(gate, {attributes:true, attributeFilter:['class','hidden']});
+  const remaining = 6500 - performance.now();
+  if(remaining > 0) timer = setTimeout(reveal, remaining);
+  else reveal();
+})();
+</script>
 
 <div class="gate hidden" id="gate-down" style="background:radial-gradient(ellipse 80% 60% at 50% 35%,rgba(18,24,41,.78),rgba(7,10,20,.88));backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)">
   <div class="panel panel-pad" style="max-width:460px;width:100%;text-align:center;border-color:var(--line);box-shadow:0 24px 64px rgba(0,0,0,.75)">
