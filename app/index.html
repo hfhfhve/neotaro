@@ -6769,7 +6769,7 @@ async function renderSpreads(){
     : '';
   box.innerHTML = resume + pendingQHtml() + html;
 }
-function pickSpread(id, fromPop = false, energySeed = null){
+function pickSpread(id, fromPop = false, energySeed = null, questionOverride = null){
   const s = S.spreads.find(x => x.id === id);
   if(!s) return;
   S.spread = { id, cards: s.cards_count, price: s.price, name: s.name, question: '', picked: [], energyOnly: !!energySeed,
@@ -6781,7 +6781,7 @@ function pickSpread(id, fromPop = false, energySeed = null){
   document.getElementById('tb-price').textContent = isGuest()
     ? (lang === 'ru' ? 'личный расклад' : 'personal reading')
     : (s.price === 0 ? tt('free') : (s.price + ' ' + energyWord(s.price)));
-  const question = fnStartQuestion(id) || S.pendingQ || '';
+  const question = questionOverride ?? (fnStartQuestion(id) || S.pendingQ || '');
   document.getElementById('tb-q').value = question;
   fnRenderForm(question, energySeed);
   S.pendingQ = '';
@@ -7103,23 +7103,36 @@ async function deleteHistory(){
 
 /* ============================ ОРАКУЛ ============================ */
 const CHIPS = [
-  { key:'card', ru:'Карта дня', en:'Daily card', text:{ru:'Расскажи про мою карту дня',en:'Tell me about my card of the day'} },
-  { key:'love', ru:'Отношения', en:'Relationships', text:{ru:'Что сейчас происходит в моих отношениях?',en:'What is happening in my relationships right now?'} },
-  { key:'work', ru:'Работа', en:'Work', text:{ru:'Как мне сейчас лучше поступить с работой?',en:'What is the best move for my work right now?'} },
-  { key:'dream', ru:'Сон', en:'Dream', text:{ru:'Растолкуй мой сон: ',en:'Interpret my dream: '} },
-  { key:'day', ru:'Совет на день', en:'Advice for today', text:{ru:'Дай совет на сегодня',en:'Give me advice for today'} }
+  { key:'card', ru:'Карта дня', en:'Daily card' },
+  { key:'love', ru:'Отношения', en:'Relationships', spreadId:'feelings' },
+  { key:'work', ru:'Работа', en:'Work', spreadId:'career_change' },
+  { key:'dream', ru:'Сон', en:'Dream' },
+  { key:'day', ru:'Совет на день', en:'Advice for today', spreadId:'one-card' }
 ];
+let oracleChipRequest = 0;
 function renderChips(){
   const box = document.getElementById('chat-chips');
   box.innerHTML = CHIPS.map((c, i) => `<button class="chip" onclick="useChip(${i})">${esc(c[lang] || c.en)}</button>`).join('');
 }
-function useChip(i){
-  const c = CHIPS[i];
-  const input = document.getElementById('chat-in');
-  const text = c.text[lang] || c.text.en;
-  if(c.key === 'dream'){ input.value = text; input.focus(); growInput(input); return; }
-  input.value = text;
-  sendChat();
+async function useChip(i){
+  const chip = CHIPS[i];
+  if(!chip) return;
+  const request = ++oracleChipRequest;
+  if(chip.key === 'card') return openDaily();
+  if(chip.key === 'dream') return go('dream');
+
+  const id = chip.spreadId;
+  if(!S.spreads.some(spread => spread.id === id)){
+    const data = isGuest() && FN_RU() ? await fnGuestCatalog()
+      : await api('/spreads?lang=' + encodeURIComponent(lang || 'ru'), 'GET', {}, true);
+    if(request !== oracleChipRequest || S.view !== 'chat') return;
+    if(data?.success && Array.isArray(data.spreads)) S.spreads = data.spreads;
+  }
+  const spread = S.spreads.find(item => item.id === id);
+  if(!spread) return toast(tt('err'));
+  const feature = spread.feature || (spread.is_premium ? 'spread.premium' : null);
+  if(feature && !featOk(feature)) return goPlans(feature);
+  pickSpread(id, false, null, '');
 }
 function openChat(){
   renderChips();
@@ -11976,6 +11989,7 @@ const FUNNEL_FORM_IDS = {
   'past-present': 'ppf',
   'one-card': 'yesno',
   'feelings': 'feelings',
+  'career_change': 'career',
   'let_go': 'letgo',
   'conflict_resolution': 'conflict'
 };
@@ -12166,6 +12180,27 @@ const FUNNEL_FORMS = {
         }[a.topic] || []), ph:'Ваш вопрос…' },
       { id:'urgency', type:'chips', req:true, label:'Когда нужно решение', q:'Когда вам нужен результат или решение?',
         opts:[['now','Сегодня или завтра'],['week','На этой неделе'],['month','В этом месяце'],['later','Не срочно']] }
+    ]
+  },
+
+  career: {
+    display: () => qzR('Как мне поступить с работой?', 'What should I do about my work?'),
+    steps: [
+      { id:'career_stage', type:'chips', req:true, label:['Ситуация на работе', 'Work situation'],
+        q:['Какая у вас сейчас ситуация с работой?', 'What is your work situation right now?'],
+        opts: () => [['current',qzR('Оцениваю перспективы на текущем месте', 'Weighing prospects in my current job')],
+          ['considering',qzR('Думаю о смене работы', 'Considering a job change')],
+          ['searching',qzR('Уже ищу новую работу', 'Already looking for a new job')],
+          ['offer',qzR('Есть конкретное предложение', 'I have a specific offer')]] },
+      { id:'career_priority', type:'chips', req:true, label:['Что важнее сейчас', 'Main priority'],
+        q:['Что для вас важнее всего в работе сейчас?', 'What matters most to you at work right now?'],
+        opts: () => [['growth',qzR('Рост и интересные задачи', 'Growth and interesting work')],
+          ['income',qzR('Доход', 'Income')],
+          ['stability',qzR('Стабильность', 'Stability')],
+          ['balance',qzR('Баланс работы и жизни', 'Work-life balance')]] },
+      { id:'q', type:'area', opt:true, display:true, max:500, label:['Вопрос о работе', 'Work question'],
+        q:['Что ещё важно учесть?', 'What else should the reading consider?'],
+        ph:['Опишите ситуацию или задайте свой вопрос…', 'Describe your situation or add a question…'] }
     ]
   },
 
