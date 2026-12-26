@@ -11467,8 +11467,8 @@ function fnRenderPaidEmail(d){
     <h2 id="fn-paid-email-title" tabindex="-1">${d.card_binding
       ? (ru ? 'Способ оплаты привязан' : 'Payment method linked')
       : (ru ? 'Оплата прошла' : 'Payment confirmed')}</h2>
-    <p>${ru ? 'Укажите почту, чтобы открыть расклад и получить его копию. Если сработает автопродление, сюда же придёт уведомление об оплате. Без рекламы и рассылок.'
-      : 'Enter your email to open your reading and get a copy. If your plan renews automatically, we’ll email you a payment notice here too. No ads or newsletters.'}</p>
+    <p>${ru ? 'Укажите почту, чтобы открыть расклад и получить его копию. Без рекламы и рассылок.'
+      : 'Enter your email to open your reading and get a copy. No ads or newsletters.'}</p>
     <form id="fn-paid-email-form" novalidate>
       <label class="fn-lbl" for="fn-paid-email-input">${ru ? 'Ваша почта' : 'Your email'}</label>
       <input id="fn-paid-email-input" class="fn-email" type="email" inputmode="email" autocomplete="email"
