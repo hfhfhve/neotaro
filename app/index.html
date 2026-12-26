@@ -10102,12 +10102,28 @@ function fnOfferContents(type, ru){
   return bridge.isWeb && copy ? copy[ru ? 'ru' : 'en'] : null;
 }
 
+function fnCheckoutConsentHtml(plan, ru){
+  const tier = FN.plans?.[plan];
+  // Match the renewal terms offered by funnelPay for this plan and payment channel.
+  const recurring = tier?.catalog
+    ? tier.catalog.recurring_available && (fnPlanPrice(plan) === 0 || bridge.isWeb)
+    : tier?.general_decline_terms_version || tier?.renewal_terms_version;
+  const offer = `<a href="/oferta/" target="_blank" rel="noopener">${ru ? 'офертой' : 'offer'}</a>`;
+  const privacy = `<a href="/politika/" target="_blank" rel="noopener">${ru ? 'политикой конфиденциальности' : 'privacy policy'}</a>`;
+  if(!recurring) return ru ? `Согласен с ${offer} и ${privacy}` : `I accept the ${offer} and ${privacy}.`;
+  const renewal = `<a id="fn-renewal-link" href="/soglashenie/#p6-auto" target="_blank" rel="noopener">${ru ? 'условиями автопродления' : 'auto-renewal terms'}</a>`;
+  return ru ? `Согласен с ${offer}, ${privacy} и ${renewal}` : `I accept the ${offer}, ${privacy} and ${renewal}.`;
+}
+
 function fnPickTier(plan, record = true){
   const price = fnPlanPrice(plan);
   if(price === null) return;
-  if(plan !== FN_SELECTED_PLAN) document.getElementById('fn-agree').checked = false;
-  FN_SELECTED_PLAN = plan;
   const ru = FN_RU();
+  if(plan !== FN_SELECTED_PLAN){
+    document.getElementById('fn-agree').checked = false;
+    document.getElementById('fn-agree-copy').innerHTML = fnCheckoutConsentHtml(plan, ru);
+  }
+  FN_SELECTED_PLAN = plan;
   const amount = fmtNum(price) + ' ₽';
   const catalog = FN.plans?.[plan]?.catalog;
   const tierPrice = document.getElementById('fn-tier-total-' + plan)?.querySelector('[data-fn-price]');
@@ -10336,7 +10352,7 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
               oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on')">
           </div>
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
-            <span>${ru ? 'Соглашаюсь с <a href="/oferta/" target="_blank" rel="noopener">офертой</a> и <a href="/politika/" target="_blank" rel="noopener">политикой</a>.' : 'I accept the <a href="/oferta/" target="_blank" rel="noopener">offer</a>, <a href="/politika/" target="_blank" rel="noopener">privacy policy</a> and <a id="fn-renewal-link" href="/soglashenie/#p6" target="_blank" rel="noopener">renewal terms</a>.'}</span>
+            <span id="fn-agree-copy">${fnCheckoutConsentHtml('tripwire', ru)}</span>
           </label>
           ${twPrice === 0 ? `<p class="fn-trial-note" data-fn-trial-only hidden>${ru
             ? 'Привязка счёта по СБП без списания сегодня.'
