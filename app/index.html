@@ -10987,31 +10987,52 @@ function fnRecordCheckoutEmailFailure(reason, enteredEmail, binding){
   }catch(e){}
 }
 
-const FN_EMAIL_DOMAIN_TYPOS = {
-  'gnail.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gmial.com': 'gmail.com',
-  'gmail.con': 'gmail.com', 'mail.ry': 'mail.ru', 'yandex.ry': 'yandex.ru',
-  'outlook.con': 'outlook.com', 'hotmail.con': 'hotmail.com', 'icloud.con': 'icloud.com',
-  'yahoo.con': 'yahoo.com'
-};
-const FN_EMAIL_DOMAINS = new Set([
-  ...Object.keys(FN_EMAIL_DOMAIN_TYPOS), ...Object.values(FN_EMAIL_DOMAIN_TYPOS),
-  'ya.ru', 'yandex.com', 'inbox.ru', 'bk.ru', 'list.ru', 'rambler.ru'
+// Keep these narrow, mechanical repairs in sync with normalize_checkout_email on the server.
+const FN_EMAIL_PROVIDER_GROUPS = [
+  ['com', ['gmail', 'googlemail', 'yandex', 'outlook', 'hotmail', 'live', 'msn', 'icloud', 'me', 'mac', 'yahoo', 'aol', 'protonmail', 'fastmail', 'gmx', 'mail'], ['con', 'cmo', 'ocm', 'comm', 'cpm']],
+  ['ru', ['mail', 'yandex', 'ya', 'inbox', 'bk', 'list', 'rambler', 'internet'], ['ry', 'ur', 'ruu']],
+  ['net', ['gmx'], ['nte', 'nett']],
+  ['me', ['proton'], ['em', 'mee']]
+];
+const FN_EMAIL_DOMAIN_TYPOS = new Map([
+  ['gnail.com', 'gmail.com'], ['gmai.com', 'gmail.com'], ['gmial.com', 'gmail.com']
 ]);
+const FN_EMAIL_DOMAINS = new Set(FN_EMAIL_DOMAIN_TYPOS.keys());
+for(const [tld, providers, typos] of FN_EMAIL_PROVIDER_GROUPS){
+  for(const provider of providers){
+    const domain = provider + '.' + tld;
+    // Bare mail.com is also the suffix of gmail.com, hotmail.com and others.
+    const inferAt = domain !== 'mail.com';
+    if(inferAt) FN_EMAIL_DOMAINS.add(domain);
+    for(const typo of typos){
+      const alias = provider + '.' + typo;
+      FN_EMAIL_DOMAIN_TYPOS.set(alias, domain);
+      if(inferAt) FN_EMAIL_DOMAINS.add(alias);
+    }
+  }
+}
 
 function fnCheckoutEmailAddress(value){
-  const email = value.trim().toLowerCase();
+  if(typeof value !== 'string' || value.length > 1024) return '';
+  const email = value.trim().toLowerCase().replace(/＠/g, '@');
   const localPart = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/;
+  const asciiDots = s => s.replace(/[。．｡]/g, '.');
   let [local, domain, extra] = email.split('@');
   if(extra !== undefined) return '';
   if(domain === undefined){
+    // Normalize separators for suffix comparison only. Never repair the mailbox itself.
+    const comparable = asciiDots(email);
     const matches = [...FN_EMAIL_DOMAINS].filter(candidate =>
-      email.endsWith(candidate) && localPart.test(email.slice(0, -candidate.length)));
+      comparable.endsWith(candidate) && localPart.test(email.slice(0, -candidate.length)));
     if(matches.length !== 1) return '';
     domain = matches[0];
     local = email.slice(0, -domain.length);
+  }else{
+    local = local.trim();
+    domain = asciiDots(domain.trim());
   }
-  if(!localPart.test(local) || local.length > 64 || !/^[a-z0-9.\-\p{L}]+$/u.test(domain)) return '';
-  if(Object.hasOwn(FN_EMAIL_DOMAIN_TYPOS, domain)) domain = FN_EMAIL_DOMAIN_TYPOS[domain];
+  if(!localPart.test(local) || local.length > 64 || !/^[a-z0-9.\-\p{L}\p{M}\p{N}]+$/u.test(domain)) return '';
+  domain = FN_EMAIL_DOMAIN_TYPOS.get(domain) || domain;
   try{ domain = new URL('https://' + domain).hostname; }catch(e){ return ''; }
   const result = local + '@' + domain;
   return result.length <= 254 &&
