@@ -1442,6 +1442,13 @@ html[data-theme="dawn"] .daily-fog-title{color:#4A3208}
 .fn-lbl{font-size:13px;opacity:.85}
 .fn-email{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:12px;border:1px solid rgba(217,174,95,.45);background:rgba(7,10,20,.55);color:inherit;font-size:16px}
 .fn-email:focus{outline:none;border-color:#D9AE5F}
+.fn-email-hint{margin:6px 0 0;font-size:13px;line-height:1.45}
+.fn-email-hint:empty{display:none}
+.fn-paid-email{max-width:520px;margin:12px auto 24px;padding:clamp(18px,4vw,26px);border:1px solid rgba(217,174,95,.48);border-radius:18px;background:rgba(217,174,95,.09)}
+.fn-paid-email h2{margin:0 0 8px;font-size:clamp(21px,5vw,27px)}
+.fn-paid-email p{margin:0 0 14px;line-height:1.5}
+.fn-paid-email form{display:grid;gap:10px}
+.fn-paid-email p[role="status"]{margin:0;min-height:1.5em}
 .fn-agree{display:flex;gap:8px;align-items:flex-start;font-size:12px;opacity:.85;line-height:1.4}
 .fn-agree input{margin-top:2px;accent-color:#D9AE5F}
 .fn-agree a{color:#D9AE5F}
@@ -4576,7 +4583,7 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
   if (method === 'POST' && ATTRIBUTED_CHECKOUTS.has(endpoint)) {
     data = { ...data, attribution: await checkoutAttribution() };
   }
-  const isHeavy = /\/funnel\/(spread|checkout|upsell)|\/tarot\/(daily|spread|synastry)|\/free\/(daily|yesno)|\/chat\/send|\/astro\/(chart|reading)|\/matrix\/(get|reading|compat)|\/stt\//.test(endpoint);
+  const isHeavy = /\/funnel\/(spread|checkout|paid-email|upsell)|\/tarot\/(daily|spread|synastry)|\/free\/(daily|yesno)|\/chat\/send|\/astro\/(chart|reading)|\/matrix\/(get|reading|compat)|\/stt\//.test(endpoint);
   const timeoutMs = isHeavy ? 45000 : 18000;
   // Energy creation debits on the server and is not idempotent. Never replay it after a timeout.
   const maxAttempts = endpoint === '/tarot/spread' && method === 'POST' ? 1 : (isHeavy ? 2 : 3);
@@ -6187,12 +6194,13 @@ function qaReading(state, options){
 
 function qaFixtureStatus(reading, plans, state){
   const paid = reading.payment === 'paid';
+  const needsEmail = paid && reading.checkoutEmail === '';
   return {
     success:true, paid, canceled:reading.payment === 'canceled', payment_pending:reading.payment === 'pending',
     reading_kind:reading.kind, parent_id:reading.parentId, spread_type:reading.type,
     plan:reading.plan, paid_at:reading.paidAt, cards:reading.cards, question:reading.question,
     teaser:reading.preview, plans, track_first_purchase:false, track_purchase:false,
-    ...(paid ? {
+    ...(needsEmail ? {email_required:true} : paid ? {
       interpretation:reading.full, energy:qaEnergy(state),
       neotaro_token:'qa-local-only', email:QA_EMAIL,
       user:{id:-1, first_name:'Тестовый гость', email:QA_EMAIL}
@@ -6266,8 +6274,18 @@ function qaApi(endpoint, method, data){
     if(!Object.hasOwn(plans,data.plan) || (reading.kind === 'reading') === (data.plan === 'upsell')) return unavailable;
     if(!data.agree) return { success:false, message:'need_agree' };
     reading.plan = data.plan;
+    reading.checkoutEmail = data.email;
     qaStore(state);
     return { success:true, invoice_url:location.pathname + '?qa_invoice=' + reading.id };
+  }
+  if(route === '/funnel/paid-email' && method === 'POST'){
+    const reading = find(data.spread_id);
+    if(!reading || reading.key !== data.view_key || reading.payment !== 'paid'){
+      return { success:false, message:'not_found' };
+    }
+    reading.checkoutEmail = data.email;
+    qaStore(state);
+    return { success:true, email_sent:true };
   }
   if(route.startsWith('/funnel/status/') && method === 'GET'){
     const reading = find(route.split('/').at(-1));
@@ -10102,6 +10120,10 @@ function fnOfferContents(type, ru){
   return bridge.isWeb && copy ? copy[ru ? 'ru' : 'en'] : null;
 }
 
+function fnCheckoutEmailOptional(plan){
+  return bridge.isWeb && FN.plans?.[plan]?.web_email_optional === true;
+}
+
 function fnCheckoutConsentHtml(plan, ru){
   const tier = FN.plans?.[plan];
   // Match the renewal terms offered by funnelPay for this plan and payment channel.
@@ -10143,13 +10165,15 @@ function fnPickTier(plan, record = true){
       ? (ru ? 'Привязка СБП недоступна' : 'SBP linking is unavailable')
       : (ru ? 'Перейти к оплате · ' : 'Continue to payment · ') + amount;
   }
-  document.getElementById('fn-email-label').textContent = binding
-    ? (ru ? 'Почта для аккаунта и ссылки на расклад' : 'Email for your account and reading link')
-    : (ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link');
-  if(ru && FN.type === 'matrix' && bridge.isWeb && (document.querySelector('#tb-reading .mx4') || (FN.afterLimit && FN.matrixPts?.matrix_depth === true))){
-    document.getElementById('fn-email-label').textContent = binding
-      ? 'Почта для аккаунта и ссылки на матрицу' : 'Почта для чека и ссылки на матрицу';
-  }
+  const emailInput = document.getElementById('fn-email');
+  const optionalEmail = fnCheckoutEmailOptional(plan);
+  emailInput.required = !optionalEmail;
+  document.getElementById('fn-email-label').textContent = optionalEmail
+    ? (ru ? 'Почта для копии расклада · необязательно' : 'Email for a copy of your reading · optional')
+    : binding
+      ? (ru ? 'Почта для аккаунта и ссылки на расклад' : 'Email for your account and reading link')
+      : (ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link');
+  document.getElementById('fn-email-optional').hidden = !optionalEmail;
   const priceLabel = document.getElementById('fn-offer-price');
   priceLabel.textContent = amount;
   priceLabel.dataset.fnPrice = plan;
@@ -10347,9 +10371,13 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
           <div class="fn-email-wrap" id="fn-email-wrap">
             <div class="fn-err-top${errText ? ' is-on' : ''}" id="fn-err" role="status">${esc(errText || '')}</div>
             <label class="fn-lbl" id="fn-email-label" for="fn-email">${esc(ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link')}</label>
-            <input class="fn-email" id="fn-email" type="email" inputmode="email" autocomplete="email" required
-              placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err"
-              oninput="this.classList.remove('is-err');this.removeAttribute('aria-invalid');document.getElementById('fn-err').classList.remove('is-on')">
+            <input class="fn-email" id="fn-email" type="email" inputmode="email" autocomplete="email" maxlength="254"
+              placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err fn-email-correction fn-email-optional"
+              oninput="fnEditCheckoutEmail(this)" onblur="fnFixCheckoutEmail(this, 'fn-email-correction')">
+            <p class="fn-email-hint" id="fn-email-correction" role="status"></p>
+            <p class="fn-email-hint" id="fn-email-optional" hidden>${ru
+              ? 'Можно указать почту после возвращения из ЮKassa.'
+              : 'You can add your email after returning from YooKassa.'}</p>
           </div>
           <label class="fn-agree"><input type="checkbox" id="fn-agree" required>
             <span id="fn-agree-copy">${fnCheckoutConsentHtml('tripwire', ru)}</span>
@@ -10929,6 +10957,61 @@ function fnRecordCheckoutEmailFailure(reason, enteredEmail, binding){
   }catch(e){}
 }
 
+const FN_EMAIL_DOMAIN_TYPOS = {
+  'gnail.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gmial.com': 'gmail.com',
+  'gmail.con': 'gmail.com', 'mail.ry': 'mail.ru', 'yandex.ry': 'yandex.ru',
+  'outlook.con': 'outlook.com', 'hotmail.con': 'hotmail.com', 'icloud.con': 'icloud.com',
+  'yahoo.con': 'yahoo.com'
+};
+const FN_EMAIL_DOMAINS = new Set([
+  ...Object.keys(FN_EMAIL_DOMAIN_TYPOS), ...Object.values(FN_EMAIL_DOMAIN_TYPOS),
+  'ya.ru', 'yandex.com', 'inbox.ru', 'bk.ru', 'list.ru', 'rambler.ru'
+]);
+
+function fnCheckoutEmailAddress(value){
+  const email = value.trim().toLowerCase();
+  const localPart = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/;
+  let [local, domain, extra] = email.split('@');
+  if(extra !== undefined) return '';
+  if(domain === undefined){
+    const matches = [...FN_EMAIL_DOMAINS].filter(candidate =>
+      email.endsWith(candidate) && localPart.test(email.slice(0, -candidate.length)));
+    if(matches.length !== 1) return '';
+    domain = matches[0];
+    local = email.slice(0, -domain.length);
+  }
+  if(!localPart.test(local) || local.length > 64 || !/^[a-z0-9.\-\p{L}]+$/u.test(domain)) return '';
+  if(Object.hasOwn(FN_EMAIL_DOMAIN_TYPOS, domain)) domain = FN_EMAIL_DOMAIN_TYPOS[domain];
+  try{ domain = new URL('https://' + domain).hostname; }catch(e){ return ''; }
+  const result = local + '@' + domain;
+  return result.length <= 254 &&
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(domain)
+    ? result : '';
+}
+
+function fnFixCheckoutEmail(input, statusId){
+  const raw = input.value.trim().toLowerCase();
+  const email = fnCheckoutEmailAddress(raw);
+  if(email && email !== raw){
+    input.value = email;
+    document.getElementById(statusId).textContent = FN_RU()
+      ? 'Исправили адрес на ' + email
+      : 'Corrected the address to ' + email;
+  }
+  return email;
+}
+
+function fnEditCheckoutEmail(input){
+  input.classList.remove('is-err');
+  input.removeAttribute('aria-invalid');
+  document.getElementById('fn-err').classList.remove('is-on');
+  document.getElementById('fn-email-correction').textContent = '';
+}
+
+function fnEmailFormatHint(ru){
+  return ru ? 'Проверьте адрес. Например, name@example.com.' : 'Check the address. For example, name@example.com.';
+}
+
 async function funnelPay(plan){
   if(FN.polling || fnCheckoutRequest) return;
   if(FN.paymentPending){
@@ -10942,12 +11025,13 @@ async function funnelPay(plan){
   const binding = price === 0;
   if(binding && !FN.plans?.[plan]?.card_binding) return;
   const err = document.getElementById('fn-err');
-  const enteredEmail = ((document.getElementById('fn-email') || {}).value || '').trim();
-  const email = enteredEmail.toLowerCase();
+  const input = document.getElementById('fn-email');
+  const enteredEmail = input.value.trim();
+  const email = fnFixCheckoutEmail(input, 'fn-email-correction');
   const agree = !!(document.getElementById('fn-agree') || {}).checked;
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){
-    fnRecordCheckoutEmailFailure(email ? 'email_format_invalid' : 'email_missing', enteredEmail, binding);
-    fnShowError(binding
+  if(!email && (enteredEmail || !fnCheckoutEmailOptional(plan))){
+    fnRecordCheckoutEmailFailure(enteredEmail ? 'email_format_invalid' : 'email_missing', enteredEmail, binding);
+    fnShowError(enteredEmail ? fnEmailFormatHint(ru) : binding
       ? (ru ? 'Введите почту, чтобы получить ссылку на расклад' : 'Enter an email address for your reading link')
       : (ru ? 'Введите почту, чтобы получить чек и ссылку на расклад' : 'Enter a valid email address for your receipt and reading link'), true);
     return;
@@ -10974,7 +11058,7 @@ async function funnelPay(plan){
   controls.forEach(control => { control.disabled = true; });
   form.setAttribute('aria-busy', 'true');
   if(FN.checkoutEmail || FN.allowStatusEmail) FN.checkoutEmail = email;
-  if(!(isGuest() && FN_RU() && FN_READING_DEPTH_IDS.has(FN.type))){
+  if(email && !(isGuest() && FN_RU() && FN_READING_DEPTH_IDS.has(FN.type))){
     try{ localStorage.setItem('neo_email', email); }catch(e){}
   }
 
@@ -11027,7 +11111,7 @@ async function funnelPay(plan){
     if(m === 'not_found'){ try{ localStorage.removeItem(FN_LAST_READING); }catch(e){} }
     if(m === 'email_invalid') fnRecordCheckoutEmailFailure('email_rejected', enteredEmail, binding);
     fnShowError(
-      m === 'email_invalid' ? (ru ? 'Проверьте адрес своей почты' : 'Check your email')
+      m === 'email_invalid' ? fnEmailFormatHint(ru)
       : m === 'need_agree' ? (ru ? 'Поставьте галочку согласия с условиями' : 'Please accept the offer')
       : m === 'not_found' ? (ru ? 'Расклад устарел — обновите страницу и разложите карты заново' : 'Reading expired — please refresh and draw cards again')
       : binding ? (ru ? 'Не удалось начать привязку СБП. Попробуйте ещё раз.' : 'Could not start linking via SBP. Try again.')
@@ -11265,6 +11349,10 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null, energy
         if(data.teaser) FN.teaser = fnMatrixLockProject(data.teaser);
         FN.afterLimit = !!data.after_limit;
       }
+      if(data?.paid && data.email_required){
+        awaitingReading = false;
+        break;
+      }
       if(data?.generation_pending){
         awaitingReading = true;
         if(maxChecks < 24 && waitForPayment){
@@ -11362,8 +11450,128 @@ async function funnelPoll(waitForPayment = !NEO_QA, initialStatus = null, energy
     : (ru ? 'Не удалось загрузить расклад. Проверьте соединение и попробуйте снова.' : 'Could not load the reading. Check your connection and try again.'), false);
 }
 
+function fnRenderPaidEmail(d){
+  const ru = FN_RU();
+  FN.q = FN.q || fnShortQ(d.question);
+  FN.picked = d.cards || FN.picked;
+  FN.type = d.spread_type || FN.type;
+  FN.matrixPts = d.matrix_points || FN.matrixPts;
+  FN.paidView = false;
+  FN.paymentPending = true;
+  fnRememberCheckout(FN.id, FN.k);
+  fnShowTable(FN.q, FN.picked, FN.matrixPts);
+  document.getElementById('tb-preview-head').hidden = true;
+  document.getElementById('tb-reading-label').hidden = true;
+  const panel = document.getElementById('tb-reading');
+  panel.innerHTML = `<section class="fn-paid-email" aria-labelledby="fn-paid-email-title">
+    <h2 id="fn-paid-email-title" tabindex="-1">${d.card_binding
+      ? (ru ? 'Способ оплаты привязан' : 'Payment method linked')
+      : (ru ? 'Оплата прошла' : 'Payment confirmed')}</h2>
+    <p>${ru ? 'Укажите почту, чтобы открыть расклад и получить его копию. Если сработает автопродление, сюда же придёт уведомление об оплате. Без рекламы и рассылок.'
+      : 'Enter your email to open your reading and get a copy. If your plan renews automatically, we’ll email you a payment notice here too. No ads or newsletters.'}</p>
+    <form id="fn-paid-email-form" novalidate>
+      <label class="fn-lbl" for="fn-paid-email-input">${ru ? 'Ваша почта' : 'Your email'}</label>
+      <input id="fn-paid-email-input" class="fn-email" type="email" inputmode="email" autocomplete="email"
+        required maxlength="254" placeholder="you@example.com" aria-describedby="fn-paid-email-status">
+      <button type="submit" class="btn btn-brass btn-wide">${ru ? 'Открыть расклад' : 'Open my reading'}</button>
+      <p id="fn-paid-email-status" role="status">${d.generation_pending
+        ? (ru ? 'Полный разбор ещё готовится.' : 'Your full reading is still being prepared.') : ''}</p>
+    </form>
+  </section>`;
+  const form = document.getElementById('fn-paid-email-form');
+  const input = document.getElementById('fn-paid-email-input');
+  input.addEventListener('input', () => {
+    input.removeAttribute('aria-invalid');
+    document.getElementById('fn-paid-email-status').textContent = '';
+  });
+  input.addEventListener('blur', () => fnFixCheckoutEmail(input, 'fn-paid-email-status'));
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    fnSubmitPaidEmail(form, input);
+  });
+  fnActions(false);
+  document.getElementById('fn-paid-email-title').focus();
+}
+
+async function fnSubmitPaidEmail(form, input){
+  const ru = FN_RU();
+  const status = document.getElementById('fn-paid-email-status');
+  const button = form.querySelector('button');
+  if(button.disabled) return;
+  const email = fnFixCheckoutEmail(input, 'fn-paid-email-status');
+  if(!email){
+    status.textContent = fnEmailFormatHint(ru);
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+    return;
+  }
+  const id = FN.id;
+  const key = FN.k;
+  const active = () => form.isConnected && FN.id === id && S.view === 'table';
+  button.disabled = input.disabled = true;
+  form.setAttribute('aria-busy', 'true');
+  status.textContent = ru ? 'Отправляем копию на ' + email + '…' : 'Sending a copy to ' + email + '…';
+  let data;
+  try{
+    data = await api('/funnel/paid-email', 'POST', {spread_id:id, view_key:key || '', email}, true);
+  }catch(e){
+    data = null;
+  }finally{
+    button.disabled = input.disabled = false;
+    form.removeAttribute('aria-busy');
+  }
+  if(!active()) return;
+  if(data?.success){
+    FN.focusPaidReading = true;
+    await funnelPoll(Boolean(data.generation_pending));
+    if(data.email_sent && FN.id === id && S.view === 'table') toast(ru ? 'Копия расклада отправлена' : 'Reading copy sent');
+    return;
+  }
+  if(data?.message === 'email_invalid'){
+    status.textContent = fnEmailFormatHint(ru);
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+  }else{
+    status.textContent = ru ? 'Не удалось сохранить почту. Попробуйте ещё раз.'
+      : 'We couldn’t save your email. Please try again.';
+  }
+}
+
+function fnOfferEmailRetry(email){
+  const ru = FN_RU();
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn btn-line';
+  button.textContent = ru ? 'Отправить копию на почту' : 'Send a copy by email';
+  const status = document.createElement('p');
+  status.className = 'fn-email-hint';
+  status.setAttribute('role', 'status');
+  const panel = document.getElementById('tb-reading');
+  panel.append(button, status);
+  const id = FN.id;
+  const key = FN.k;
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    status.textContent = ru ? 'Отправляем письмо…' : 'Sending the email…';
+    const data = await api('/funnel/paid-email', 'POST', {spread_id:id, view_key:key || '', email}, true);
+    if(!button.isConnected) return;
+    if(data?.email_sent){
+      button.remove();
+      status.textContent = ru ? 'Копия расклада отправлена.' : 'Reading copy sent.';
+    }else{
+      button.disabled = false;
+      status.textContent = ru ? 'Письмо пока не ушло. Попробуйте ещё раз чуть позже.'
+        : 'The email couldn’t be sent. Try again in a moment.';
+    }
+  });
+}
+
 function funnelRenderPaid(d){
   if(FN.paymentPending || fnPendingCheckouts().some(item => item.id === FN.id)) fnTrackEcommerce(FN.id, d);
+  if(d.email_required){
+    fnRenderPaidEmail(d);
+    return;
+  }
   const ru = FN_RU();
 
   if(d && d.neotaro_token){
@@ -11418,6 +11626,7 @@ function funnelRenderPaid(d){
   document.getElementById('fn-reading-state').textContent = ru ? 'Полный разбор открыт' : 'Full reading unlocked';
   document.getElementById('tb-reading-label').hidden = true;
   document.getElementById('tb-reading').innerHTML = '<div class="fn-reveal">' + clean(FN.full) + '</div>';
+  if(d.email_copy_pending && d.email) fnOfferEmailRetry(d.email);
   const reveal = document.querySelector('#tb-reading .fn-reveal');
   const outcome = Array.from(reveal.querySelectorAll('b')).find(el => /^(Итог|Summary|Outcome)$/i.test(el.textContent.trim()));
   if(outcome && outcome.parentNode === reveal){
@@ -11915,7 +12124,7 @@ async function fnBuyUpsell(){
   /* 2) Обычная оплата через ЮKassa */
   let email = o.email || '';
   try{ email = email || localStorage.getItem('neo_email') || ''; }catch(e){}
-  if(!email){ fail('Не нашли ваш email — обновите страницу и попробуйте ещё раз'); return; }
+  if(!email && !bridge.isWeb){ fail('Введите почту, с которой открыли расклад'); return; }
   const d = await api('/funnel/checkout', 'POST', { spread_id: o.spread_id, view_key: o.view_key, email: email, plan: 'upsell', agree: true, utm: fnUtm() }, true);
   if(d?.already_paid || d?.message === 'payment_pending' || (d?.success && d.invoice_url)){
     fnRememberCheckout(o.spread_id, o.view_key);
