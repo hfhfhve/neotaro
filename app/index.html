@@ -328,9 +328,8 @@
   <meta property="og:image" content="https://neotaro.ru/og-cover.png">
   <!-- Убраны три шрифта иконок Phosphor: блокировали отрисовку, а на странице
        нет ни одной иконки оттуда. html2canvas тоже убран — его никто не вызывал. -->
-  <!-- DOMPurify загружается независимо от запуска: он нужен при выводе ответов, а не при загрузке.
-       Функция clean() уже умеет работать без него. -->
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js" integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" crossorigin="anonymous" async></script>
+  <!-- Serve our existing, integrity-pinned sanitizer from the app's origin. -->
+  <script src="/app/vendor/dompurify-3.5.1.min.js" integrity="sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV" defer></script>
   <meta name="robots" content="noindex, nofollow">
   <style>
 :root{--gold:#D9AE5F;--gold-pale:#E9D9AC;--gold-bright:#F0DDB0;--ivory:#F2EDE0;--mist:#9AA3BF;--blue:#8FA3DE;--ink-900:#0B0F1E;--ink-800:#121829;--ink-700:#1A2138;--ink-600:#232C47;--line:rgba(217,174,95,.22);--line-soft:rgba(217,174,95,.12);--serif:'Cormorant Garamond',Georgia,serif;--sans:'Manrope',system-ui,sans-serif}
@@ -6512,10 +6511,19 @@ function mxName(k){
   const d = MXP[lang] || MXP.en;
   return d[k] || (MXP.en[k] || k);
 }
+// Fallback content is parsed only inside an inert template. Never insert an input
+// node, attribute, or URL into the document when the sanitizer is unavailable.
+function neoInertReading(html){
+  const source = document.createElement('template');
+  source.innerHTML = String(html ?? '');
+  source.content.querySelectorAll('script,style,noscript,svg,math,iframe,object,embed,template').forEach(el => el.remove());
+  return source.content;
+}
 function clean(html){
-  return window.DOMPurify?.isSupported
-    ? DOMPurify.sanitize(html, { USE_PROFILES: { html: true } })
-    : esc(html);
+  if(window.DOMPurify?.isSupported) return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+  const source = neoInertReading(html);
+  source.querySelectorAll('br,div,p,section,h2,h3,h4,li').forEach(el => el.after(document.createTextNode('\n')));
+  return esc(source.textContent.trim()).replace(/\n{3,}/g, '\n\n').replace(/\n/g, '<br>');
 }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
@@ -10459,7 +10467,39 @@ function fnShortenPreview(body){
   if(lead.trim()) body.textContent = lead.trim();
 }
 
+// Pre-payment fallback: project ONLY the open position. Flattening the whole
+// payload could disclose a locked indicator or a Matrix chapter.
+function fnPlainTeaser(teaser, type){
+  if(!teaser || type === 'matrix') return '';
+  const source = neoInertReading(teaser);
+  const position = source.querySelector('.fn-pos-open');
+  const result = document.createElement('div');
+  if(position){
+    const open = document.createElement('div');
+    open.className = 'fn-pos-open';
+    for(const cls of ['fn-pos-badge','fn-pos-title','fn-pos-body']){
+      const text = position.querySelector(':scope > .' + cls)?.textContent.trim();
+      if(!text) continue;
+      const line = document.createElement('div');
+      line.className = cls;
+      line.textContent = text;
+      open.append(line);
+    }
+    if(open.childElementCount) result.append(open);
+  }
+  const limitNotice = source.querySelector('.fn-limit-notice');
+  if(limitNotice){
+    const notice = document.createElement('div');
+    notice.className = 'fn-limit-notice';
+    notice.textContent = limitNotice.textContent.trim();
+    result.prepend(notice);
+  }
+  if(result.childElementCount) return result.innerHTML;
+  if(!source.firstElementChild && !/^\s*<\/?[a-z][\s\S]*>/i.test(source.textContent)) return esc(source.textContent);
+  return '<p>' + (FN_RU() ? 'Карты вытянуты. Обновите страницу, чтобы восстановить оформление расклада.' : 'Your cards are drawn. Refresh to restore the reading layout.') + '</p>';
+}
 function fnTeaserMarkup(teaser, type = FN.type){
+  if(!window.DOMPurify?.isSupported) return fnPlainTeaser(teaser, type);
   const html = clean(teaser || '');
   if(type !== 'feelings') return html;
   const preview = document.createElement('template');
@@ -10835,6 +10875,7 @@ function fnRenderPreview(teaser, pair){
   const content=wrap.firstElementChild;
   if(FN.type === 'matrix') wrap.dataset.matrixPreview = '';
   const atlas = FN.type === 'matrix' && fnMatrixAtlas(content);
+  wrap.dataset.teaserRender = window.DOMPurify?.isSupported ? 'rich' : 'safe_text';
   out.replaceChildren(wrap);
   const topics = !atlas && FN.type === 'matrix' && fnMatrixPreview(content);
   if(!atlas && !topics) fnStandardPreview(content, pair);
@@ -14872,9 +14913,11 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
       flush(false);
     });
 
-    wrapFn('funnelRenderLocked', function(teaser, errText) {
+    wrapFn('funnelRenderLocked', function() {
       seenPrices = false;
-      rec('teaser_shown', 'id=' + (FN.id || ''));
+    }, function() {
+      var preview = document.querySelector('#tb-reading .daily-teaser-wrap');
+      rec('teaser_shown', 'id=' + (FN.id || '') + ' render=' + (preview?.dataset.teaserRender || 'no_preview'));
       flush(false);
     });
 
