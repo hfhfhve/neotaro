@@ -11530,6 +11530,7 @@ function fnRenderPaidEmail(d){
     </form>
   </section>`;
   const form = document.getElementById('fn-paid-email-form');
+  form.dataset.spreadId = String(FN.id);
   const input = document.getElementById('fn-paid-email-input');
   input.addEventListener('input', () => {
     input.removeAttribute('aria-invalid');
@@ -11542,6 +11543,7 @@ function fnRenderPaidEmail(d){
   });
   fnActions(false);
   document.getElementById('fn-paid-email-title').focus();
+  if (window.neoUxCheckPaidEmail) requestAnimationFrame(window.neoUxCheckPaidEmail);
 }
 
 async function fnSubmitPaidEmail(form, input){
@@ -14729,7 +14731,8 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
 
   function rec(event, detail) {
     try{ localStorage.setItem(ACT_KEY, String(Date.now())); }catch(e){}
-    if (sentCount + queue.length >= MAX_SEND) return;
+    // Reserve one extra slot for the post-payment impression in a long session.
+    if (sentCount + queue.length >= MAX_SEND + (event === 'paid_email_form_shown' ? 1 : 0)) return;
     queue.push({
       t: sec(),
       e: String(event || '').slice(0, 32),
@@ -14737,7 +14740,7 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
     });
     if (event === 'checkout_handoff') {
       flush(true);
-    } else if (event === 'paid_ok' || queue.length >= 8) {
+    } else if (event === 'paid_ok' || event === 'paid_email_form_shown' || queue.length >= 8) {
       flush(false);
     } else if (!flushTimer) {
       flushTimer = setTimeout(function(){ flush(false); }, 4000);
@@ -14902,8 +14905,25 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
     }
   }, true);
 
+  // Count a visible email input, not a status response or a form hidden behind another view.
+  var seenPaidEmail = new Set();
+  function checkPaidEmail() {
+    if (document.visibilityState !== 'visible' || S.view !== 'table' || !FN.id || seenPaidEmail.has(FN.id)) return;
+    var input = document.getElementById('fn-paid-email-input');
+    if (!input || input.form?.dataset.spreadId !== String(FN.id)) return;
+    var rect = input.getBoundingClientRect();
+    var left = Math.max(0, rect.left), right = Math.min(innerWidth, rect.right);
+    var top = Math.max(0, rect.top), bottom = Math.min(innerHeight, rect.bottom);
+    if (right <= left || bottom <= top || document.elementFromPoint((left + right) / 2, (top + bottom) / 2) !== input) return;
+    if (input.checkVisibility && !input.checkVisibility({opacityProperty:true, visibilityProperty:true})) return;
+    seenPaidEmail.add(FN.id);
+    rec('paid_email_form_shown', 'id=' + FN.id);
+  }
+  window.neoUxCheckPaidEmail = checkPaidEmail;
+
   /* Фиксируем видимость самой цены, а не верхней границы блока. */
   setInterval(function() {
+    checkPaidEmail();
     if (seenPrices || document.visibilityState !== 'visible' || S.view !== 'table') return;
     var prices = document.querySelectorAll('#fn-fog [data-fn-price]');
     var visible = Array.from(prices).find(function(price) {
