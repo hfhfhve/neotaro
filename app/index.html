@@ -1486,7 +1486,9 @@ html[data-theme="dawn"] .daily-fog-title{color:#4A3208}
 .fn-agree.is-missing{border-color:#f5aa9c;background:rgba(215,104,86,.12)}
 .fn-agree.is-missing input{animation:fnConsentNudge .32s ease-in-out}
 @keyframes fnConsentNudge{0%,100%{transform:translateX(0)}25%{transform:translateX(-3px)}55%{transform:translateX(3px)}80%{transform:translateX(-1px)}}
-@media(prefers-reduced-motion:reduce){.fn-agree.is-missing input,#fn-err.fn-consent-error{animation:none}}
+.fn-consent-error{display:none;margin:-4px 0 0;padding:0 12px;color:#ffd2d2;font-size:13px;line-height:1.4;font-weight:600}
+.fn-consent-error.is-on{display:block}
+@media(prefers-reduced-motion:reduce){.fn-agree.is-missing input{animation:none}}
 .fn-btn{white-space:normal;line-height:1.3;min-height:48px}
 .fn-btn-alt{background:transparent;border:1px solid #D9AE5F;color:#F2D49A}
 .fn-note{font-size:12px;opacity:.7;margin:0;text-align:center}
@@ -10428,6 +10430,7 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
           <label class="fn-agree" for="fn-agree"><input type="checkbox" id="fn-agree" required onchange="fnClearConsentHint(this)">
             <span id="fn-agree-copy">${fnCheckoutConsentHtml('tripwire', ru)}</span>
           </label>
+          <p class="fn-consent-error" id="fn-consent-error" role="status"></p>
           ${twPrice === 0 ? `<p class="fn-trial-note" data-fn-trial-only hidden>${ru
             ? 'Привязка счёта по СБП без списания сегодня.'
             : 'Link a bank account via SBP. No charge today.'}</p>` : ''}
@@ -10998,18 +11001,43 @@ function fnClearConsentHint(input){
   input.closest('.fn-agree').classList.remove('is-missing');
   input.removeAttribute('aria-invalid');
   input.removeAttribute('aria-describedby');
-  const err = document.getElementById('fn-err');
-  if(err?.classList.contains('fn-consent-error')){
-    err.classList.remove('is-on', 'fn-consent-error');
+  const err = document.getElementById('fn-consent-error');
+  if(err){
+    err.classList.remove('is-on');
     err.textContent = '';
   }
 }
 
-function fnShowError(msg, focusEmail, missingConsent = false){
+function fnShowConsentHint(ru){
+  const emailErr = document.getElementById('fn-err');
+  if(emailErr){
+    emailErr.classList.remove('is-on');
+    emailErr.textContent = '';
+  }
+  const email = document.getElementById('fn-email');
+  email.classList.remove('is-err');
+  email.removeAttribute('aria-invalid');
+
+  const err = document.getElementById('fn-consent-error');
+  err.textContent = ru ? 'Поставьте галочку согласия' : 'Please tick the agreement checkbox';
+  err.classList.add('is-on');
+  const checkbox = document.getElementById('fn-agree');
+  const row = checkbox.closest('.fn-agree');
+  row.classList.remove('is-missing');
+  void checkbox.offsetWidth; // Restart the nudge on each blocked submission.
+  row.classList.add('is-missing');
+  checkbox.setAttribute('aria-invalid', 'true');
+  checkbox.setAttribute('aria-describedby', 'fn-consent-error');
+  checkbox.focus();
+  if(typeof bridge !== 'undefined' && bridge.haptic) bridge.haptic();
+}
+
+function fnShowError(msg, focusEmail){
+  const checkbox = document.getElementById('fn-agree');
+  if(checkbox) fnClearConsentHint(checkbox);
   const err = document.getElementById('fn-err');
   const inp = document.getElementById('fn-email');
   if(err){
-    err.classList.toggle('fn-consent-error', missingConsent);
     err.textContent = msg;
     err.classList.remove('is-on');
     void err.offsetWidth;
@@ -11150,17 +11178,7 @@ async function funnelPay(plan){
   }
   if(!agree){
     if(window.neoUxRec) window.neoUxRec(binding ? 'card_bind_blocked' : 'pay_blocked', 'offer_missing');
-    fnShowError(binding
-      ? (ru ? 'Подтвердите условия пробного доступа и продления' : 'Please accept the trial and auto-renewal terms')
-      : (ru ? 'Подтвердите согласие с условиями перед оплатой' : 'Please accept the terms before paying'), false, true);
-    const checkbox = document.getElementById('fn-agree');
-    const row = checkbox.closest('.fn-agree');
-    row.classList.remove('is-missing');
-    void checkbox.offsetWidth; // Restart the nudge on each blocked submission.
-    row.classList.add('is-missing');
-    checkbox.setAttribute('aria-invalid', 'true');
-    checkbox.setAttribute('aria-describedby', 'fn-err');
-    checkbox.focus();
+    fnShowConsentHint(ru);
     return;
   }
   if(!FN.id){ const s = fnLoad(); if(s){ FN.id = s.id; FN.k = s.k; } }
