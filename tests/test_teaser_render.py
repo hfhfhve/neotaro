@@ -9,11 +9,27 @@ SAMPLE = ('<div class="fn-pos-open"><div class="fn-pos-badge" data-extra="not-on
 LOCK = '<div class="fn-ind">Закрытый тестовый итог</div>'
 OPTIONS = {'success': True, 'spread_id': 123, 'view_key':'test-only', 'energy_cost':0,
            'plans':{'tripwire':{'price':19,'energy':10},'pro':{'price':199,'energy':100}}}
-def screen(chromium, kind, expected, baseline=None):
+def checkout_fixture(price, recurring=True):
+    links={'offer':'https://neotaro.ru/soglashenie/2026-12-26.html#p6',
+           'privacy':'https://neotaro.ru/politika/2026-12-24.html'}
+    if recurring: links['renewal']='https://neotaro.ru/soglashenie/2026-12-26.html#p6-auto'
+    def row(plan, price, key):
+        data={'id':key*64, 'text':f'Сегодня: {price} ₽.' + (' После 3 дней: ПРО за 1990 ₽ каждые 30 дн. При отказе ПЛЮС за 990 ₽.' if recurring else ' Эта покупка не подключает автопродление.'),
+              'label':('Согласен с офертой, политикой конфиденциальности и условиями автопродления'
+                       if recurring else 'Согласен с офертой и политикой конфиденциальности'),
+              'button':f'Перейти к оплате · {price} ₽' if price else 'Открыть расклад · 0 ₽',
+              'links':links}
+        return {'price':price, 'energy':5, 'web_email_optional':True, 'card_binding':price==0,
+                'catalog':{'version':'fixture','period':'month','recurring_available':recurring,'amount':1990,'fallback_amount':990},
+                'checkout_display':{'ru':{'recurring' if recurring else 'once':data}}}
+    return {'tripwire':row('tripwire',price,'a'), 'pro':row('pro',1990,'b')}
+
+
+def screen(chromium, kind, expected, baseline=None, checkout=None):
     browser_ctx = chromium.new_context(viewport={'width':390,'height':844}, is_mobile=True,
                                       locale='ru-RU',service_workers='block',has_touch=True)
     page = browser_ctx.new_page()
-    logs, api_calls = [], []
+    logs, api_calls, orders = [], [], []
     def route(rt):
         u=urlparse(rt.request.url)
         if u.netloc=='neotaro.test' and u.path=='/app/':
@@ -35,7 +51,11 @@ def screen(chromium, kind, expected, baseline=None):
             return rt.fulfill(json={'success':True},headers=headers)
         if u.netloc=='api.neotaro.ru' and u.path.endswith('/funnel/spread'):
             api_calls.append(u.path)
-            return rt.fulfill(json={**OPTIONS,'teaser':SAMPLE + (LOCK if kind=='feelings' else '')},headers=headers)
+            return rt.fulfill(json={**OPTIONS,'plans':checkout or OPTIONS['plans'],
+                                    'teaser':SAMPLE + (LOCK if kind=='feelings' else '')},headers=headers)
+        if u.netloc=='api.neotaro.ru' and u.path.endswith('/funnel/checkout'):
+            orders.append(rt.request.post_data_json)
+            return rt.fulfill(json={'success':False,'message':'fixture_payment_not_created'},headers=headers)
         if rt.request.resource_type=='script':return rt.abort()
         if u.netloc=='api.neotaro.ru':return rt.fulfill(json={},headers=headers)
         return rt.fulfill(status=204)
@@ -65,6 +85,58 @@ def screen(chromium, kind, expected, baseline=None):
                 assert protected==''
             page.wait_for_timeout(250)
             assert any(e.get('e')=='teaser_shown' and e.get('d')=='id=123 render='+expected for e in logs),logs
+        if checkout:
+            terms=page.locator('#fn-checkout-terms')
+            check=page.locator('#fn-agree')
+            pay=page.locator('#fn-submit-btn')
+            terms.wait_for(state='visible')
+            proposed=next(iter(checkout['tripwire']['checkout_display']['ru'].values()))
+            assert terms.inner_text()==proposed['text'] and not check.is_checked()
+            assert set(page.locator('#fn-agree-copy a').evaluate_all('(links)=>links.map(it=>it.href)'))==set(proposed['links'].values())
+            pay.click()
+            assert not orders and not check.is_checked()
+            check.check()
+            # A different offer must never inherit the previous checkbox.
+            page.evaluate("fnPickTier('pro',false)")
+            assert not check.is_checked()
+            page.evaluate("fnPickTier('tripwire',false)")
+            check.check()
+            # A hidden disclosure cannot be represented as a displayed, accepted offer.
+            page.evaluate("document.getElementById('fn-checkout-terms').hidden=true")
+            pay.click()
+            assert not check.is_checked() and not orders
+            check.check()
+            with page.expect_response(lambda r:r.url.endswith('/funnel/checkout')): pay.click()
+            assert len(orders)==1 and orders[0]['checkout_snapshot_id']==proposed['id']
+            assert orders[0]['checkout_recurring'] is ('renewal' in proposed['links'])
+            assert orders[0]['agree'] is True and orders[0]['checkout_locale']=='ru'
+            if proposed.get('links',{}).get('renewal') and checkout['tripwire']['price']==19:
+                # The catalog has an explicit native confirmation instead of a checkbox.
+                # Exercise the actual production handler; never navigate to real YooKassa.
+                page.evaluate("""d=>{
+                  globalThis.auditTestOffers={checkout_display:{recurring:{...d,label:'Подтвердить эти условия и перейти к оплате?'}}};
+                  const legal=document.createElement('p'); legal.dataset.checkoutLegal='pro';
+                  legal.innerHTML=fnTermsLinks(d,true,false); document.body.append(legal);
+                  globalThis.auditTestInvoices=[];
+                  const real=api;
+                  api=async (...args)=>{
+                    if(args[0]==='/subscription/status') return {success:true,subscription:null};
+                    if(args[0]==='/subscription/invoice-rub'){auditTestInvoices.push(args[2]);return {success:false};}
+                    return real(...args);
+                  };
+                }""",proposed)
+                dialogs=[]
+                def choose(dialog, accept):
+                    dialogs.append(dialog.message)
+                    dialog.accept() if accept else dialog.dismiss()
+                page.once('dialog',lambda dialog:choose(dialog,False))
+                page.evaluate("subscribeCheckout('pro','month',1990,true,auditTestOffers)")
+                assert page.evaluate('auditTestInvoices.length')==0
+                page.once('dialog',lambda dialog:choose(dialog,True))
+                page.evaluate("subscribeCheckout('pro','month',1990,true,auditTestOffers)")
+                assert len(dialogs)==2 and proposed['text'] in dialogs[0]
+                invoice=page.evaluate('auditTestInvoices[0]')
+                assert invoice['checkout_snapshot_id']==proposed['id'] and invoice['checkout_recurring'] is True
         assert len(api_calls)==1
         print(f'{kind}: {expected} verified', flush=True)
     finally:
@@ -78,5 +150,11 @@ if __name__=='__main__':
         if args.baseline_ref: screen(browser,'feelings','old_raw',args.baseline_ref)
         for k in ('feelings','compat'):
             for mode in ('rich','safe_text'): screen(browser,k,mode)
+        for price, recurring in ((19,True),(0,True),(19,False)):
+            screen(browser,'feelings','rich',checkout=checkout_fixture(price,recurring))
+        import hashlib
+        for path, digest in [('soglashenie/2026-12-26.html','cfab577f8d4875550b5a9ffe226d09671fae7294ec6fd786a435296f8ad8d40c'),
+                             ('politika/2026-12-24.html','6569068a832a27fbc151020f825819fb91aaa0924bd609aae2a89ac78191975b')]:
+            assert hashlib.sha256((ROOT/path).read_bytes()).hexdigest()==digest, 'Archived checkout document changed: '+path
         browser.close()
 

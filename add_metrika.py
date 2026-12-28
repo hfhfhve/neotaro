@@ -28,6 +28,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from gen_sitemap import is_legal_archive
 
 # ---------------------------------------------------------------- настройки
 
@@ -251,6 +252,7 @@ def main():
         p
         for p in root.rglob("*.html")
         if not SKIP_DIRS & set(p.relative_to(root).parts)
+        and not is_legal_archive(p.relative_to(root))
         and p.name not in SKIP_FILES
     ]
 

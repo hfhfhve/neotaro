@@ -15,6 +15,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from gen_sitemap import is_legal_archive
 
 HOST = os.environ.get("HOST", "neotaro.ru")
 KEY = os.environ.get("KEY", "")
@@ -84,6 +85,8 @@ else:
 
 urls = set()
 for f in files:
+    if is_legal_archive(f):
+        continue
     u = to_url(f)
     if u:
         urls.add(u)

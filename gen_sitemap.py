@@ -38,6 +38,11 @@ DEFAULT_PRIORITY = "0.5"
 NOINDEX = re.compile(r'name=["\']robots["\'][^>]*noindex', re.I)
 
 
+def is_legal_archive(path):
+    """Versioned checkout documents are byte-for-byte copies, not editable site pages."""
+    return bool(re.fullmatch(r"(?:soglashenie|politika)/\d{4}-\d{2}-\d{2}\.html", str(path).replace(os.sep, "/")))
+
+
 def git_lastmod(path):
     """Дата последнего коммита файла, если это git-репозиторий."""
     try:
@@ -82,6 +87,8 @@ def main():
                 continue
             full = os.path.join(dirpath, fn)
             rel = os.path.relpath(full, ROOT)
+            if is_legal_archive(rel):
+                continue
 
             try:
                 with open(full, "r", encoding="utf-8", errors="ignore") as f:
