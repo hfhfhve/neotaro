@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="yandex-verification" content="4829483e1c30ff58" />
   <meta name="theme-color" content="#000000" id="meta-theme-color">
+  <script src="/assets/checkout-source.js"></script>
   <script>
   /* Тестовый режим изолирует данные вкладки до инициализации кабинета и счётчиков. */
   const NEO_QA = (() => {
@@ -1480,6 +1481,8 @@ html[data-theme="dawn"] .daily-fog-title{color:#4A3208}
 .fn-paid-email p[role="status"]{margin:0;min-height:1.5em}
 .fn-agree{display:flex;align-items:center;gap:12px;box-sizing:border-box;min-height:48px;padding:10px 12px;border:1px solid rgba(217,174,95,.32);border-radius:12px;background:rgba(217,174,95,.05);font-size:13px;line-height:1.45;cursor:pointer}
 .fn-checkout-terms{margin:8px 0;color:var(--text,#eee);font-size:14px;line-height:1.55}.fn-checkout-terms[hidden]{display:none}
+.fn-trial-summary{margin:0;padding:12px;border:1px solid rgba(213,171,100,.4);border-radius:10px;background:rgba(213,171,100,.1);color:var(--text,#eee);font-size:14px;font-weight:600;line-height:1.5}
+.fn-trial-summary[hidden]{display:none}
 .fn-agree input{width:24px;height:24px;flex:0 0 24px;margin:0;accent-color:#D9AE5F;cursor:pointer}
 .fn-agree input:focus-visible{outline:2px solid #f4cf88;outline-offset:3px}
 .fn-agree span{min-width:0}
@@ -10299,6 +10302,23 @@ function fnPickTier(plan, record = true){
   const submit = document.getElementById('fn-submit-btn');
   const fog = document.getElementById('fn-fog');
   fog.querySelectorAll('[data-fn-trial-only]').forEach(node => { node.hidden = !canBind; });
+  const trialSummary = document.getElementById('fn-trial-summary');
+  if(trialSummary){
+    const renewal = Number(catalog?.amount);
+    const showTrial = (plan === 'tripwire' || plan === 'tripwire_save') && (!binding || canBind)
+      && display?.links?.renewal && catalog?.period === 'month' && Number.isFinite(renewal) && renewal > 0;
+    if(showTrial){
+      const monthly = fmtNum(renewal) + ' ₽';
+      trialSummary.textContent = binding
+        ? (ru ? `Первые 3 дня ПРО бесплатно. Затем автопродление за ${monthly} в месяц.`
+              : `First 3 days of PRO free, then auto-renewal at ${monthly} per month.`)
+        : (ru ? `Сегодня ${amount}. Новым подписчикам — 3 дня ПРО, затем автопродление за ${monthly} в месяц.`
+              : `${amount} today. New subscribers get 3 days of PRO, then auto-renewal at ${monthly} per month.`);
+    }else{
+      trialSummary.textContent = '';
+    }
+    trialSummary.hidden = !showTrial;
+  }
   submit.disabled = binding && !canBind;
   if(canBind){
     submit.innerHTML = (ru ? 'Открыть расклад' : 'Open the reading') +
@@ -10512,6 +10532,7 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
         </div>`}
         ${fnEnergyOption(ru)}
         <form class="fn-form" id="fn-checkout-form" novalidate onsubmit="event.preventDefault(); funnelPay(FN_SELECTED_PLAN)">
+          ${window.neoCheckoutFromDirect ? '' : '<p id="fn-trial-summary" class="fn-trial-summary" hidden></p>'}
           <div class="fn-email-wrap" id="fn-email-wrap">
             <div class="fn-err-top${errText ? ' is-on' : ''}" id="fn-err" role="status">${esc(errText || '')}</div>
             <label class="fn-lbl" id="fn-email-label" for="fn-email">${esc(ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link')}</label>

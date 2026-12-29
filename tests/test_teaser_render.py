@@ -25,19 +25,22 @@ def checkout_fixture(price, recurring=True):
     return {'tripwire':row('tripwire',price,'a'), 'pro':row('pro',1990,'b')}
 
 
-def screen(chromium, kind, expected, baseline=None, checkout=None):
+def screen(chromium, kind, expected, baseline=None, checkout=None, query='', from_direct=False, landing_query=''):
     browser_ctx = chromium.new_context(viewport={'width':390,'height':844}, is_mobile=True,
                                       locale='ru-RU',service_workers='block',has_touch=True)
     page = browser_ctx.new_page()
     logs, api_calls, orders = [], [], []
     def route(rt):
         u=urlparse(rt.request.url)
+        if u.netloc=='neotaro.test' and u.path=='/':
+            return rt.fulfill(content_type='text/html; charset=utf-8', body=(ROOT/'index.html').read_bytes())
         if u.netloc=='neotaro.test' and u.path=='/app/':
             if baseline:
                 html=subprocess.check_output(['git','show',baseline+':app/index.html'],cwd=ROOT)
             else: html=(ROOT/'app/index.html').read_bytes()
             return rt.fulfill(content_type='text/html; charset=utf-8', body=html)
-        if u.netloc=='neotaro.test' and u.path in ('/data.js','/tarot-cards.js','/app/vendor/dompurify-3.5.1.min.js'):
+        if u.netloc=='neotaro.test' and u.path in ('/data.js','/tarot-cards.js','/app/vendor/dompurify-3.5.1.min.js',
+                                                   '/assets/checkout-source.js'):
             if 'vendor' in u.path and expected!='rich': return rt.abort()
             return rt.fulfill(content_type='application/javascript',body=(ROOT/u.path[1:]).read_bytes())
         headers={'access-control-allow-origin':BASE,'access-control-allow-methods':'GET,POST,OPTIONS',
@@ -61,7 +64,12 @@ def screen(chromium, kind, expected, baseline=None, checkout=None):
         return rt.fulfill(status=204)
     page.route('**/*',route)
     try:
-        page.goto(BASE+'/app/#'+kind,wait_until='domcontentloaded')
+        if landing_query:
+            page.goto(BASE+'/'+landing_query,wait_until='domcontentloaded')
+            assert page.evaluate('window.neoCheckoutFromDirect') is True
+            page.evaluate("history.replaceState(null, '', '/')")
+        page.goto(BASE+'/app/'+query+'#'+kind,wait_until='domcontentloaded',
+                  referer=BASE+'/' if landing_query else None)
         page.wait_for_function('k => typeof funnelDeal==="function" && typeof neoUxRec==="function" && S.spread?.id===k',arg=kind,timeout=8000)
         page.evaluate('''kind => {
           if(S.spread.id!==kind) throw new Error('test spread not found');
@@ -92,13 +100,23 @@ def screen(chromium, kind, expected, baseline=None, checkout=None):
             terms.wait_for(state='visible')
             proposed=next(iter(checkout['tripwire']['checkout_display']['ru'].values()))
             assert terms.inner_text()==proposed['text'] and not check.is_checked()
+            summary=page.locator('#fn-trial-summary')
+            if from_direct:
+                assert summary.count()==0
+            elif 'renewal' in proposed['links']:
+                assert summary.is_visible()
+                assert '3 дня ПРО' in summary.inner_text()
+                assert 'автопродление за 1 990 ₽ в месяц.' in summary.inner_text().replace('\xa0',' ')
+                assert ('бесплатно' if checkout['tripwire']['price']==0 else 'Сегодня 19 ₽') in summary.inner_text()
+            else:
+                assert summary.count()==1 and not summary.is_visible()
             assert set(page.locator('#fn-agree-copy a').evaluate_all('(links)=>links.map(it=>it.href)'))==set(proposed['links'].values())
             pay.click()
             assert not orders and not check.is_checked()
             check.check()
             # A different offer must never inherit the previous checkbox.
             page.evaluate("fnPickTier('pro',false)")
-            assert not check.is_checked()
+            assert not check.is_checked() and not summary.is_visible()
             page.evaluate("fnPickTier('tripwire',false)")
             check.check()
             # A hidden disclosure cannot be represented as a displayed, accepted offer.
@@ -138,7 +156,10 @@ def screen(chromium, kind, expected, baseline=None, checkout=None):
                 invoice=page.evaluate('auditTestInvoices[0]')
                 assert invoice['checkout_snapshot_id']==proposed['id'] and invoice['checkout_recurring'] is True
         assert len(api_calls)==1
-        print(f'{kind}: {expected} verified', flush=True)
+        if landing_query:
+            page.goto(BASE+'/app/?ysclid=new-visit#'+kind,wait_until='domcontentloaded',referer='https://yandex.ru/')
+            assert page.evaluate('window.neoCheckoutFromDirect') is False
+        print(f'{kind}: {expected} verified {query or landing_query}', flush=True)
     finally:
         browser_ctx.close()
 if __name__=='__main__':
@@ -152,6 +173,11 @@ if __name__=='__main__':
             for mode in ('rich','safe_text'): screen(browser,k,mode)
         for price, recurring in ((19,True),(0,True),(19,False)):
             screen(browser,'feelings','rich',checkout=checkout_fixture(price,recurring))
+        for query, from_direct in (('?yclid=12345',True), ('?utm_source=yandex_direct',True),
+                                   ('?utm_source=ya&utm_medium=display',True), ('?ysclid=search123',False),
+                                   ('?utm_source=google&utm_medium=cpc',False)):
+            screen(browser,'feelings','rich',checkout=checkout_fixture(19),query=query,from_direct=from_direct)
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19),from_direct=True,landing_query='?yclid=67890')
         import hashlib
         for path, digest in [('soglashenie/2026-12-26.html','cfab577f8d4875550b5a9ffe226d09671fae7294ec6fd786a435296f8ad8d40c'),
                              ('politika/2026-12-24.html','6569068a832a27fbc151020f825819fb91aaa0924bd609aae2a89ac78191975b')]:
