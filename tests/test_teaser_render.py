@@ -25,7 +25,8 @@ def checkout_fixture(price, recurring=True):
     return {'tripwire':row('tripwire',price,'a'), 'pro':row('pro',1990,'b')}
 
 
-def screen(chromium, kind, expected, baseline=None, checkout=None, query='', from_direct=False, landing_query=''):
+def screen(chromium, kind, expected, baseline=None, checkout=None, query='', from_direct=False, landing_query='',
+           saved_direct_touch=False):
     browser_ctx = chromium.new_context(viewport={'width':390,'height':844}, is_mobile=True,
                                       locale='ru-RU',service_workers='block',has_touch=True)
     page = browser_ctx.new_page()
@@ -34,6 +35,8 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
         u=urlparse(rt.request.url)
         if u.netloc=='neotaro.test' and u.path=='/':
             return rt.fulfill(content_type='text/html; charset=utf-8', body=(ROOT/'index.html').read_bytes())
+        if u.netloc=='neotaro.test' and u.path=='/open-reading.html':
+            return rt.fulfill(content_type='text/html; charset=utf-8', body=(ROOT/'open-reading.html').read_bytes())
         if u.netloc=='neotaro.test' and u.path=='/app/':
             if baseline:
                 html=subprocess.check_output(['git','show',baseline+':app/index.html'],cwd=ROOT)
@@ -62,14 +65,24 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
         if rt.request.resource_type=='script':return rt.abort()
         if u.netloc=='api.neotaro.ru':return rt.fulfill(json={},headers=headers)
         return rt.fulfill(status=204)
-    page.route('**/*',route)
+    def open_email_link(page, expect_direct):
+        page.goto(BASE+'/open-reading.html#spread=321&key=email_reading_key',
+                  wait_until='commit',referer='https://mail.yandex.ru/')
+        page.wait_for_url(lambda url: urlparse(url).path=='/app/',wait_until='domcontentloaded')
+        assert page.evaluate('window.neoCheckoutFromDirect') is expect_direct
+
+    browser_ctx.route('**/*',route)
     try:
         if landing_query:
+            open_email_link(page, False)
             page.goto(BASE+'/'+landing_query,wait_until='domcontentloaded')
             assert page.evaluate('window.neoCheckoutFromDirect') is True
-            page.evaluate("history.replaceState(null, '', '/')")
-        page.goto(BASE+'/app/'+query+'#'+kind,wait_until='domcontentloaded',
-                  referer=BASE+'/' if landing_query else None)
+            page.close()
+            page = browser_ctx.new_page()
+            open_email_link(page, True)
+        if saved_direct_touch:
+            page.add_init_script("localStorage.setItem('neo_utm_first', JSON.stringify({yclid:'54321'}));")
+        page.goto(BASE+'/app/'+query+'#'+kind,wait_until='domcontentloaded')
         page.wait_for_function('k => typeof funnelDeal==="function" && typeof neoUxRec==="function" && S.spread?.id===k',arg=kind,timeout=8000)
         page.evaluate('''kind => {
           if(S.spread.id!==kind) throw new Error('test spread not found');
@@ -158,8 +171,11 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
         assert len(api_calls)==1
         if landing_query:
             page.goto(BASE+'/app/?ysclid=new-visit#'+kind,wait_until='domcontentloaded',referer='https://yandex.ru/')
-            assert page.evaluate('window.neoCheckoutFromDirect') is False
-        print(f'{kind}: {expected} verified {query or landing_query}', flush=True)
+            assert page.evaluate('window.neoCheckoutFromDirect') is True
+        if saved_direct_touch:
+            assert page.evaluate("localStorage.getItem('neo_checkout_direct')") == '1'
+        print(f'{kind}: {expected} verified {query or landing_query or ("saved Direct visit" if saved_direct_touch else "")}',
+              flush=True)
     finally:
         browser_ctx.close()
 if __name__=='__main__':
@@ -178,6 +194,7 @@ if __name__=='__main__':
                                    ('?utm_source=google&utm_medium=cpc',False)):
             screen(browser,'feelings','rich',checkout=checkout_fixture(19),query=query,from_direct=from_direct)
         screen(browser,'feelings','rich',checkout=checkout_fixture(19),from_direct=True,landing_query='?yclid=67890')
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19),from_direct=True,saved_direct_touch=True)
         import hashlib
         for path, digest in [('soglashenie/2026-12-26.html','cfab577f8d4875550b5a9ffe226d09671fae7294ec6fd786a435296f8ad8d40c'),
                              ('politika/2026-12-24.html','6569068a832a27fbc151020f825819fb91aaa0924bd609aae2a89ac78191975b')]:
