@@ -9,7 +9,7 @@ SAMPLE = ('<div class="fn-pos-open"><div class="fn-pos-badge" data-extra="not-on
 LOCK = '<div class="fn-ind">Закрытый тестовый итог</div>'
 OPTIONS = {'success': True, 'spread_id': 123, 'view_key':'test-only', 'energy_cost':0,
            'plans':{'tripwire':{'price':19,'energy':10},'pro':{'price':199,'energy':100}}}
-def checkout_fixture(price, recurring=True):
+def checkout_fixture(price, recurring=True, snapshot=True):
     links={'offer':'https://neotaro.ru/soglashenie/2026-12-26.html#p6',
            'privacy':'https://neotaro.ru/politika/2026-12-24.html'}
     if recurring: links['renewal']='https://neotaro.ru/soglashenie/2026-12-26.html#p6-auto'
@@ -19,9 +19,11 @@ def checkout_fixture(price, recurring=True):
                        if recurring else 'Согласен с офертой и политикой конфиденциальности'),
               'button':f'Перейти к оплате · {price} ₽' if price else 'Открыть расклад · 0 ₽',
               'links':links}
-        return {'price':price, 'energy':5, 'web_email_optional':True, 'card_binding':price==0,
-                'catalog':{'version':'fixture','period':'month','recurring_available':recurring,'amount':1990,'fallback_amount':990},
-                'checkout_display':{'ru':{'recurring' if recurring else 'once':data}}}
+        offer={'price':price, 'energy':5, 'web_email_optional':True, 'card_binding':price==0 and recurring,
+               'catalog':{'version':'fixture','period':'month','recurring_available':recurring,'amount':1990,'fallback_amount':990}}
+        if snapshot:
+            offer['checkout_display']={'ru':{'recurring' if recurring else 'once':data}}
+        return offer
     return {'tripwire':row('tripwire',price,'a'), 'pro':row('pro',1990,'b')}
 
 
@@ -110,20 +112,27 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
             terms=page.locator('#fn-checkout-terms')
             check=page.locator('#fn-agree')
             pay=page.locator('#fn-submit-btn')
-            terms.wait_for(state='visible')
-            proposed=next(iter(checkout['tripwire']['checkout_display']['ru'].values()))
-            assert terms.inner_text()==proposed['text'] and not check.is_checked()
+            tier=checkout['tripwire']
+            recurring=tier['catalog']['recurring_available']
+            proposed=next(iter(tier.get('checkout_display',{}).get('ru',{}).values()),None)
+            assert not check.is_checked()
+            if proposed:
+                terms.wait_for(state='visible')
+                assert terms.inner_text()==proposed['text']
+                assert set(page.locator('#fn-agree-copy a').evaluate_all('(links)=>links.map(it=>it.href)'))==set(proposed['links'].values())
+            else:
+                assert not terms.is_visible()
+                assert page.locator('#fn-renewal-link').is_visible() is recurring
             summary=page.locator('#fn-trial-summary')
             if from_direct:
                 assert summary.count()==0
-            elif 'renewal' in proposed['links']:
+            elif recurring:
                 assert summary.is_visible()
                 assert '3 дня ПРО' in summary.inner_text()
                 assert 'автопродление за 1 990 ₽ в месяц.' in summary.inner_text().replace('\xa0',' ')
                 assert ('бесплатно' if checkout['tripwire']['price']==0 else 'Сегодня 19 ₽') in summary.inner_text()
             else:
                 assert summary.count()==1 and not summary.is_visible()
-            assert set(page.locator('#fn-agree-copy a').evaluate_all('(links)=>links.map(it=>it.href)'))==set(proposed['links'].values())
             pay.click()
             assert not orders and not check.is_checked()
             check.check()
@@ -132,16 +141,21 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
             assert not check.is_checked() and not summary.is_visible()
             page.evaluate("fnPickTier('tripwire',false)")
             check.check()
-            # A hidden disclosure cannot be represented as a displayed, accepted offer.
-            page.evaluate("document.getElementById('fn-checkout-terms').hidden=true")
-            pay.click()
-            assert not check.is_checked() and not orders
-            check.check()
+            if proposed:
+                # A hidden disclosure cannot be represented as a displayed, accepted offer.
+                page.evaluate("document.getElementById('fn-checkout-terms').hidden=true")
+                pay.click()
+                assert not check.is_checked() and not orders
+                check.check()
             with page.expect_response(lambda r:r.url.endswith('/funnel/checkout')): pay.click()
-            assert len(orders)==1 and orders[0]['checkout_snapshot_id']==proposed['id']
-            assert orders[0]['checkout_recurring'] is ('renewal' in proposed['links'])
-            assert orders[0]['agree'] is True and orders[0]['checkout_locale']=='ru'
-            if proposed.get('links',{}).get('renewal') and checkout['tripwire']['price']==19:
+            assert len(orders)==1 and orders[0]['agree'] is True
+            if proposed:
+                assert orders[0]['checkout_snapshot_id']==proposed['id']
+                assert orders[0]['checkout_recurring'] is recurring and orders[0]['checkout_locale']=='ru'
+            else:
+                assert 'checkout_snapshot_id' not in orders[0]
+                assert ('renewal_terms_version' in orders[0]) is recurring
+            if proposed and recurring and checkout['tripwire']['price']==19:
                 # The catalog has an explicit native confirmation instead of a checkbox.
                 # Exercise the actual production handler; never navigate to real YooKassa.
                 page.evaluate("""d=>{
@@ -195,6 +209,10 @@ if __name__=='__main__':
             screen(browser,'feelings','rich',checkout=checkout_fixture(19),query=query,from_direct=from_direct)
         screen(browser,'feelings','rich',checkout=checkout_fixture(19),from_direct=True,landing_query='?yclid=67890')
         screen(browser,'feelings','rich',checkout=checkout_fixture(19),from_direct=True,saved_direct_touch=True)
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),query='?ysclid=search123')
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),query='?yclid=12345',from_direct=True)
+        screen(browser,'feelings','rich',checkout=checkout_fixture(0,snapshot=False))
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19,recurring=False,snapshot=False))
         import hashlib
         for path, digest in [('soglashenie/2026-12-26.html','cfab577f8d4875550b5a9ffe226d09671fae7294ec6fd786a435296f8ad8d40c'),
                              ('politika/2026-12-24.html','6569068a832a27fbc151020f825819fb91aaa0924bd609aae2a89ac78191975b')]:

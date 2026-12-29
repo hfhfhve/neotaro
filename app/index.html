@@ -10214,11 +10214,15 @@ function fnCheckoutEmailOptional(plan){
   return bridge.isWeb && FN.plans?.[plan]?.web_email_optional === true;
 }
 
+function fnCatalogRecurring(catalog, price){
+  return !!(catalog?.recurring_available && (price === 0 || bridge.isWeb));
+}
+
 // Only canonical server-defined documents/phrases enter the receipt. Local order
 // data (answers, names, email, cards or full page HTML) are never collected.
 function fnCheckoutDisplay(plan, ru){
   const tier = FN.plans?.[plan];
-  const recurring = !!(tier?.catalog?.recurring_available && (fnPlanPrice(plan) === 0 || bridge.isWeb));
+  const recurring = fnCatalogRecurring(tier?.catalog, fnPlanPrice(plan));
   return tier?.checkout_display?.[ru ? 'ru' : 'en']?.[recurring ? 'recurring' : 'once'] || null;
 }
 
@@ -10261,7 +10265,7 @@ function fnCheckoutConsentHtml(plan, ru){
   const tier = FN.plans?.[plan];
   // Match the renewal terms offered by funnelPay for this plan and payment channel.
   const recurring = tier?.catalog
-    ? tier.catalog.recurring_available && (fnPlanPrice(plan) === 0 || bridge.isWeb)
+    ? fnCatalogRecurring(tier.catalog, fnPlanPrice(plan))
     : tier?.general_decline_terms_version || tier?.renewal_terms_version;
   const offer = `<a href="/oferta/" target="_blank" rel="noopener">${ru ? 'офертой' : 'offer'}</a>`;
   const privacy = `<a href="/politika/" target="_blank" rel="noopener">${ru ? 'политикой конфиденциальности' : 'privacy policy'}</a>`;
@@ -10305,8 +10309,9 @@ function fnPickTier(plan, record = true){
   const trialSummary = document.getElementById('fn-trial-summary');
   if(trialSummary){
     const renewal = Number(catalog?.amount);
+    const recurring = display ? !!display.links?.renewal : fnCatalogRecurring(catalog, price);
     const showTrial = (plan === 'tripwire' || plan === 'tripwire_save') && (!binding || canBind)
-      && display?.links?.renewal && catalog?.period === 'month' && Number.isFinite(renewal) && renewal > 0;
+      && recurring && catalog?.period === 'month' && Number.isFinite(renewal) && renewal > 0;
     if(showTrial){
       const monthly = fmtNum(renewal) + ' ₽';
       trialSummary.textContent = binding
@@ -11302,7 +11307,7 @@ async function funnelPay(plan){
   if(!FN.id){ const s = fnLoad(); if(s){ FN.id = s.id; FN.k = s.k; } }
   if(!FN.id){ fnShowError(tt('err'), false); return; }
   const catalog = FN.plans?.[plan]?.catalog;
-  const catalogRecurring = Boolean(catalog?.recurring_available && (binding || bridge.isWeb));
+  const catalogRecurring = fnCatalogRecurring(catalog, price);
   const evidence = fnCheckoutWitness(fnCheckoutDisplay(plan, ru), ru);
   if(evidence === null){
     document.getElementById('fn-agree').checked = false;
