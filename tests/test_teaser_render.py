@@ -1,6 +1,6 @@
 from pathlib import Path
 from urllib.parse import urlparse
-import argparse, json, os, subprocess
+import argparse, json, os, re, subprocess
 from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 BASE = 'https://neotaro.test'
@@ -28,9 +28,9 @@ def checkout_fixture(price, recurring=True, snapshot=True):
 
 
 def screen(chromium, kind, expected, baseline=None, checkout=None, query='', from_direct=False, landing_query=None,
-           landing_path='/', saved_attribution=None):
-    browser_ctx = chromium.new_context(viewport={'width':390,'height':844}, is_mobile=True,
-                                      locale='ru-RU',service_workers='block',has_touch=True)
+           landing_path='/', saved_attribution=None, width=390, mobile=True):
+    browser_ctx = chromium.new_context(viewport={'width':width,'height':844}, is_mobile=mobile,
+                                      locale='ru-RU',service_workers='block',has_touch=mobile)
     page = browser_ctx.new_page()
     logs, api_calls, orders = [], [], []
     def route(rt):
@@ -115,13 +115,26 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
             tier=checkout['tripwire']
             recurring=tier['catalog']['recurring_available']
             proposed=next(iter(tier.get('checkout_display',{}).get('ru',{}).values()),None)
+            price=tier['price']
+            offer=page.locator('#fn-fog')
+            shown_prices=re.findall(rf'(?<!\d){price}\s*₽',offer.inner_text())
+            assert len(shown_prices)==2 and f'{price} ₽' in pay.inner_text(), offer.inner_text()
+            assert page.locator('ul.fn-offer-contents').is_visible()
+            assert page.locator('.fn-offer-step').count()==0
+            assert page.locator('#fn-email-label').inner_text()=='Почта для копии · необязательно'
+            assert page.locator('#fn-email-optional').count()==0
+            assert offer.evaluate('(el)=>el.scrollWidth<=el.clientWidth')
+            assert pay.bounding_box()['height']>=48
             assert not check.is_checked()
             if proposed:
                 terms.wait_for(state='visible')
-                assert terms.inner_text()==proposed['text']
+                assert terms.text_content()==proposed['text']
+                assert terms.locator('.fn-checkout-price').is_visible()
+                assert not page.locator('#fn-offer-price').is_visible()
                 assert set(page.locator('#fn-agree-copy a').evaluate_all('(links)=>links.map(it=>it.href)'))==set(proposed['links'].values())
             else:
                 assert not terms.is_visible()
+                assert page.locator('#fn-offer-price').is_visible()
                 assert page.locator('#fn-renewal-link').is_visible() is recurring
             summary=page.locator('#fn-trial-summary')
             if from_direct:
@@ -129,8 +142,10 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
             elif recurring:
                 assert summary.is_visible()
                 assert '3 дня ПРО' in summary.inner_text()
-                assert 'автопродление за 1 990 ₽ в месяц.' in summary.inner_text().replace('\xa0',' ')
-                assert ('бесплатно' if checkout['tripwire']['price']==0 else 'Сегодня 19 ₽') in summary.inner_text()
+                assert 'Затем автопродление — 1 990 ₽/мес.' in ' '.join(summary.inner_text().split())
+                assert ('бесплатно' if price==0 else 'Новым подписчикам') in summary.inner_text()
+                assert not re.search(rf'(?<!\d){price}\s*₽',summary.inner_text())
+                assert summary.evaluate("(el)=>getComputedStyle(el).borderTopWidth==='0px'")
             else:
                 assert summary.count()==1 and not summary.is_visible()
             pay.click()
@@ -190,7 +205,7 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
             description = f'{landing_path}{landing_query} -> {query}'
         elif saved_attribution:
             description = 'saved acquisition source'
-        print(f'{kind}: {expected} verified {description}', flush=True)
+        print(f'{kind}: {expected} verified {description} ({width}px)', flush=True)
     finally:
         browser_ctx.close()
 if __name__=='__main__':
@@ -223,6 +238,9 @@ if __name__=='__main__':
         screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),query='?yclid=12345',from_direct=True)
         screen(browser,'feelings','rich',checkout=checkout_fixture(0,snapshot=False))
         screen(browser,'feelings','rich',checkout=checkout_fixture(19,recurring=False,snapshot=False))
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),width=320)
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),width=1280,mobile=False)
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19),width=1280,mobile=False)
         import hashlib
         for path, digest in [('soglashenie/2026-12-26.html','cfab577f8d4875550b5a9ffe226d09671fae7294ec6fd786a435296f8ad8d40c'),
                              ('politika/2026-12-24.html','6569068a832a27fbc151020f825819fb91aaa0924bd609aae2a89ac78191975b')]:

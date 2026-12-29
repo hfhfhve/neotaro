@@ -1479,9 +1479,10 @@ html[data-theme="dawn"] .daily-fog-title{color:#4A3208}
 .fn-paid-email p{margin:0 0 14px;line-height:1.5}
 .fn-paid-email form{display:grid;gap:10px}
 .fn-paid-email p[role="status"]{margin:0;min-height:1.5em}
-.fn-agree{display:flex;align-items:center;gap:12px;box-sizing:border-box;min-height:48px;padding:10px 12px;border:1px solid rgba(217,174,95,.32);border-radius:12px;background:rgba(217,174,95,.05);font-size:13px;line-height:1.45;cursor:pointer}
-.fn-checkout-terms{margin:8px 0;color:var(--text,#eee);font-size:14px;line-height:1.55}.fn-checkout-terms[hidden]{display:none}
-.fn-trial-summary{margin:0;padding:12px;border:1px solid rgba(213,171,100,.4);border-radius:10px;background:rgba(213,171,100,.1);color:var(--text,#eee);font-size:14px;font-weight:600;line-height:1.5}
+.fn-agree{display:flex;align-items:center;gap:10px;box-sizing:border-box;min-height:48px;padding:6px 4px;border:1px solid transparent;border-radius:10px;font-size:13px;line-height:1.45;cursor:pointer}
+.fn-checkout-terms{margin:0;color:var(--ivory);font-size:14px;line-height:1.55}.fn-checkout-terms[hidden]{display:none}
+.fn-trial-summary{margin:0;color:var(--ivory);font-size:14px;line-height:1.45}
+.fn-trial-summary strong{white-space:nowrap}
 .fn-trial-summary[hidden]{display:none}
 .fn-agree input{width:24px;height:24px;flex:0 0 24px;margin:0;accent-color:#D9AE5F;cursor:pointer}
 .fn-agree input:focus-visible{outline:2px solid #f4cf88;outline-offset:3px}
@@ -2441,6 +2442,8 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 .fn-offer-amount{flex:none;display:grid;text-align:end;gap:2px}
 .fn-offer-amount span{color:var(--mist);font:500 12px/1.2 var(--sans)}
 #fn-offer-price{color:var(--brass-pale);font:600 clamp(22px,5vw,28px)/1.1 var(--sans);letter-spacing:-.04em;white-space:nowrap}
+.fn-checkout-price{display:block;margin-bottom:4px;color:var(--brass-pale);font:600 clamp(22px,5vw,28px)/1.15 var(--sans)}
+#fn-fog:has(#fn-checkout:not([hidden]) .fn-checkout-terms:not([hidden]) .fn-checkout-price) :is(.fn-offer-amount,.fn-compare-prices){display:none}
 #fn-offer-description{margin:10px 0 6px;color:var(--ivory);font:500 15px/1.48 var(--sans);max-width:50ch}
 #fn-offer-extras{margin:0;color:var(--brass-pale);font:500 13px/1.5 var(--sans)}
 #fn-offer-extras:empty{display:none}
@@ -2460,19 +2463,20 @@ html[data-theme="dawn"] .hm-card .glyph{color:#E3B963}
 #fn-fog.fn-offer-v2{background:linear-gradient(160deg,var(--ink-800),var(--ink-900));border-top-color:var(--brass);padding:clamp(14px,3vw,22px)}
 #fn-fog.fn-offer-v2 .fn-offer-heading{align-items:flex-start}
 #fn-fog.fn-offer-v2 #fn-offer-title{min-width:0;overflow-wrap:anywhere}
-#fn-fog.fn-offer-v2 .fn-offer-contents{list-style:none;margin:12px 0 0;padding:0;border-top:1px solid var(--line-soft)}
-#fn-fog.fn-offer-v2 .fn-offer-contents li{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:baseline;gap:8px;padding:8px 0;border-bottom:1px solid var(--line-soft);color:var(--ivory);font-size:14px;line-height:1.4}
-#fn-fog.fn-offer-v2 .fn-offer-step{color:var(--brass-pale);font:600 11px/1.4 var(--mono);font-variant-numeric:tabular-nums}
-#fn-fog.fn-offer-v2 .fn-checkout-inline{margin-top:13px;padding-top:0;border:0}
+#fn-fog :is(.fn-offer-contents,.fn-trial-benefits){margin:10px 0 0;padding-inline-start:16px;color:var(--ivory);font-size:14px;line-height:1.4}
+#fn-fog :is(.fn-offer-contents,.fn-trial-benefits) li+li{margin-top:4px}
+#fn-fog :is(.fn-offer-contents,.fn-trial-benefits) li::marker{color:var(--brass-pale)}
+#fn-fog.fn-offer-v2 .fn-checkout-inline{margin-top:12px;padding-top:0;border:0}
 #fn-fog .fn-offer-contents [hidden],#fn-fog .fn-trial-note[hidden]{display:none}
-#fn-fog .fn-trial-benefits{list-style:none;padding:0;margin:8px 0}
-#fn-fog .fn-trial-benefits li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;padding:8px 0;border-bottom:1px solid var(--line-soft);font:500 14px/1.4 var(--sans)}
 #fn-fog .fn-trial-benefits li[hidden]{display:none}
 #fn-fog [data-fn-trial-benefit] strong{color:var(--brass-pale);font-weight:700}
 #fn-fog .fn-trial-note{margin:0;color:var(--mist);font:500 12px/1.45 var(--sans)}
 #fn-submit-btn .fn-trial-cta-price{font-size:17px;font-weight:800;white-space:nowrap}
 html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#fffdf7,#f5eddf)}
-@media(max-width:480px){#fn-fog .fn-tier-switch{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){
+  #fn-fog .fn-tier-switch{grid-template-columns:minmax(0,1fr)}
+  #fn-fog.fn-offer-v2 #fn-offer-title{font-size:clamp(20px,5vw,23px);text-wrap:wrap}
+}
 /* Matrix v4: the Atlas is scoped to the locked four-chapter response. */
 .mx4{position:relative;isolation:isolate;color:var(--ivory);overflow-wrap:anywhere;line-height:1.55}
 .mx4 .mx4-title{margin:0;padding:0 6px;text-align:center;text-wrap:balance;font:400 clamp(26px,6.6vw,36px)/1.2 var(--serif);color:var(--ivory)}
@@ -10292,7 +10296,16 @@ function fnPickTier(plan, record = true){
       document.getElementById('fn-agree').checked = false;
       document.getElementById('fn-agree-copy').innerHTML = fnCheckoutConsentHtml(plan, ru);
     }
-    termsNode.textContent = display?.text || '';
+    const terms = typeof display?.text === 'string' ? display.text : '';
+    const quotedPrice = terms.match(/^(?:Сегодня|Today): \d+ ₽\./)?.[0];
+    if(quotedPrice){
+      const priceLine = document.createElement('strong');
+      priceLine.className = 'fn-checkout-price';
+      priceLine.textContent = quotedPrice;
+      termsNode.replaceChildren(priceLine, terms.slice(quotedPrice.length));
+    }else{
+      termsNode.textContent = terms;
+    }
     termsNode.dataset.offerId = display?.id || '';
     termsNode.hidden = !display;
   }
@@ -10314,11 +10327,13 @@ function fnPickTier(plan, record = true){
       && recurring && catalog?.period === 'month' && Number.isFinite(renewal) && renewal > 0;
     if(showTrial){
       const monthly = fmtNum(renewal) + ' ₽';
-      trialSummary.textContent = binding
-        ? (ru ? `Первые 3 дня ПРО бесплатно. Затем автопродление за ${monthly} в месяц.`
-              : `First 3 days of PRO free, then auto-renewal at ${monthly} per month.`)
-        : (ru ? `Сегодня ${amount}. Новым подписчикам — 3 дня ПРО, затем автопродление за ${monthly} в месяц.`
-              : `${amount} today. New subscribers get 3 days of PRO, then auto-renewal at ${monthly} per month.`);
+      const intro = binding
+        ? (ru ? 'Первые 3 дня ПРО бесплатно.' : 'First 3 days of PRO free.')
+        : (ru ? 'Новым подписчикам — 3 дня ПРО.' : 'New subscribers get 3 days of PRO.');
+      const monthlyPrice = document.createElement('strong');
+      monthlyPrice.textContent = ru ? `${monthly}/мес.` : `${monthly} per month.`;
+      trialSummary.replaceChildren(intro, document.createElement('br'),
+        ru ? 'Затем автопродление — ' : 'Then auto-renewal at ', monthlyPrice);
     }else{
       trialSummary.textContent = '';
     }
@@ -10338,11 +10353,10 @@ function fnPickTier(plan, record = true){
   const optionalEmail = fnCheckoutEmailOptional(plan);
   emailInput.required = !optionalEmail;
   document.getElementById('fn-email-label').textContent = optionalEmail
-    ? (ru ? 'Почта для копии расклада · необязательно' : 'Email for a copy of your reading · optional')
+    ? (ru ? 'Почта для копии · необязательно' : 'Email for a copy · optional')
     : binding
       ? (ru ? 'Почта для аккаунта и ссылки на расклад' : 'Email for your account and reading link')
       : (ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link');
-  document.getElementById('fn-email-optional').hidden = !optionalEmail;
   const priceLabel = document.getElementById('fn-offer-price');
   priceLabel.textContent = amount;
   priceLabel.dataset.fnPrice = plan;
@@ -10487,10 +10501,9 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
   const showIntroHeading = compat && ru && isGuest() && twPrice > 0 && introSavePrice > 0 && twPrice !== introSavePrice;
   const twEnergy = Number(FN.plans?.tripwire?.energy);
   const proEnergy = Number(FN.plans?.pro?.energy);
-  const trialBenefit = twPrice === 0 ? `<li data-fn-trial-only data-fn-trial-benefit hidden>
-    <span class="fn-offer-step" aria-hidden="true">${String(contents?.length || 1).padStart(2, '0')}</span>
-    <span>${ru ? 'Вопросы Оракулу по раскладу и <strong>3 дня ПРО</strong> при запуске триала' : 'Questions for the Oracle and <strong>3 days of PRO</strong> when a trial starts'}</span>
-  </li>` : '';
+  const trialBenefit = twPrice === 0 ? `<li data-fn-trial-only data-fn-trial-benefit hidden>${ru
+    ? 'Вопросы Оракулу по раскладу и <strong>3 дня ПРО</strong> при запуске триала'
+    : 'Questions for the Oracle and <strong>3 days of PRO</strong> when a trial starts'}</li>` : '';
   const tier = (plan, title, amount, benefits, monthly = false) => `
     <label class="fn-tier">
       <span class="fn-tier-head">
@@ -10513,7 +10526,7 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
 
       ${contents ? '' : topics}
       ${showIntroHeading ? `<div class="fn-compare-hero">
-        <h3 id="fn-offer-title">Первый расклад — всего</h3>
+        <h3 id="fn-offer-title">Первый расклад</h3>
         <div class="fn-compare-prices">
           <div class="fn-compare-current"><strong id="fn-offer-price"></strong><span>В NEOTARO</span></div>
           <div class="fn-compare-reference"><s>500 ₽</s><span>У частного таролога</span></div>
@@ -10522,10 +10535,10 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
         <h3 id="fn-offer-title">${contents ? esc(contents[0]) : ''}</h3>
         <div class="fn-offer-amount"><span>${ru ? 'Сегодня' : 'Today'}</span><strong id="fn-offer-price"></strong></div>
       </div>`}
-      ${contents ? `<ol class="fn-offer-contents" role="list">${contents.slice(1).map((line, i) =>
-        `<li><span class="fn-offer-step" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span><span>${esc(line)}</span></li>`).join('')}${trialBenefit}</ol>`
+      ${contents ? `<ul class="fn-offer-contents">${contents.slice(1).map(line =>
+        `<li>${esc(line)}</li>`).join('')}${trialBenefit}</ul>`
         : '<p id="fn-offer-description"></p><p id="fn-offer-extras"></p>' +
-          (trialBenefit ? '<ol class="fn-trial-benefits" data-fn-trial-only hidden>' + trialBenefit + '</ol>' : '')}
+          (trialBenefit ? '<ul class="fn-trial-benefits" data-fn-trial-only hidden>' + trialBenefit + '</ul>' : '')}
       ${inlineCheckout ? '' : `<div class="fn-offer-entry" id="fn-offer-entry" ${errText ? 'hidden' : ''}>
         <button type="button" class="btn btn-brass btn-wide" id="fn-unlock-btn" aria-controls="fn-checkout"
           aria-expanded="${!!errText}" onclick="fnToggleCheckout(true)"></button>
@@ -10537,19 +10550,16 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
         </div>`}
         ${fnEnergyOption(ru)}
         <form class="fn-form" id="fn-checkout-form" novalidate onsubmit="event.preventDefault(); funnelPay(FN_SELECTED_PLAN)">
+          <p id="fn-checkout-terms" class="fn-checkout-terms" hidden></p>
           ${window.neoCheckoutFromDirect ? '' : '<p id="fn-trial-summary" class="fn-trial-summary" hidden></p>'}
           <div class="fn-email-wrap" id="fn-email-wrap">
             <div class="fn-err-top${errText ? ' is-on' : ''}" id="fn-err" role="status">${esc(errText || '')}</div>
             <label class="fn-lbl" id="fn-email-label" for="fn-email">${esc(ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link')}</label>
             <input class="fn-email" id="fn-email" type="email" inputmode="email" autocomplete="email" maxlength="254"
-              placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err fn-email-correction fn-email-optional"
+              placeholder="you@example.com" value="${esc(saved)}" aria-describedby="fn-err fn-email-correction"
               oninput="fnEditCheckoutEmail(this)" onblur="fnFixCheckoutEmail(this, 'fn-email-correction')">
             <p class="fn-email-hint" id="fn-email-correction" role="status"></p>
-            <p class="fn-email-hint" id="fn-email-optional" hidden>${ru
-              ? 'Можно указать почту после возвращения из ЮKassa.'
-              : 'You can add your email after returning from YooKassa.'}</p>
           </div>
-          <p id="fn-checkout-terms" class="fn-checkout-terms" hidden></p>
           <label class="fn-agree" for="fn-agree"><input type="checkbox" id="fn-agree" aria-describedby="fn-checkout-terms" required onchange="fnClearConsentHint(this)">
             <span id="fn-agree-copy">${fnCheckoutConsentHtml('tripwire', ru)}</span>
           </label>
