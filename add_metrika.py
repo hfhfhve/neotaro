@@ -34,6 +34,7 @@ from gen_sitemap import is_legal_archive
 
 MARKER = "<!-- neotaro-metrika -->"
 MARKER_END = "<!-- /neotaro-metrika -->"
+CHECKOUT_SOURCE_TAG = '<script src="/assets/checkout-source.js?v=2"></script>'
 
 # Версия блока. Меняй при правках BLOCK_TEMPLATE — видно, где какая версия стоит.
 BLOCK_VERSION = "2"
@@ -190,6 +191,11 @@ def process(html: str, block: str, force: bool):
     if CABINET_SIGNATURE in html:
         return html, "skip_cabinet"
 
+    if not RE_HEAD_OPEN.search(html):
+        return html, "error_no_head"
+    if '/assets/checkout-source.js' not in html:
+        html = RE_HEAD_OPEN.sub(lambda head: head[0] + "\n" + CHECKOUT_SOURCE_TAG, html, count=1)
+
     has_any = bool(RE_MARKER_ANY.search(html))
     has_current = bool(RE_MARKER_CURRENT.search(html))
 
@@ -197,9 +203,6 @@ def process(html: str, block: str, force: bool):
         return html, "skip_up_to_date"
     if has_any and not force:
         return html, "skip_old_version"
-
-    if not RE_HEAD_OPEN.search(html):
-        return html, "error_no_head"
 
     # 1. Убираем наш блок любой версии
     html, n0 = RE_OUR_BLOCK.subn("", html)

@@ -1,6 +1,6 @@
 from pathlib import Path
 from urllib.parse import urlparse
-import argparse, os, subprocess
+import argparse, json, os, subprocess
 from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 BASE = 'https://neotaro.test'
@@ -27,16 +27,16 @@ def checkout_fixture(price, recurring=True, snapshot=True):
     return {'tripwire':row('tripwire',price,'a'), 'pro':row('pro',1990,'b')}
 
 
-def screen(chromium, kind, expected, baseline=None, checkout=None, query='', from_direct=False, landing_query='',
-           saved_direct_touch=False):
+def screen(chromium, kind, expected, baseline=None, checkout=None, query='', from_direct=False, landing_query=None,
+           landing_path='/', saved_attribution=None):
     browser_ctx = chromium.new_context(viewport={'width':390,'height':844}, is_mobile=True,
                                       locale='ru-RU',service_workers='block',has_touch=True)
     page = browser_ctx.new_page()
     logs, api_calls, orders = [], [], []
     def route(rt):
         u=urlparse(rt.request.url)
-        if u.netloc=='neotaro.test' and u.path=='/':
-            return rt.fulfill(content_type='text/html; charset=utf-8', body=(ROOT/'index.html').read_bytes())
+        if u.netloc=='neotaro.test' and u.path in ('/', '/karty/as-kubkov/'):
+            return rt.fulfill(content_type='text/html; charset=utf-8', body=(ROOT/u.path.strip('/')/'index.html').read_bytes())
         if u.netloc=='neotaro.test' and u.path=='/open-reading.html':
             return rt.fulfill(content_type='text/html; charset=utf-8', body=(ROOT/'open-reading.html').read_bytes())
         if u.netloc=='neotaro.test' and u.path=='/app/':
@@ -75,15 +75,15 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
 
     browser_ctx.route('**/*',route)
     try:
-        if landing_query:
-            open_email_link(page, False)
-            page.goto(BASE+'/'+landing_query,wait_until='domcontentloaded')
-            assert page.evaluate('window.neoCheckoutFromDirect') is True
+        if landing_query is not None:
+            page.goto(BASE+landing_path+landing_query,wait_until='domcontentloaded',referer='https://yandex.ru/')
+            assert page.evaluate('window.neoCheckoutFromDirect') is from_direct
             page.close()
             page = browser_ctx.new_page()
-            open_email_link(page, True)
-        if saved_direct_touch:
-            page.add_init_script("localStorage.setItem('neo_utm_first', JSON.stringify({yclid:'54321'}));")
+            open_email_link(page, from_direct)
+        if saved_attribution:
+            page.add_init_script('for(const [key,value] of Object.entries('+json.dumps(saved_attribution)+')) '
+                                 'localStorage.setItem(key,value);')
         page.goto(BASE+'/app/'+query+'#'+kind,wait_until='domcontentloaded')
         page.wait_for_function('k => typeof funnelDeal==="function" && typeof neoUxRec==="function" && S.spread?.id===k',arg=kind,timeout=8000)
         page.evaluate('''kind => {
@@ -183,13 +183,14 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
                 invoice=page.evaluate('auditTestInvoices[0]')
                 assert invoice['checkout_snapshot_id']==proposed['id'] and invoice['checkout_recurring'] is True
         assert len(api_calls)==1
-        if landing_query:
-            page.goto(BASE+'/app/?ysclid=new-visit#'+kind,wait_until='domcontentloaded',referer='https://yandex.ru/')
-            assert page.evaluate('window.neoCheckoutFromDirect') is True
-        if saved_direct_touch:
-            assert page.evaluate("localStorage.getItem('neo_checkout_direct')") == '1'
-        print(f'{kind}: {expected} verified {query or landing_query or ("saved Direct visit" if saved_direct_touch else "")}',
-              flush=True)
+        if landing_query is not None or saved_attribution:
+            assert page.evaluate("localStorage.getItem('neo_checkout_first_source')") == ('direct' if from_direct else 'other')
+        description = query
+        if landing_query is not None:
+            description = f'{landing_path}{landing_query} -> {query}'
+        elif saved_attribution:
+            description = 'saved acquisition source'
+        print(f'{kind}: {expected} verified {description}', flush=True)
     finally:
         browser_ctx.close()
 if __name__=='__main__':
@@ -207,8 +208,17 @@ if __name__=='__main__':
                                    ('?utm_source=ya&utm_medium=display',True), ('?ysclid=search123',False),
                                    ('?utm_source=google&utm_medium=cpc',False)):
             screen(browser,'feelings','rich',checkout=checkout_fixture(19),query=query,from_direct=from_direct)
-        screen(browser,'feelings','rich',checkout=checkout_fixture(19),from_direct=True,landing_query='?yclid=67890')
-        screen(browser,'feelings','rich',checkout=checkout_fixture(19),from_direct=True,saved_direct_touch=True)
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19),from_direct=True,
+               landing_query='?yclid=67890',query='?ysclid=search123')
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19),landing_query='',query='?yclid=67890')
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19),landing_path='/karty/as-kubkov/',
+               landing_query='?ysclid=search123',query='?utm_source=ya&utm_medium=cpc')
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19),from_direct=True,
+               query='?ysclid=search123',saved_attribution={'neo_utm_first':json.dumps({'yclid':'54321'})})
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19),query='?yclid=67890',
+               saved_attribution={'neo_utm_first':json.dumps({'ysclid':'search123'}),'neo_checkout_direct':'1'})
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19),from_direct=True,
+               saved_attribution={'neo_checkout_direct':'1'})
         screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),query='?ysclid=search123')
         screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),query='?yclid=12345',from_direct=True)
         screen(browser,'feelings','rich',checkout=checkout_fixture(0,snapshot=False))
