@@ -1475,6 +1475,13 @@ html[data-theme="dawn"] .daily-fog-title{color:#4A3208}
 .fn-email-hint{margin:6px 0 0;font-size:13px;line-height:1.45}
 .fn-email-hint:empty{display:none}
 .fn-paid-email{max-width:520px;margin:12px auto 24px;padding:clamp(18px,4vw,26px);border:1px solid rgba(217,174,95,.48);border-radius:18px;background:rgba(217,174,95,.09)}
+#pf-link{margin:14px 0;border-color:var(--brass);border-inline-start-width:4px}
+#pf-link h2{margin:0}#pf-link .sub{margin:8px 0 14px;max-width:62ch}
+#pf-link form{display:grid;gap:8px;max-width:32rem}#pf-link label{color:var(--ivory);font-size:14px}
+#pf-link .pf-link-actions{display:flex;flex-wrap:wrap;gap:8px}#pf-link .btn{min-height:44px}
+#pf-link-status:empty{display:none}#pf-link #pf-link-status{margin:0 0 3px}
+#pf-link-resend{justify-self:start}#pf-link-success{margin:12px 0;color:var(--ivory)}
+#pf-link[hidden],#pf-link [hidden],#pf-link-success[hidden]{display:none!important}
 .fn-paid-email h2{margin:0 0 8px;font-size:clamp(21px,5vw,27px)}
 .fn-paid-email p{margin:0 0 14px;line-height:1.5}
 .fn-paid-email form{display:grid;gap:10px}
@@ -2978,6 +2985,26 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
             </div>
           </div>
 
+          <section id="pf-link" class="panel panel-pad" hidden aria-labelledby="pf-link-title">
+            <h2 class="h2" id="pf-link-title" data-t="link_title">Сохраните доступ к аккаунту</h2>
+            <p class="sub" data-t="link_hint">Привяжите почту, чтобы открыть свою подписку, энергию и расклады в другом браузере или на новом телефоне.</p>
+            <button type="button" class="btn btn-brass" id="pf-link-open" aria-controls="pf-link-form" aria-expanded="false" onclick="editProfileMail()" data-t="link_email">Привязать почту</button>
+            <form id="pf-link-form" method="post" hidden novalidate onsubmit="event.preventDefault(); submitProfileMail(false)" class="ym-hide-content" data-clarity-mask="true" data-sentry-mask>
+              <label for="pf-link-email" data-t="link_address">Ваша почта</label>
+              <input id="pf-link-email" class="fn-email ym-disable-keys" type="email" inputmode="email" maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="name@example.com" aria-describedby="pf-link-status" required>
+              <label for="pf-link-code" id="pf-link-code-label" hidden data-t="link_otp">Код из письма</label>
+              <input id="pf-link-code" class="fn-email ym-disable-keys" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" aria-describedby="pf-link-status" hidden>
+              <p id="pf-link-status" class="sub" role="status" aria-live="polite"></p>
+              <div class="pf-link-actions">
+                <button class="btn btn-brass" id="pf-link-submit" type="submit" data-t="link_send">Получить код</button>
+                <button class="btn btn-line btn-sm" type="button" id="pf-link-edit" onclick="editProfileMail()" hidden data-t="link_edit">Изменить почту</button>
+                <button class="btn btn-quiet btn-sm" type="button" id="pf-link-close" onclick="closeProfileMail()" data-t="link_later">Позже</button>
+              </div>
+              <button class="btn btn-line btn-sm" id="pf-link-resend" type="button" hidden onclick="submitProfileMail(true)" data-t="link_resend">Отправить код ещё раз</button>
+            </form>
+          </section>
+          <p id="pf-link-success" class="sub" role="status" tabindex="-1" hidden data-t="link_done">Почта привязана. Теперь вы можете войти по ней с другого устройства.</p>
+
           <div class="zrow">
             <button class="zbtn" onclick="openStatInfo('sign')">
               <span class="zk" data-t="z_sign">Знак</span>
@@ -3803,6 +3830,26 @@ const ADMIN_IDS = [6546116205, 7672744848];
 
 /* ---------- словарь интерфейса ---------- */
 const STR = {
+  link_title:{"ru":"Сохраните доступ к аккаунту","en":"Keep access to your account","es":"Conserva el acceso a tu cuenta","fr":"Gardez l’accès à votre compte","de":"Behalten Sie den Zugang zu Ihrem Konto"},
+  link_hint:{"ru":"Привяжите почту, чтобы открыть свою подписку, энергию и расклады в другом браузере или на новом телефоне.","en":"Link your email to use your subscription, energy and readings in another browser or on a new phone.","es":"Vincula tu correo para acceder a tu suscripción, energía y lecturas desde otro navegador o teléfono.","fr":"Associez votre adresse e-mail pour retrouver votre abonnement, votre énergie et vos tirages sur un autre navigateur ou téléphone.","de":"Verknüpfen Sie Ihre E-Mail, um Abo, Energie und Legungen auch in einem anderen Browser oder auf einem neuen Handy zu nutzen."},
+  link_email:{"ru":"Привязать почту","en":"Link email","es":"Vincular correo","fr":"Associer mon e-mail","de":"E-Mail verknüpfen"},
+  link_address:{"ru":"Ваша почта","en":"Your email","es":"Tu correo","fr":"Votre e-mail","de":"Ihre E-Mail"},
+  link_otp:{"ru":"Код из письма","en":"Code from your email","es":"Código del correo","fr":"Code reçu par e-mail","de":"Code aus der E-Mail"},
+  link_send:{"ru":"Получить код","en":"Send code","es":"Recibir código","fr":"Recevoir le code","de":"Code anfordern"},
+  link_edit:{"ru":"Изменить почту","en":"Edit email","es":"Cambiar correo","fr":"Modifier l’adresse","de":"E-Mail ändern"},
+  link_later:{"ru":"Позже","en":"Later","es":"Más tarde","fr":"Plus tard","de":"Später"},
+  link_resend:{"ru":"Отправить код ещё раз","en":"Resend code","es":"Reenviar código","fr":"Renvoyer le code","de":"Code erneut senden"},
+  link_confirm:{"ru":"Подтвердить почту","en":"Confirm email","es":"Confirmar correo","fr":"Confirmer l’adresse","de":"E-Mail bestätigen"},
+  link_done:{"ru":"Почта привязана. Теперь вы можете войти по ней с другого устройства.","en":"Email linked. You can now sign in on another device.","es":"Correo vinculado. Ya puedes iniciar sesión en otro dispositivo.","fr":"Adresse associée. Vous pouvez maintenant vous connecter sur un autre appareil.","de":"E-Mail verknüpft. Sie können sich jetzt auf einem anderen Gerät anmelden."},
+  link_sent:{"ru":"Введите шестизначный код из письма.","en":"Enter the six-digit code from your email.","es":"Introduce el código de seis dígitos del correo.","fr":"Saisissez le code à six chiffres reçu par e-mail.","de":"Geben Sie den sechsstelligen Code aus der E-Mail ein."},
+  link_busy:{"ru":"Подождите…","en":"One moment…","es":"Un momento…","fr":"Un instant…","de":"Einen Moment…"},
+  link_invalid:{"ru":"Проверьте адрес почты.","en":"Check your email address.","es":"Comprueba tu correo.","fr":"Vérifiez votre adresse e-mail.","de":"Überprüfen Sie Ihre E-Mail-Adresse."},
+  link_exists:{"ru":"Эта почта уже привязана к другому аккаунту. Введите другую или напишите в поддержку.","en":"This email is already linked to another account. Use a different address or contact support.","es":"Este correo ya está vinculado a otra cuenta. Usa otra dirección o contacta con soporte.","fr":"Cette adresse est déjà associée à un autre compte. Utilisez une autre adresse ou contactez l’assistance.","de":"Diese E-Mail ist bereits mit einem anderen Konto verknüpft. Nutzen Sie eine andere Adresse oder wenden Sie sich an den Support."},
+  link_bad_code:{"ru":"Код не подошёл. Проверьте шесть цифр из последнего письма.","en":"That code did not match. Check the six digits in your latest email.","es":"El código no coincide. Comprueba los seis dígitos del último correo.","fr":"Code incorrect. Vérifiez les six chiffres dans le dernier e-mail.","de":"Der Code stimmt nicht. Prüfen Sie die sechs Ziffern in der letzten E-Mail."},
+  link_expired:{"ru":"Этот код больше не действует. Запросите новый.","en":"This code is no longer valid. Request a new one.","es":"Este código ya no es válido. Solicita otro.","fr":"Ce code n’est plus valide. Demandez-en un nouveau.","de":"Dieser Code ist nicht mehr gültig. Fordern Sie einen neuen an."},
+  link_limit:{"ru":"Слишком много запросов. Попробуйте позже.","en":"Too many requests. Try again later.","es":"Demasiadas solicitudes. Inténtalo más tarde.","fr":"Trop de demandes. Réessayez plus tard.","de":"Zu viele Anfragen. Versuchen Sie es später erneut."},
+  link_unavailable:{"ru":"Сейчас привязка недоступна. Обновите страницу или напишите в поддержку.","en":"Linking is unavailable. Refresh the page or contact support.","es":"No se puede vincular el correo ahora. Actualiza la página o contacta con soporte.","fr":"L’association est indisponible. Actualisez la page ou contactez l’assistance.","de":"Verknüpfung nicht verfügbar. Laden Sie die Seite neu oder wenden Sie sich an den Support."},
+  link_retry:{"ru":"Не удалось получить ответ. Проверьте соединение и попробуйте ещё раз.","en":"No response. Check your connection and try again.","es":"Sin respuesta. Comprueba tu conexión e inténtalo otra vez.","fr":"Pas de réponse. Vérifiez votre connexion et réessayez.","de":"Keine Antwort. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut."},
   hm_ask_title:{ru:'О чём спросим карты?',en:'What shall we ask the cards?',es:'¿Qué preguntamos a las cartas?',fr:'Que demander aux cartes ?',de:'Was fragen wir die Karten?'},
   hm_ask_sub:{ru:'Напишите вопрос и выберите расклад — вопрос уже будет вписан.',en:'Write your question, then pick a spread — it will be filled in for you.',es:'Escribe tu pregunta y elige una tirada: ya estará escrita.',fr:'Écrivez votre question puis choisissez un tirage : elle sera déjà remplie.',de:'Schreiben Sie Ihre Frage und wählen Sie eine Legung – sie ist dann schon eingetragen.'},
   hm_q_ph:{ru:'Например: что мне важно понять в отношениях сейчас?',en:'E.g. what do I need to understand about my relationship now?',es:'Ej.: ¿qué debo entender ahora sobre mi relación?',fr:'Ex. : que dois-je comprendre de ma relation en ce moment ?',de:'Z. B.: Was sollte ich gerade über meine Beziehung verstehen?'},
@@ -6102,6 +6149,7 @@ function resumeSubPayments(){
 
 /* ---------- загрузка кабинета ---------- */
 function absorbUser(d){
+  syncProfileMail(d);
   if(typeof d.energy === 'number') S.energy = d.energy;
   if(typeof d.streak === 'number') S.streak = d.streak;
   if(typeof d.referrals_count === 'number') S.refs = d.referrals_count;
@@ -7622,7 +7670,138 @@ async function loadCalendar(){
 }
 
 /* ============================ ПРОФИЛЬ ============================ */
+/* Привязка почты сохраняет текущий профиль. Обычный вход и регистрация здесь не используются. */
+const pmLink = { owner:'', token:null, eligible:false, open:false, sent:false, busy:false, done:false, lastEmail:'', until:0, timer:0 };
+const pmEl = key => document.getElementById('pf-link' + (key ? '-' + key : ''));
+
+function resetProfileMail(){
+  clearTimeout(pmLink.timer);
+  Object.assign(pmLink, {open:false, sent:false, busy:false, lastEmail:'', until:0, done:false});
+  pmEl('form').reset();
+  pmEl('status').textContent = '';
+}
+function syncProfileMail(data){
+  const owner = String(data.ref_code || '');
+  const eligible = !!(owner && bridge.isWeb && bridge.token && data.email_link_available === true);
+  if(owner !== pmLink.owner || bridge.token !== pmLink.token || (pmLink.eligible && !eligible)) resetProfileMail();
+  pmLink.owner = owner;
+  pmLink.token = bridge.token;
+  pmLink.eligible = eligible;
+  paintProfileMail();
+}
+function paintProfileMail(){
+  clearTimeout(pmLink.timer);
+  const same = !!(bridge.isWeb && bridge.token && pmLink.token === bridge.token);
+  const show = same && pmLink.eligible && !pmLink.done;
+  pmEl('').hidden = !show;
+  pmEl('success').hidden = !(same && pmLink.done);
+  if(!show) return;
+  const {open, sent, busy} = pmLink;
+  const wait = Math.max(0, Math.ceil((pmLink.until - Date.now()) / 1000));
+  pmEl('open').hidden = open;
+  pmEl('open').setAttribute('aria-expanded', String(open));
+  pmEl('form').hidden = !open;
+  pmEl('form').setAttribute('aria-busy', String(busy));
+  pmEl('email').readOnly = sent || busy;
+  pmEl('code-label').hidden = pmEl('code').hidden = !sent;
+  pmEl('code').disabled = !sent || busy;
+  pmEl('submit').disabled = pmEl('edit').disabled = pmEl('close').disabled = busy;
+  pmEl('submit').dataset.t = busy ? 'link_busy' : sent ? 'link_confirm' : 'link_send';
+  pmEl('submit').textContent = tt(pmEl('submit').dataset.t);
+  pmEl('edit').hidden = pmEl('resend').hidden = !sent;
+  pmEl('resend').disabled = busy || wait > 0;
+  pmEl('resend').textContent = tt('link_resend') + (wait > 0 ? ' (' + wait + ')' : '');
+  if(open && sent && wait > 0) pmLink.timer = setTimeout(paintProfileMail, 1000);
+}
+function editProfileMail(){
+  if(!pmLink.eligible || pmLink.done || pmLink.busy) return;
+  pmLink.open = true; pmLink.sent = false;
+  pmEl('code').value = ''; pmEl('status').textContent = '';
+  paintProfileMail(); pmEl('email').focus();
+}
+function closeProfileMail(){
+  if(pmLink.busy) return;
+  pmLink.open = pmLink.sent = false;
+  pmEl('form').reset(); pmEl('status').textContent = '';
+  paintProfileMail(); pmEl('open').focus();
+}
+
+// Never replay an OTP issue/confirmation on a network timeout, or clear the buyer's
+// current browser session on API errors. Neither the address nor the OTP is logged.
+async function profileMailPost(path, body){
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 15000);
+  try{
+    if(NEO_QA) return {success:false, message:'not_eligible'};
+    const res = await fetch(API_URL + path, {method:'POST', headers:bridge.headers(),
+      body:JSON.stringify(body), signal:ac.signal, cache:'no-store', credentials:'omit', redirect:'error'});
+    if(res.status === 401 || res.status === 403) return {success:false, message:'not_eligible'};
+    return await res.json();
+  }catch{ return {success:false, message:'network_error'}; }
+  finally{ clearTimeout(timer); }
+}
+async function refreshProfileMail(token){
+  const data = await profileMailPost('/get-user', {start_param:null});
+  if(data?.success && bridge.token === token){ absorbUser(data); paintProfile(); }
+}
+async function submitProfileMail(resend){
+  if(pmLink.busy || !pmLink.open || !pmLink.eligible || pmLink.done || !bridge.token || pmLink.token !== bridge.token) return;
+  const address = pmEl('email'), pin = pmEl('code'), status = pmEl('status');
+  const email = fnReadingEmail(address.value), code = pin.value.trim();
+  const confirm = pmLink.sent && !resend;
+  if(!email){ status.textContent = tt('link_invalid'); address.focus(); return; }
+  if(confirm && !/^[0-9]{6}$/.test(code)){ status.textContent = tt('link_sent'); pin.focus(); return; }
+  if(!confirm && email === pmLink.lastEmail && pmLink.until > Date.now()){
+    pmLink.sent = true; status.textContent = tt('link_sent'); paintProfileMail(); pin.focus(); return;
+  }
+  const token = bridge.token, owner = pmLink.owner;
+  const current = () => pmLink.owner === owner && bridge.token === token && pmLink.token === token;
+  const stored = () => { try { return localStorage.getItem('neotaro_token'); } catch { return null; } };
+  const initialStored = stored();
+  if(initialStored && initialStored !== token){ status.textContent = tt('link_unavailable'); return; }
+  pmLink.busy = true; status.textContent = ''; paintProfileMail();
+  let focus = null;
+  try{
+    const path = '/auth/link-email/' + (confirm ? 'confirm' : 'start');
+    const data = await profileMailPost(path, confirm ? {email,code} : {email,lang});
+    if(!current()) return;
+    if(stored() !== initialStored){ status.textContent = tt('link_unavailable'); return; }
+    if(!confirm && (data?.success === true || data?.message === 'too_soon')){
+      address.value = pmLink.lastEmail = email;
+      pmLink.sent = true;
+      pmLink.until = Date.now() + 1000 * (Number(data.resend_after || data.retry_after) || 60);
+      pin.value = ''; status.textContent = tt('link_sent'); focus = pin; return;
+    }
+    if(data?.success !== true){
+      const err = data?.message;
+      const key = ({email_invalid:'link_invalid',email_exists:'link_exists',code_invalid:'link_bad_code',
+        code_attempts:'link_expired',code_not_found:'link_expired',code_expired:'link_expired',
+        too_many_requests:'link_limit',not_eligible:'link_unavailable'})[err] || 'link_retry';
+      status.textContent = tt(key);
+      if(key === 'link_exists' || key === 'link_invalid'){
+        pmLink.sent = false; pmLink.lastEmail = ''; pmLink.until = 0; pin.value = ''; focus = address;
+      }
+      if(key === 'link_expired'){ pmLink.lastEmail = ''; pmLink.until = 0; pin.value = ''; focus = pmEl('resend'); }
+      if(key === 'link_bad_code'){ pin.value = ''; focus = pin; }
+      return;
+    }
+    if(!confirm || !data.token || String(data.user?.id) !== owner || fnReadingEmail(data.user?.email) !== email){
+      status.textContent = tt('link_unavailable'); return;
+    }
+    // Same account only: preserve its session and benefits; never sign into a different user.
+    const user = {...(bridge.webUser || {}), ...data.user};
+    try{ localStorage.setItem('neotaro_token', data.token); localStorage.setItem('neotaro_user', JSON.stringify(user)); }catch{}
+    bridge.token = pmLink.token = data.token; bridge.webUser = user;
+    resetProfileMail(); pmLink.eligible = false; pmLink.done = true;
+    paintProfileMail(); pmEl('success').focus();
+    void refreshProfileMail(data.token);
+  }finally{
+    if(current()){ pmLink.busy = false; paintProfileMail(); if(focus) focus.focus(); }
+  }
+}
+
 function paintProfile(){
+  paintProfileMail();
   // Часть узлов живёт теперь на экране настроек, поэтому все записи — через безопасный put().
   const put = (id, val) => { const el = document.getElementById(id); if(el) el.textContent = val; };
   const name = S.name || tt('chat_name');
@@ -11849,6 +12028,8 @@ function fnOfferEmailRetry(email){
 function funnelRenderPaid(d){
   if(FN.paymentPending || fnPendingCheckouts().some(item => item.id === FN.id)) fnTrackEcommerce(FN.id, d);
   if(d.email_required){
+    // The first /get-user on return may predate the payment webhook.
+    if(bridge.isWeb && bridge.token && !pmLink.eligible && !pmLink.done) void refreshProfileMail(bridge.token);
     fnRenderPaidEmail(d);
     return;
   }
