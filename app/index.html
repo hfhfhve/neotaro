@@ -1482,6 +1482,15 @@ html[data-theme="dawn"] .daily-fog-title{color:#4A3208}
 #pf-link-status:empty{display:none}#pf-link #pf-link-status{margin:0 0 3px}
 #pf-link-resend{justify-self:start}#pf-link-success{margin:12px 0;color:var(--ivory)}
 #pf-link[hidden],#pf-link [hidden],#pf-link-success[hidden]{display:none!important}
+#pf-change-form{margin:0;display:grid;gap:12px}
+#pf-change-form .sub{margin:0;line-height:1.55}
+#pf-change-form label{font-size:14px;color:var(--ivory)}
+#pf-change-form .pf-change-field{display:grid;gap:7px;min-width:0}
+#pf-change-form .pf-change-actions{display:flex;flex-wrap:wrap;gap:8px}
+#pf-change-form .btn{min-height:44px;white-space:normal;line-height:1.35}
+#pf-change-form input{width:100%;min-width:0}
+#pf-change-status:empty{display:none}
+#pf-change-row[hidden],#pf-change-form[hidden],#pf-change-form [hidden],#pf-change-success[hidden]{display:none!important}
 .fn-paid-email h2{margin:0 0 8px;font-size:clamp(21px,5vw,27px)}
 .fn-paid-email p{margin:0 0 14px;line-height:1.5}
 .fn-paid-email form{display:grid;gap:10px}
@@ -3112,6 +3121,36 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
               <span class="mid"><strong data-t="th_row">Оформление</strong><span data-t="th_row_hint">Темная, обсидиан или светлая</span></span>
               <span class="end"><span id="pf-theme" style="color:var(--brass-pale);font-size:13px">Чернила</span></span>
             </button>
+            <button type="button" class="rowcard" id="pf-change-row" hidden aria-controls="pf-change-form" aria-expanded="false" onclick="toggleProfileEmailChange()">
+              <span class="idx"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.6" width="17" height="12.8" rx="2"/><path d="m4.5 7 7.5 6 7.5-6"/></svg></span>
+              <span class="mid"><strong data-t="change_email">Сменить почту</strong><span data-t="change_row_hint">Адрес для входа в аккаунт</span></span>
+              <span class="end" aria-hidden="true">→</span>
+            </button>
+            <form id="pf-change-form" class="panel panel-pad ym-hide-content" data-clarity-mask="true" data-sentry-mask hidden method="post" novalidate onsubmit="event.preventDefault(); submitProfileEmailChange()">
+              <p class="sub" id="pf-change-hint"></p>
+              <div class="pf-change-field">
+                <label for="pf-change-email" data-t="change_new_email">Новая почта</label>
+                <input id="pf-change-email" class="fn-email ym-disable-keys" type="email" inputmode="email" maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="name@example.com" aria-describedby="pf-change-status" required>
+              </div>
+              <div class="pf-change-field" id="pf-change-old-group" hidden>
+                <label for="pf-change-old" data-t="change_old_code">Код со старой почты</label>
+                <input type="text" id="pf-change-old" class="fn-email ym-disable-keys" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" aria-describedby="pf-change-status">
+                <button class="btn btn-line btn-sm" type="button" id="pf-change-old-resend" onclick="sendProfileEmailChange('old')" data-t="link_resend">Отправить код ещё раз</button>
+              </div>
+              <button type="button" class="btn btn-brass" id="pf-change-new-send" hidden onclick="sendProfileEmailChange('new')" data-t="change_send_new">Получить код на новую почту</button>
+              <div class="pf-change-field" id="pf-change-new-group" hidden>
+                <label for="pf-change-new" data-t="change_new_code">Код с новой почты</label>
+                <input type="text" id="pf-change-new" class="fn-email ym-disable-keys" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" aria-describedby="pf-change-status">
+                <button class="btn btn-line btn-sm" type="button" id="pf-change-new-resend" onclick="sendProfileEmailChange('new')" data-t="link_resend">Отправить код ещё раз</button>
+              </div>
+              <p id="pf-change-status" class="sub" role="status" aria-live="polite"></p>
+              <div class="pf-change-actions">
+                <button class="btn btn-brass" id="pf-change-submit" type="submit" data-t="link_send">Получить код</button>
+                <button class="btn btn-line btn-sm" type="button" id="pf-change-edit" onclick="editProfileEmailChange()" hidden data-t="change_edit_new">Изменить новый адрес</button>
+                <button type="button" class="btn btn-quiet btn-sm" id="pf-change-close" onclick="toggleProfileEmailChange()" data-t="link_later">Позже</button>
+              </div>
+            </form>
+            <p class="sub" id="pf-change-success" hidden role="status" tabindex="-1" data-t="change_done">Почта изменена. Ваш аккаунт и подписка сохранены.</p>
             <button class="rowcard" onclick="openSheet('name')">
               <span class="idx"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.4" r="3.8"/><path d="M4.6 20c.9-4 3.8-6 7.4-6s6.5 2 7.4 6"/></svg></span>
               <span class="mid"><strong data-t="pf_edit">Изменить имя</strong><span data-t="pf_edit_hint">Так вас называет оракул</span></span>
@@ -3830,6 +3869,21 @@ const ADMIN_IDS = [6546116205, 7672744848];
 
 /* ---------- словарь интерфейса ---------- */
 const STR = {
+  change_email:{"ru":"Сменить почту","en":"Change email","es":"Cambiar correo","fr":"Changer d’adresse e-mail","de":"E-Mail ändern"},
+  change_row_hint:{"ru":"Адрес для входа в аккаунт","en":"Email used to sign in","es":"Correo para iniciar sesión","fr":"Adresse de connexion","de":"E-Mail-Adresse zur Anmeldung"},
+  change_new_email:{"ru":"Новая почта","en":"New email","es":"Nuevo correo","fr":"Nouvelle adresse e-mail","de":"Neue E-Mail-Adresse"},
+  change_verified_hint:{"ru":"Для безопасности подтвердите старую и новую почту кодами из писем.","en":"For your security, confirm both your current and new email addresses with codes.","es":"Por seguridad, confirma tu correo actual y el nuevo con los códigos.","fr":"Pour votre sécurité, confirmez les deux adresses par des codes reçus par e-mail.","de":"Bestätigen Sie aus Sicherheitsgründen die bisherige und die neue E-Mail-Adresse mit Codes."},
+  change_unverified_hint:{"ru":"Подтвердите новую почту кодом из письма. Ваш аккаунт сохранится.","en":"Confirm your new email with the code we send you. Your account stays the same.","es":"Confirma el nuevo correo con el código que te enviamos. Tu cuenta no cambiará.","fr":"Confirmez votre nouvelle adresse avec le code reçu par e-mail. Vous gardez votre compte.","de":"Bestätigen Sie die neue E-Mail-Adresse mit dem zugesandten Code. Ihr Konto bleibt bestehen."},
+  change_old_code:{"ru":"Код со старой почты","en":"Code from current email","es":"Código del correo actual","fr":"Code reçu sur l’ancienne adresse","de":"Code der bisherigen E-Mail"},
+  change_new_code:{"ru":"Код с новой почты","en":"Code from new email","es":"Código del correo nuevo","fr":"Code reçu sur la nouvelle adresse","de":"Code der neuen E-Mail"},
+  change_send_old:{"ru":"Получить код на старую почту","en":"Send code to current email","es":"Enviar código al correo actual","fr":"Envoyer le code à l’ancienne adresse","de":"Code an bisherige E-Mail senden"},
+  change_send_new:{"ru":"Получить код на новую почту","en":"Send code to new email","es":"Enviar código al correo nuevo","fr":"Envoyer le code à la nouvelle adresse","de":"Code an neue E-Mail senden"},
+  change_edit_new:{"ru":"Изменить новый адрес","en":"Edit new email","es":"Editar correo nuevo","fr":"Modifier la nouvelle adresse","de":"Neue E-Mail bearbeiten"},
+  change_old_sent:{"ru":"Введите шестизначный код со старой почты.","en":"Enter the six-digit code from your current email.","es":"Introduce el código de seis dígitos del correo actual.","fr":"Saisissez le code à six chiffres de l’ancienne adresse.","de":"Geben Sie den sechsstelligen Code von der bisherigen E-Mail ein."},
+  change_new_sent:{"ru":"Введите шестизначный код с новой почты.","en":"Enter the six-digit code from your new email.","es":"Introduce el código de seis dígitos del correo nuevo.","fr":"Saisissez le code à six chiffres de la nouvelle adresse.","de":"Geben Sie den sechsstelligen Code von der neuen E-Mail ein."},
+  change_unchanged:{"ru":"Введите другой адрес почты.","en":"Enter a different email address.","es":"Introduce otra dirección de correo.","fr":"Saisissez une autre adresse e-mail.","de":"Geben Sie eine andere E-Mail-Adresse ein."},
+  change_confirm:{"ru":"Сменить почту","en":"Change email","es":"Cambiar correo","fr":"Changer d’adresse","de":"E-Mail ändern"},
+  change_done:{"ru":"Почта изменена. Ваш аккаунт и подписка сохранены.","en":"Email updated. Your account and subscription are unchanged.","es":"Correo actualizado. Tu cuenta y suscripción se conservan.","fr":"Adresse modifiée. Vous gardez votre compte et votre abonnement.","de":"E-Mail geändert. Ihr Konto und Abo bleiben erhalten."},
   link_title:{"ru":"Сохраните доступ к аккаунту","en":"Keep access to your account","es":"Conserva el acceso a tu cuenta","fr":"Gardez l’accès à votre compte","de":"Behalten Sie den Zugang zu Ihrem Konto"},
   link_hint:{"ru":"Привяжите почту, чтобы открыть свою подписку, энергию и расклады в другом браузере или на новом телефоне.","en":"Link your email to use your subscription, energy and readings in another browser or on a new phone.","es":"Vincula tu correo para acceder a tu suscripción, energía y lecturas desde otro navegador o teléfono.","fr":"Associez votre adresse e-mail pour retrouver votre abonnement, votre énergie et vos tirages sur un autre navigateur ou téléphone.","de":"Verknüpfen Sie Ihre E-Mail, um Abo, Energie und Legungen auch in einem anderen Browser oder auf einem neuen Handy zu nutzen."},
   link_email:{"ru":"Привязать почту","en":"Link email","es":"Vincular correo","fr":"Associer mon e-mail","de":"E-Mail verknüpfen"},
@@ -5779,7 +5833,9 @@ function readingNav(spreadType){
 
 function go(view, fromPop, spreadType){
   const prevView = S.view;
+  if(prevView === 'settings' && view !== 'settings' && !peChange.busy) resetProfileEmailChange();
   S.view = view;
+  if(view === 'settings') paintProfileEmailChange();
   document.querySelectorAll('.view').forEach(v => v.classList.remove('is-on'));
   const el = document.getElementById('v-' + view);
   if(el) el.classList.add('is-on');
@@ -6150,6 +6206,7 @@ function resumeSubPayments(){
 /* ---------- загрузка кабинета ---------- */
 function absorbUser(d){
   syncProfileMail(d);
+  syncProfileEmailChange(d);
   if(typeof d.energy === 'number') S.energy = d.energy;
   if(typeof d.streak === 'number') S.streak = d.streak;
   if(typeof d.referrals_count === 'number') S.refs = d.referrals_count;
@@ -7800,8 +7857,179 @@ async function submitProfileMail(resend){
   }
 }
 
+
+const peChange = {owner:'',token:null,email:'',eligible:false,oldRequired:true,open:false,busy:false,
+  done:false,target:'',sent:{old:false,new:false},until:{old:0,new:0},timer:0};
+const peEl = key => document.getElementById('pf-change-' + key);
+function resetProfileEmailChange(){
+  clearTimeout(peChange.timer);
+  Object.assign(peChange,{open:false,busy:false,done:false,target:'',sent:{old:false,new:false},until:{old:0,new:0}});
+  peEl('form').reset();
+  peEl('status').textContent = '';
+}
+function syncProfileEmailChange(data){
+  const owner = String(data.ref_code || ''), email = String(data.account_email || '').trim().toLowerCase();
+  const oldRequired = data.email_change_requires_old_code !== false;
+  const eligible = !!(owner && email && bridge.isWeb && bridge.token && data.email_change_available === true);
+  if(owner !== peChange.owner || bridge.token !== peChange.token || email !== peChange.email ||
+      (peChange.eligible && (!eligible || oldRequired !== peChange.oldRequired))) resetProfileEmailChange();
+  Object.assign(peChange,{owner,email,token:bridge.token,eligible,oldRequired});
+  paintProfileEmailChange();
+}
+function peWait(phase){
+  return Math.max(0, Math.ceil((peChange.until[phase] - Date.now()) / 1000));
+}
+function paintProfileEmailChange(){
+  clearTimeout(peChange.timer);
+  const x = peChange, visible = !!(x.owner && x.eligible && bridge.isWeb && bridge.token && x.token === bridge.token);
+  peEl('row').hidden = !visible;
+  peEl('form').hidden = !(visible && x.open);
+  peEl('success').hidden = !(visible && x.done);
+  peEl('row').setAttribute('aria-expanded',String(visible && x.open));
+  peEl('row').disabled = !!x.busy;
+  if(!visible || !x.open) return;
+  const first = x.oldRequired ? 'old' : 'new';
+  const started = x.sent[first], ready = started && x.sent.new;
+  const setButton = (key, label, phase) => {
+    const node = peEl(key), wait = phase ? peWait(phase) : 0;
+    node.dataset.t = label;
+    node.textContent = tt(label) + (!x.busy && wait > 0 ? ' (' + wait + ')' : '');
+    node.disabled = x.busy || wait > 0;
+  };
+  peEl('hint').textContent = tt(x.oldRequired ? 'change_verified_hint' : 'change_unverified_hint');
+  peEl('form').setAttribute('aria-busy',String(x.busy));
+  peEl('email').readOnly = started || x.busy;
+  peEl('old-group').hidden = !x.oldRequired || !x.sent.old;
+  peEl('new-group').hidden = !x.sent.new;
+  peEl('old').disabled = !x.oldRequired || !x.sent.old || x.busy;
+  peEl('new').disabled = !x.sent.new || x.busy;
+  peEl('new-send').hidden = !x.oldRequired || !x.sent.old || x.sent.new;
+  peEl('submit').hidden = started && !ready;
+  peEl('close').disabled = peEl('edit').disabled = x.busy;
+  peEl('edit').hidden = !started;
+  setButton('old-resend','link_resend','old');
+  setButton('new-resend','link_resend','new');
+  setButton('new-send','change_send_new','new');
+  setButton('submit',x.busy ? 'link_busy' : ready ? 'change_confirm' : first === 'old' ? 'change_send_old' : 'change_send_new',ready ? null : first);
+  if(peWait('old') || peWait('new')) x.timer = setTimeout(paintProfileEmailChange,1000);
+}
+function toggleProfileEmailChange(){
+  if(!peChange.eligible || peChange.busy || !bridge.isWeb || !bridge.token || bridge.token !== peChange.token) return;
+  const open = !peChange.open;
+  resetProfileEmailChange();
+  peChange.open = open;
+  paintProfileEmailChange();
+  peEl(open ? 'email' : 'row').focus();
+}
+function editProfileEmailChange(){
+  if(peChange.busy) return;
+  const draft = peEl('email').value;
+  resetProfileEmailChange();
+  peChange.open = true;
+  peEl('email').value = draft;
+  paintProfileEmailChange();
+  peEl('email').focus();
+}
+function submitProfileEmailChange(){
+  const x = peChange;
+  const first = x.oldRequired ? 'old' : 'new';
+  if(!x.sent[first]) return sendProfileEmailChange(first);
+  if(x.sent.new) return changeProfileEmailRequest(null);
+}
+function sendProfileEmailChange(phase){
+  const x = peChange;
+  if(!['old','new'].includes(phase) || (phase === 'old' && !x.oldRequired) ||
+      (phase === 'new' && x.oldRequired && !x.sent.old) || peWait(phase)) return;
+  return changeProfileEmailRequest(phase);
+}
+async function changeProfileEmailRequest(phase){
+  const x = peChange;
+  if(!x.open || x.busy || !x.eligible || !bridge.isWeb || !bridge.token || x.token !== bridge.token) return;
+  const address = peEl('email'), status = peEl('status');
+  const email = fnReadingEmail(address.value), code = key => peEl(key).value.trim();
+  if(!email){ status.textContent = tt('link_invalid'); address.focus(); return; }
+  if(email === x.email){ status.textContent = tt('change_unchanged'); address.focus(); return; }
+  if(x.target && x.target !== email){ editProfileEmailChange(); return; }
+  const badOld = x.oldRequired && !/^[0-9]{6}$/.test(code('old'));
+  const badNew = !/^[0-9]{6}$/.test(code('new'));
+  if(!phase && (badOld || badNew)){
+    const missing = badOld ? 'old' : 'new';
+    status.textContent = tt(missing === 'old' ? 'change_old_sent' : 'change_new_sent');
+    peEl(missing).focus(); return;
+  }
+  const token = bridge.token, owner = x.owner, original = x.email, originalRequired = x.oldRequired;
+  const current = () => x.owner === owner && x.token === token && bridge.token === token &&
+      x.email === original && x.oldRequired === originalRequired;
+  const stored = () => { try { return localStorage.getItem('neotaro_token'); } catch { return null; } };
+  const initialStored = stored();
+  if(initialStored && initialStored !== token){ status.textContent = tt('link_unavailable'); return; }
+  const path = '/auth/change-email/' + (phase ? 'start' : 'confirm');
+  const body = phase ? {email,lang,phase} : {email,new_code:code('new'),...(x.oldRequired ? {old_code:code('old')} : {})};
+  x.busy = true; status.textContent = ''; paintProfileEmailChange();
+  let focus = null;
+  try{
+    const data = await profileMailPost(path,body);
+    if(!current()) return;
+    if(stored() !== initialStored){ status.textContent = tt('link_unavailable'); return; }
+    const error = data?.message;
+    if(phase && (data?.success === true || error === 'too_soon')){
+      x.target = address.value = email;
+      x.sent[phase] = true;
+      x.until[phase] = Date.now() + 1000 * (Number(data.resend_after || data.retry_after) || 60);
+      peEl(phase).value = '';
+      status.textContent = tt(phase === 'old' ? 'change_old_sent' : 'change_new_sent');
+      focus = peEl(phase);
+      return;
+    }
+    if(data?.success !== true){
+      const errorPhase = ['old','new'].includes(data?.phase) && (data.phase !== 'old' || x.oldRequired)
+        ? data.phase : phase;
+      const key = ({email_invalid:'link_invalid',email_unchanged:'change_unchanged',email_exists:'link_exists',
+        code_invalid:'link_bad_code',code_attempts:'link_expired',code_not_found:'link_expired',code_expired:'link_expired',
+        too_many_requests:'link_limit',not_eligible:'link_unavailable'})[error] || 'link_retry';
+      if(['link_exists','link_invalid','change_unchanged'].includes(key)){
+        resetProfileEmailChange(); x.open = true; address.value = email; focus = address;
+      }
+      if(errorPhase && (key === 'link_bad_code' || key === 'link_expired')){
+        peEl(errorPhase).value = ''; focus = peEl(errorPhase);
+        if(key === 'link_expired'){ x.until[errorPhase] = 0; focus = peEl(errorPhase+'-resend'); }
+      }
+      if(errorPhase && key === 'link_limit') x.until[errorPhase] = Date.now() + 1000 * (Number(data.retry_after || data.resend_after) || 60);
+      status.textContent = (errorPhase && (key === 'link_bad_code' || key === 'link_expired') ?
+        tt(errorPhase === 'old' ? 'change_old_code' : 'change_new_code') + ': ' : '') + tt(key);
+      return;
+    }
+    if(phase || typeof data.token !== 'string' || !data.token || String(data.user?.id) !== owner ||
+        fnReadingEmail(data.user?.email) !== email){
+      status.textContent = tt('link_unavailable'); return;
+    }
+    // A verified update is for this exact user, never a new account or an account merge.
+    const user = {...(bridge.webUser || {}), ...data.user};
+    try{
+      localStorage.setItem('neotaro_token', data.token);
+      localStorage.setItem('neotaro_user', JSON.stringify(user));
+      if((localStorage.getItem('neo_email') || '').toLowerCase() === original) localStorage.setItem('neo_email',email);
+    }catch{}
+    bridge.token = data.token; bridge.webUser = user;
+    resetProfileEmailChange();
+    Object.assign(x,{email,token:data.token,oldRequired:true,done:true});
+    paintProfileMail(); paintProfileEmailChange();
+    if(S.view === 'settings') peEl('success').focus();
+    else toast(tt('change_done'));
+    void refreshProfileMail(data.token);
+  }finally{
+    if(current()){
+      x.busy = false;
+      if(S.view !== 'settings') resetProfileEmailChange();
+      paintProfileEmailChange();
+      if(focus && S.view === 'settings') focus.focus();
+    }
+  }
+}
+
 function paintProfile(){
   paintProfileMail();
+  paintProfileEmailChange();
   // Часть узлов живёт теперь на экране настроек, поэтому все записи — через безопасный put().
   const put = (id, val) => { const el = document.getElementById(id); if(el) el.textContent = val; };
   const name = S.name || tt('chat_name');
