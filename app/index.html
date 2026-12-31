@@ -11080,6 +11080,39 @@ function fnCheckoutDisplay(plan, ru){
   return tier?.checkout_display?.[ru ? 'ru' : 'en']?.[recurring ? 'recurring' : 'once'] || null;
 }
 
+// A pre-snapshot quote can still be valid during a staggered deployment.
+// Disclose its actual catalog values once; do not invent missing terms or
+// treat an incomplete recurring quote as a non-renewing purchase.
+function fnLegacyRenewalCopy(plan, ru){
+  if(fnCheckoutDisplay(plan, ru)) return {text:'', incomplete:false};
+  const tier = FN.plans?.[plan], catalog = tier?.catalog, price = fnPlanPrice(plan);
+  const recurring = catalog ? fnCatalogRecurring(catalog, price)
+    : !!(tier?.general_decline_terms_version || tier?.renewal_terms_version);
+  if(!recurring) return {text:'', incomplete:false};
+  const trial = plan === 'tripwire' || plan === 'tripwire_save';
+  const pro = trial || plan === 'pro';
+  const renewal = Number(catalog?.amount);
+  const fallback = catalog?.fallback_amount == null ? null : Number(catalog.fallback_amount);
+  if(!catalog || catalog.period !== 'month' || !Number.isInteger(renewal) || renewal <= 0 ||
+      (!pro && plan !== 'plus') || (pro && !Object.prototype.hasOwnProperty.call(catalog,'fallback_amount')) ||
+      (fallback !== null && (!Number.isInteger(fallback) || fallback <= 0 || fallback >= renewal))){
+    return {text:ru ? 'Условия автопродления не загрузились. Обновите страницу.'
+                     : 'Renewal terms could not load. Refresh the page.',incomplete:true};
+  }
+  const planName = pro ? (ru ? 'ПРО' : 'PRO') : (ru ? 'ПЛЮС' : 'PLUS');
+  const intro = trial
+    ? (ru ? (price === 0 ? 'Новым подписчикам — 3 дня ПРО бесплатно.' : 'Новым подписчикам — 3 дня ПРО.')
+          : (price === 0 ? 'New subscribers get 3 days of PRO free.' : 'New subscribers get 3 days of PRO.'))
+    : (ru ? 'Доступ на 30 дн.' : 'Access for 30 days.');
+  const renewalText = ru ? ` Далее автопродление ${planName}: ${fmtNum(renewal)} ₽ каждые 30 дн.`
+                         : ` Then ${planName} auto-renews: ${fmtNum(renewal)} ₽ every 30 days.`;
+  const fallbackText = pro && fallback !== null
+    ? (ru ? ` При отказе банка (нехватка средств или общий отказ) возможна попытка списания за ПЛЮС вместо ПРО: ${fmtNum(fallback)} ₽ за 30 дн.`
+          : ` If the bank declines for insufficient funds or returns a general decline, PLUS may be attempted instead of PRO: ${fmtNum(fallback)} ₽ for 30 days.`)
+    : '';
+  return {text:intro+renewalText+fallbackText+(ru?' Отключение в профиле до списания.':' Cancel in your profile before the charge.'),incomplete:false};
+}
+
 function fnTermsLinks(display, ru, checkbox=true){
   const link = (kind, label) => {
     const url = display.links?.[kind];
@@ -11170,26 +11203,19 @@ function fnPickTier(plan, record = true){
   const fog = document.getElementById('fn-fog');
   fog.querySelectorAll('[data-fn-trial-only]').forEach(node => { node.hidden = !canBind; });
   const trialSummary = document.getElementById('fn-trial-summary');
+  const legacy = fnLegacyRenewalCopy(plan, ru);
   if(trialSummary){
-    const renewal = Number(catalog?.amount);
-    const recurring = display ? !!display.links?.renewal : fnCatalogRecurring(catalog, price);
-    const showTrial = (plan === 'tripwire' || plan === 'tripwire_save') && (!binding || canBind)
-      && recurring && catalog?.period === 'month' && Number.isFinite(renewal) && renewal > 0;
-    if(showTrial){
-      const monthly = fmtNum(renewal) + ' ₽';
-      const intro = binding
-        ? (ru ? 'Первые 3 дня ПРО бесплатно.' : 'First 3 days of PRO free.')
-        : (ru ? 'Новым подписчикам — 3 дня ПРО.' : 'New subscribers get 3 days of PRO.');
-      const monthlyPrice = document.createElement('strong');
-      monthlyPrice.textContent = ru ? `${monthly}/мес.` : `${monthly} per month.`;
-      trialSummary.replaceChildren(intro, document.createElement('br'),
-        ru ? 'Затем автопродление — ' : 'Then auto-renewal at ', monthlyPrice);
-    }else{
-      trialSummary.textContent = '';
+    // Only one visible disclosure per offer, regardless of acquisition source.
+    if(trialSummary.textContent !== legacy.text){
+      const checkbox = document.getElementById('fn-agree');
+      checkbox.checked = false;
+      fnClearConsentHint(checkbox);
+      document.getElementById('fn-agree-copy').innerHTML = fnCheckoutConsentHtml(plan, ru);
     }
-    trialSummary.hidden = !showTrial;
+    trialSummary.textContent = legacy.text;
+    trialSummary.hidden = !legacy.text;
   }
-  submit.disabled = binding && !canBind;
+  submit.disabled = (binding && !canBind) || legacy.incomplete;
   if(canBind){
     submit.innerHTML = (ru ? 'Открыть расклад' : 'Open the reading') +
       ' <span aria-hidden="true">✦</span> <strong class="fn-trial-cta-price">0 ₽</strong>';
@@ -11401,7 +11427,7 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
         ${fnEnergyOption(ru)}
         <form class="fn-form" id="fn-checkout-form" novalidate onsubmit="event.preventDefault(); funnelPay(FN_SELECTED_PLAN)">
           <p id="fn-checkout-terms" class="fn-checkout-terms" hidden></p>
-          ${window.neoCheckoutFromDirect ? '' : '<p id="fn-trial-summary" class="fn-trial-summary" hidden></p>'}
+          <p id="fn-trial-summary" class="fn-trial-summary" hidden></p>
           <div class="fn-email-wrap" id="fn-email-wrap">
             <div class="fn-err-top${errText ? ' is-on' : ''}" id="fn-err" role="status">${esc(errText || '')}</div>
             <label class="fn-lbl" id="fn-email-label" for="fn-email">${esc(ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link')}</label>
@@ -12147,6 +12173,22 @@ async function funnelPay(plan){
   if(!form || price === null) return;
   const binding = price === 0;
   if(binding && !FN.plans?.[plan]?.card_binding) return;
+  const legacyTerms = fnLegacyRenewalCopy(plan, ru);
+  if(legacyTerms.incomplete){
+    document.getElementById('fn-agree').checked = false;
+    fnShowError(legacyTerms.text, false);
+    return;
+  }
+  if(legacyTerms.text){
+    const summary = document.getElementById('fn-trial-summary');
+    if(!summary || !summary.getClientRects().length || summary.closest('[hidden]') ||
+        getComputedStyle(summary).visibility !== 'visible' || summary.textContent !== legacyTerms.text){
+      document.getElementById('fn-agree').checked = false;
+      fnPickTier(plan, false);
+      fnShowError(ru ? 'Проверьте условия и подтвердите выбор ещё раз.' : 'Review the terms and confirm again.', false);
+      return;
+    }
+  }
   const err = document.getElementById('fn-err');
   const input = document.getElementById('fn-email');
   const enteredEmail = input.value.trim();

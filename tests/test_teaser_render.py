@@ -9,22 +9,31 @@ SAMPLE = ('<div class="fn-pos-open"><div class="fn-pos-badge" data-extra="not-on
 LOCK = '<div class="fn-ind">Закрытый тестовый итог</div>'
 OPTIONS = {'success': True, 'spread_id': 123, 'view_key':'test-only', 'energy_cost':0,
            'plans':{'tripwire':{'price':19,'energy':10},'pro':{'price':199,'energy':100}}}
-def checkout_fixture(price, recurring=True, snapshot=True):
+def checkout_fixture(price, recurring=True, snapshot=True, renewal=1990, fallback=990, broken_legacy=False):
     links={'offer':'https://neotaro.ru/soglashenie/2026-12-26.html#p6',
            'privacy':'https://neotaro.ru/politika/2026-12-24.html'}
     if recurring: links['renewal']='https://neotaro.ru/soglashenie/2026-12-26.html#p6-auto'
     def row(plan, price, key):
-        data={'id':key*64, 'text':f'Сегодня: {price} ₽.' + (' После 3 дней: ПРО за 1990 ₽ каждые 30 дн. При отказе ПЛЮС за 990 ₽.' if recurring else ' Эта покупка не подключает автопродление.'),
+        text=f'Сегодня: {price} ₽.'
+        if price == 0:text+=' Привязка счёта по СБП без списания.'
+        text+= ' Новым подписчикам — 3 дн. ПРО.' if plan=='tripwire' else ' Доступ на 30 дн.'
+        if recurring:
+            text+=f' Далее автопродление ПРО: {renewal} ₽ каждые 30 дн.'
+            if fallback:text+=f' При отказе банка (нехватка средств или общий отказ) возможна попытка списания за ПЛЮС вместо ПРО: {fallback} ₽ за 30 дн.'
+            text+=' Отключение в профиле до списания.'
+        else:text+=' Эта покупка не подключает автопродление.'
+        data={'id':key*64, 'text':text,
               'label':('Согласен с офертой, политикой конфиденциальности и условиями автопродления'
                        if recurring else 'Согласен с офертой и политикой конфиденциальности'),
               'button':f'Перейти к оплате · {price} ₽' if price else 'Открыть расклад · 0 ₽',
               'links':links}
         offer={'price':price, 'energy':5, 'web_email_optional':True, 'card_binding':price==0 and recurring,
-               'catalog':{'version':'fixture','period':'month','recurring_available':recurring,'amount':1990,'fallback_amount':990}}
+               'catalog':{'version':'fixture','period':'month','recurring_available':recurring,'amount':renewal,'fallback_amount':fallback}}
+        if broken_legacy and plan=='tripwire':offer['catalog'].pop('fallback_amount')
         if snapshot:
             offer['checkout_display']={'ru':{'recurring' if recurring else 'once':data}}
         return offer
-    return {'tripwire':row('tripwire',price,'a'), 'pro':row('pro',1990,'b')}
+    return {'tripwire':row('tripwire',price,'a'), 'pro':row('pro',renewal,'b')}
 
 
 def screen(chromium, kind, expected, baseline=None, checkout=None, query='', from_direct=False, landing_query=None,
@@ -53,7 +62,7 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
                  'access-control-allow-credentials':'true'}
         if rt.request.method=='OPTIONS':return rt.fulfill(status=204,headers=headers)
         if u.netloc=='api.neotaro.ru' and u.path.endswith('/spreads'):
-            return rt.fulfill(json={'success':True,'spreads':[{'id':k,'name':'На чувства человека' if k=='feelings' else 'Совместимость','cards_count':3 if k=='feelings' else 4,'price':1,'category':'love'} for k in ('feelings','compat')]},headers=headers)
+            return rt.fulfill(json={'success':True,'spreads':[{'id':k,'name':'На чувства человека' if k=='feelings' else 'Совместимость','cards_count':3 if k=='feelings' else 4,'price':1,'category':'love', 'compat_depth_v1':k=='compat'} for k in ('feelings','compat')]},headers=headers)
         if u.netloc=='api.neotaro.ru' and u.path.endswith('/ux/track'):
             logs.extend((rt.request.post_data_json or {}).get('events', []))
             return rt.fulfill(json={'success':True},headers=headers)
@@ -137,25 +146,41 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
                 assert page.locator('#fn-offer-price').is_visible()
                 assert page.locator('#fn-renewal-link').is_visible() is recurring
             summary=page.locator('#fn-trial-summary')
-            if from_direct:
-                assert summary.count()==0
-            elif recurring:
+            assert summary.count()==1  # identical layout for every traffic source
+            if proposed or not recurring:
+                assert not summary.is_visible()
+            elif 'fallback_amount' not in tier['catalog']:
+                assert summary.is_visible() and 'Условия автопродления не загрузились' in summary.inner_text()
+                assert pay.is_disabled()
+                check.check();page.evaluate("funnelPay('tripwire')")
+                assert not orders
+                return
+            else:
                 assert summary.is_visible()
-                assert '3 дня ПРО' in summary.inner_text()
-                assert 'Затем автопродление — 1 990 ₽/мес.' in ' '.join(summary.inner_text().split())
+                assert '3 дня ПРО' in summary.inner_text() and 'автопродление ПРО' in summary.inner_text()
+                assert str(tier['catalog']['amount']) in summary.inner_text().replace(' ','').replace('\xa0','')
+                if tier['catalog']['fallback_amount']:
+                    assert 'нехватка средств или общий отказ' in summary.inner_text()
+                    assert 'ПЛЮС вместо ПРО' in summary.inner_text()
+                    assert str(tier['catalog']['fallback_amount']) in summary.inner_text().replace(' ','').replace('\xa0','')
+                assert 'в профиле до списания' in summary.inner_text()
                 assert ('бесплатно' if price==0 else 'Новым подписчикам') in summary.inner_text()
                 assert not re.search(rf'(?<!\d){price}\s*₽',summary.inner_text())
                 assert summary.evaluate("(el)=>getComputedStyle(el).borderTopWidth==='0px'")
-            else:
-                assert summary.count()==1 and not summary.is_visible()
             pay.click()
             assert not orders and not check.is_checked()
             check.check()
             # A different offer must never inherit the previous checkbox.
             page.evaluate("fnPickTier('pro',false)")
-            assert not check.is_checked() and not summary.is_visible()
+            assert not check.is_checked() and summary.is_visible() is (not proposed and recurring)
             page.evaluate("fnPickTier('tripwire',false)")
             check.check()
+            if not proposed and recurring:
+                # A changed/hidden fallback must never submit stale agreement.
+                page.evaluate("document.getElementById('fn-trial-summary').hidden=true")
+                pay.click()
+                assert not check.is_checked() and not orders and summary.is_visible()
+                check.check()
             if proposed:
                 # A hidden disclosure cannot be represented as a displayed, accepted offer.
                 page.evaluate("document.getElementById('fn-checkout-terms').hidden=true")
@@ -238,6 +263,9 @@ if __name__=='__main__':
         screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),query='?yclid=12345',from_direct=True)
         screen(browser,'feelings','rich',checkout=checkout_fixture(0,snapshot=False))
         screen(browser,'feelings','rich',checkout=checkout_fixture(19,recurring=False,snapshot=False))
+        screen(browser,'feelings','rich',checkout=checkout_fixture(199,renewal=1740,fallback=850))
+        screen(browser,'feelings','rich',checkout=checkout_fixture(199,snapshot=False,renewal=1740,fallback=850))
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False,broken_legacy=True))
         screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),width=320)
         screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),width=1280,mobile=False)
         screen(browser,'feelings','rich',checkout=checkout_fixture(19),width=1280,mobile=False)
@@ -246,4 +274,5 @@ if __name__=='__main__':
                              ('politika/2026-12-24.html','6569068a832a27fbc151020f825819fb91aaa0924bd609aae2a89ac78191975b')]:
             assert hashlib.sha256((ROOT/path).read_bytes()).hexdigest()==digest, 'Archived checkout document changed: '+path
         browser.close()
+
 
