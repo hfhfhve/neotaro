@@ -11130,7 +11130,13 @@ function fnTermsLinks(display, ru, checkbox=true){
   return ru ? 'Согласен с ' + offer + ', ' + privacy + ' и ' + renewal : 'I accept the ' + offer + ', ' + privacy + ' and ' + renewal + '.';
 }
 
-function fnCheckoutWitness(display, ru){
+function fnPaidTrialReview(plan, display){
+  if(plan !== 'tripwire' || !(fnPlanPrice(plan) > 0) || !display?.links?.renewal || typeof display.text !== 'string') return null;
+  const price = display.text.match(/^(?:Сегодня|Today): \d+ ₽\./)?.[0];
+  return price ? {price, message:display.text + '\n\n' + display.label} : null;
+}
+
+function fnCheckoutWitness(display, ru, visibleTerms = display?.text){
   if(!display) return {}; // Staggered deploy or old quote: do not claim a new screen was shown.
   const text = document.getElementById('fn-checkout-terms');
   const label = document.getElementById('fn-agree-copy');
@@ -11139,7 +11145,7 @@ function fnCheckoutWitness(display, ru){
   const visible = el => el && el.isConnected && el.getClientRects().length > 0 &&
     getComputedStyle(el).visibility === 'visible' && !el.closest('[hidden]');
   if(![text, label, checkbox, button].every(visible) || !checkbox.checked ||
-     text.dataset.offerId !== display.id || text.textContent !== display.text ||
+     text.dataset.offerId !== display.id || text.textContent !== visibleTerms ||
      label.textContent !== display.label || button.textContent !== display.button) return null;
   const hrefs = Array.from(label.querySelectorAll('a'), a=>a.href);
   if(!Object.values(display.links).every(url=>hrefs.includes(url))) return null;
@@ -11179,7 +11185,7 @@ function fnPickTier(plan, record = true){
       document.getElementById('fn-agree').checked = false;
       document.getElementById('fn-agree-copy').innerHTML = fnCheckoutConsentHtml(plan, ru);
     }
-    const terms = typeof display?.text === 'string' ? display.text : '';
+    const terms = fnPaidTrialReview(plan, display)?.price || (typeof display?.text === 'string' ? display.text : '');
     const quotedPrice = terms.match(/^(?:Сегодня|Today): \d+ ₽\./)?.[0];
     if(quotedPrice){
       const priceLine = document.createElement('strong');
@@ -12210,13 +12216,16 @@ async function funnelPay(plan){
   if(!FN.id){ fnShowError(tt('err'), false); return; }
   const catalog = FN.plans?.[plan]?.catalog;
   const catalogRecurring = fnCatalogRecurring(catalog, price);
-  const evidence = fnCheckoutWitness(fnCheckoutDisplay(plan, ru), ru);
+  const display = fnCheckoutDisplay(plan, ru);
+  const review = fnPaidTrialReview(plan, display);
+  const evidence = fnCheckoutWitness(display, ru, review?.price);
   if(evidence === null){
     document.getElementById('fn-agree').checked = false;
     fnPickTier(plan, false);
     fnShowError(ru ? 'Проверьте условия и подтвердите выбор ещё раз.' : 'Review the terms and confirm again.', false);
     return;
   }
+  if(review && !window.confirm(review.message)) return;
   if(err){ err.textContent = ''; err.classList.remove('is-on'); }
 
   const id = FN.id;

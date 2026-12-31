@@ -125,6 +125,7 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
             recurring=tier['catalog']['recurring_available']
             proposed=next(iter(tier.get('checkout_display',{}).get('ru',{}).values()),None)
             price=tier['price']
+            review_at_submit=bool(proposed and recurring and price>0)
             offer=page.locator('#fn-fog')
             shown_prices=re.findall(rf'(?<!\d){price}\s*₽',offer.inner_text())
             assert len(shown_prices)==2 and f'{price} ₽' in pay.inner_text(), offer.inner_text()
@@ -137,7 +138,7 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
             assert not check.is_checked()
             if proposed:
                 terms.wait_for(state='visible')
-                assert terms.text_content()==proposed['text']
+                assert terms.text_content()==(f'Сегодня: {price} ₽.' if review_at_submit else proposed['text'])
                 assert terms.locator('.fn-checkout-price').is_visible()
                 assert not page.locator('#fn-offer-price').is_visible()
                 assert set(page.locator('#fn-agree-copy a').evaluate_all('(links)=>links.map(it=>it.href)'))==set(proposed['links'].values())
@@ -187,7 +188,18 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
                 pay.click()
                 assert not check.is_checked() and not orders
                 check.check()
+            if review_at_submit:
+                review_messages=[]
+                def review_payment(dialog, accept):
+                    review_messages.append(dialog.message)
+                    dialog.accept() if accept else dialog.dismiss()
+                page.once('dialog',lambda dialog:review_payment(dialog,False))
+                pay.click()
+                assert not orders
+                page.once('dialog',lambda dialog:review_payment(dialog,True))
             with page.expect_response(lambda r:r.url.endswith('/funnel/checkout')): pay.click()
+            if review_at_submit:
+                assert review_messages==[proposed['text']+'\n\n'+proposed['label']]*2
             assert len(orders)==1 and orders[0]['agree'] is True
             if proposed:
                 assert orders[0]['checkout_snapshot_id']==proposed['id']
