@@ -1926,7 +1926,6 @@ textarea.qz-in{min-height:110px;resize:vertical}
 .qz-next{margin-top:18px;min-height:50px}
 .qz-skip{display:block;margin:12px auto 0;background:none;border:0;color:var(--mist);font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .qz[data-reading-depth] .qz-skip{min-height:44px;padding:4px 16px;margin-top:8px}
-.qz-intro{padding:10px 12px;border:1px solid var(--line-soft);border-radius:8px}
 .qz-phase{margin:0 0 7px;font-size:12px;color:var(--brass-pale);letter-spacing:.03em}
 .qz-card.is-echo{text-align:center;padding:26px 18px 20px;border-radius:16px;border:1px solid rgba(217,174,95,.35);background:radial-gradient(circle at 50% 0%,rgba(217,174,95,.14),rgba(18,24,41,.6) 70%)}
 .qz-echo-mark{font-size:22px;color:var(--brass);margin-bottom:10px}
@@ -14643,9 +14642,6 @@ function qzRender(){
   html += `<div class="qz-top"><span></span>` +
     `<span class="qz-count">${st.type === 'echo' ? '✦' : esc((ru ? 'Вопрос ' : 'Question ') + (pos + 1) + (ru ? ' из ' : ' of ') + count)}</span></div>`;
   html += `<div class="qz-bar"><i style="width:${pct}%"></i></div>`;
-  if(form.readingDepth && pos === 0){
-    html += '<p class="qz-h qz-intro">Дополнительные вопросы можно пропустить. Если доступен бесплатный фрагмент, покажем его перед покупкой. Полный расклад можно купить отдельно.</p>';
-  }
   if(st.chapter) html += `<p class="qz-phase">${esc(st.chapter)}</p>`;
   if(a.q && st.id !== 'q' && (!form.readingDepth || (pos > 0 && pos < 4))){
     html += `<p class="qz-h">${esc(qzR('Ваш вопрос', 'Your question'))}: ${esc(a.q)}</p>`;
