@@ -1958,6 +1958,18 @@ html[data-theme="dawn"] .fn-upsell-t{color:#4A3208}
 #tb-deal.is-wait{opacity:.6}
 
 /* === NEOTARO: квиз (один вопрос на экран) === */
+/* Compact only the public quiz when a short in-app browser would
+   put the first usable answer below its fixed bottom navigation. */
+#v-table.qz-short-form #tb-back{margin-bottom:8px!important}
+#v-table.qz-short-form #tb-preview-head .eyebrow{margin-bottom:4px!important;font-size:10px}
+#v-table.qz-short-form #tb-name{font-size:22px;line-height:1.13}
+#v-table.qz-short-form #tb-desc{font-size:12px;line-height:1.3;margin-top:4px!important}
+#v-table.qz-short-form #tb-ask{margin-top:12px!important}
+#v-table.qz-short-form .qz-top{min-height:20px;margin-bottom:4px}
+#v-table.qz-short-form .qz-bar{margin-bottom:9px}
+#v-table.qz-short-form .qz-phase{margin-bottom:4px}
+@media(max-width:320px){#v-table.qz-short-form textarea.qz-in{height:84px;min-height:84px}}
+
 .qz{max-width:560px;margin:0 auto}
 .qz-top{display:flex;align-items:center;justify-content:space-between;min-height:30px;margin-bottom:8px}
 .qz-count{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--brass-pale)}
@@ -6343,6 +6355,7 @@ function readingNav(spreadType){
 }
 
 function go(view, fromPop, spreadType){
+  document.getElementById('v-table').classList.remove('qz-short-form');
   const prevView = S.view;
   if(prevView === 'settings' && view !== 'settings' && !peChange.busy) resetProfileEmailChange();
   S.view = view;
@@ -7567,6 +7580,56 @@ function fnPublicIntakeMatchesCatalog(spread){
   return !!live && !live.feature && !live.is_premium && live.cards_count === spread.cards &&
     (spread.id !== 'compat' || (live.compat_depth_v1 === true) === spread.compatDepth);
 }
+// Frame once, before the visitor interacts; do not fight scrolling, a keyboard
+// or a restored draft. A hidden/zero-sized container waits for a real viewport.
+function fnFramePublicQuiz(spread, advance){
+  const sc = document.getElementById('scroll'), table = document.getElementById('v-table');
+  const vv = window.visualViewport;
+  const step = QZ.i;
+  let frame = 0, done = false;
+  function stop(){
+    done = true;
+    if(frame) cancelAnimationFrame(frame);
+    window.removeEventListener('resize', schedule);
+    document.removeEventListener('visibilitychange', schedule);
+    window.removeEventListener('pagehide',stop);
+    if(vv) vv.removeEventListener('resize', schedule);
+    ['pointerdown','touchstart','wheel','keydown'].forEach(e=>document.removeEventListener(e,stop,true));
+  }
+  function frameQuestion(){
+    frame = 0;
+    if(done || S.spread !== spread || S.view !== 'table' || QZ.i !== step || (!advance && sc.scrollTop > 1) ||
+       (document.activeElement && document.activeElement.matches('input,textarea,[contenteditable=true]'))){ stop(); return; }
+    const w=vv ? vv.width : window.innerWidth, h=vv ? vv.height : window.innerHeight;
+    if(document.visibilityState === 'hidden' || w <= 0 || h <= 0) return;
+    if(w > 640 || h > 620 || (vv && vv.scale !== 1)){ stop(); return; }
+    const q=table.querySelector('#tb-form .qz-q, #tb-form .qz-echo');
+    const card=q && q.closest('.qz-card');
+    const control=card && card.querySelector('button:not(:disabled),input:not(:disabled),textarea:not(:disabled)');
+    if(!control){ stop(); return; }
+    const edge=sc.getBoundingClientRect();
+    const top=Math.max(edge.top, vv ? vv.offsetTop : 0);
+    const bottom=Math.min(edge.bottom, h + (vv ? vv.offsetTop : 0));
+    // In-app browsers can start at e.g. 0x70 and expand later. Do not frame
+    // until a question and a usable response can physically fit together.
+    if(bottom-top < 110) return;
+    stop();
+    if(control.getBoundingClientRect().bottom + 8 <= bottom && q.getBoundingClientRect().top >= top+8) return;
+    table.classList.add('qz-short-form');
+    // Keep the entire prompt and first response in the unobstructed scroll area.
+    const delta=control.getBoundingClientRect().bottom + 8 - bottom;
+    const room=q.getBoundingClientRect().top - top - 8;
+    if(room < 0) sc.scrollTop += room;
+    else if(delta > 0) sc.scrollTop += Math.min(delta,room);
+  }
+  function schedule(){ if(!done && !frame) frame=requestAnimationFrame(frameQuestion); }
+  window.addEventListener('resize',schedule);
+  document.addEventListener('visibilitychange',schedule);
+  window.addEventListener('pagehide',stop);
+  if(vv) vv.addEventListener('resize',schedule);
+  ['pointerdown','touchstart','wheel','keydown'].forEach(e=>document.addEventListener(e,stop,{capture:true,passive:true}));
+  schedule();
+}
 function pickSpread(id, fromPop = false, energySeed = null, questionOverride = null, allowPublicIntake = false){
   const local = allowPublicIntake && !energySeed ? fnPublicGuestIntake(id) : null;
   const s = S.spreads.find(x => x.id === id) || local;
@@ -7596,6 +7659,10 @@ function pickSpread(id, fromPop = false, energySeed = null, questionOverride = n
   if(id === 'matrix' && !s._matrixFallback) fnSetMatrixDraftHistory(S.spread.matrixDepth);
   if(S.spread.readingDepth) fnSetReadingDraftHistory(true);
   if(S.spread._publicIntake) fnSetPublicIntakeHistory(true);
+  if(S.spread._publicIntake && !fromPop && QZ.i === 0 && !QZ.hist.length && !Object.keys(QZ.a).length){
+    S.spread._framePublicQuiz = true;
+    fnFramePublicQuiz(S.spread, false);
+  }
 }
 function countQ(){
   const v = document.getElementById('tb-q').value;
@@ -10843,6 +10910,7 @@ function fnShowTable(q, picked, matrixPts){
   document.getElementById('tb-cards').textContent = FN.type === 'matrix' ? qzR('По дате рождения', 'By birth date')
     : picked?.length ? picked.length + ' ' + cardsWord(picked.length) : 'NEOTARO';
   document.getElementById('tb-price').textContent = ru ? 'личный расклад' : 'personal reading';
+  document.getElementById('v-table').classList.remove('qz-short-form');
   document.getElementById('tb-ask').style.display = 'none';
   document.getElementById('tb-shuffle').style.display = 'none';
   document.getElementById('tb-result').style.display = 'block';
@@ -10980,6 +11048,7 @@ function stopSpreadRitual(){
 }
 
 async function withSpreadRitual(cardsCount, subjectName, minDuration, request){
+  document.getElementById('v-table').classList.remove('qz-short-form');
   document.getElementById('tb-ask').style.display = 'none';
   document.getElementById('tb-result').style.display = 'none';
   document.getElementById('tb-shuffle').style.display = 'block';
@@ -14983,6 +15052,14 @@ function qzResetViewport(){
   }
 }
 function qzScrollTop(){
+  const vv = window.visualViewport;
+  if(S.spread?._framePublicQuiz && (vv ? vv.width : window.innerWidth) <= 640 &&
+      (vv ? vv.height : window.innerHeight) <= 620){
+    fnFramePublicQuiz(S.spread, true);
+    setTimeout(qzResetViewport,60); setTimeout(qzResetViewport,380);
+    return;
+  }
+  document.getElementById('v-table').classList.remove('qz-short-form');
   const sc = document.getElementById('scroll'), box = document.getElementById('tb-back');
   if(sc && box && sc.getBoundingClientRect){
     const top = box.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 16;
