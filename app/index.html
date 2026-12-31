@@ -4,6 +4,268 @@
   <meta charset="UTF-8">
   <meta name="yandex-verification" content="4829483e1c30ff58" />
   <meta name="theme-color" content="#000000" id="meta-theme-color">
+  <script id="neo-quiz-load-metric">
+/* Early, anonymous quiz-loading telemetry. The write-only public collector is independent of the app API. */
+(function(){
+  try {
+    var hash=location.hash.slice(1), search=new URLSearchParams(location.search);
+    if(new URLSearchParams(hash).has('qa')) return;
+    try{if(window.sessionStorage.getItem('neo_qa_link')) return;}catch(_){}
+    var started=Math.round(performance.timeOrigin || (Date.now()-performance.now()));
+    function uuid(){
+      if(crypto.randomUUID) return crypto.randomUUID();
+      var a=crypto.getRandomValues(new Uint8Array(16));
+      a[6]=(a[6]&15)|64; a[8]=(a[8]&63)|128;
+      var s=Array.from(a,function(x){return x.toString(16).padStart(2,'0');}).join('');
+      return s.slice(0,8)+'-'+s.slice(8,12)+'-'+s.slice(12,16)+'-'+s.slice(16,20)+'-'+s.slice(20);
+    }
+    var nav=uuid(), seq=0, stage='boot', counts=Object.create(null), target='',
+        prefix='neo_qload_v1:', pending=new Map(), storage=null, timer=0, inflight=false,
+        delay=1500, retryAt=0, probeScheduled=false, probeTimer=0, probeUntil=0, ready=false, seen=false, acted=false;
+    try{storage=window.localStorage;}catch(_){}
+    var viewNames=new Set(['home','practices','spreads','table','shop','profile','settings','memory','dream','calendar','astro','syn','matrix','chat','subscription']);
+    var raw=hash || search.get('spread') || search.get('view') || '';
+    try{raw=decodeURIComponent(raw).split(/[?&]/)[0].trim().toLowerCase();}catch(_){raw='';}
+    var entry=(search.has('auth_token')||search.has('paid_spread')||search.has('resume_spread')||search.has('k'))
+       ? 'resume_or_auth' : (raw && !viewNames.has(raw) && /^[a-z0-9_-]{1,60}$/.test(raw) ? 'quiz_link' : 'other');
+    function quizKind(id){
+      switch(String(id||'').toLowerCase().replace(/[-_]/g,'')){
+        case 'feelings':case 'love':case 'chuvstva':return 'feelings';
+        case 'compat':case 'compatibility':case 'sovmestimost':case 'sovmest':case 'lovecompat':case 'para':case 'couple':return 'compat';
+        case 'matrix':return 'matrix';
+        case 'pastpresent':case 'ppf':case 'past':case 'proshloe':return 'past_present';
+        case 'onecard':case 'yesno':case 'danet':return 'yesno';
+        case 'letgo':case 'otpustit':return 'let_go';
+        case 'conflict':case 'conflictresolution':case 'konflikt':return 'conflict';
+        case 'career':case 'careerchange':return 'career';
+        default:return 'other';
+      }
+    }
+    var campaign=search.get('utm_campaign'); if(!/^[1-9][0-9]{0,18}$/.test(campaign||'')) campaign=null;
+    var endpoint='https://hyjdjtxjyirfpaniuloe.supabase.co/functions/v1/quiz-load-events';
+    // This is the project's public anon key, never a service-role or secret key.
+    var anon="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh5amRqdHhqeWlyZnBhbml1bG9lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAyNTAzMzAsImV4cCI6MjA5NTgyNjMzMH0.43ahFZ5YYscn6o8mtoFCVwgoqyT3tiOrc3S50fezndQ";
+    var maxStored=160, ttl=72*3600000;
+    function id(e){return e.nav_id+':'+e.seq;}
+    function stored(e){return prefix+id(e);}
+    function erase(key){
+      pending.delete(key);
+      if(storage)try{storage.removeItem(prefix+key);}catch(_){}
+    }
+    function restore(){
+      if(!storage)return;
+      try{
+        var all=[];
+        for(var i=0;i<storage.length;i++){
+          var key=storage.key(i); if(key && key.indexOf(prefix)===0)all.push(key);
+        }
+        var rows=[], now=Date.now();
+        all.forEach(function(key){
+          try{
+            var row=JSON.parse(storage.getItem(key));
+            if(!row||!row.event||!Number.isFinite(row.saved)||now-row.saved>ttl
+              || row.saved>now+86400000||stored(row.event)!==key){storage.removeItem(key);return;}
+            rows.push(row);
+          }catch(_){try{storage.removeItem(key);}catch(__){}}
+        });
+        rows.sort(function(a,b){return a.saved-b.saved;});
+        while(rows.length>maxStored){erase(id(rows.shift().event));}
+        rows.forEach(function(row){pending.set(id(row.event),row);});
+      }catch(_){}
+    }
+    function persist(e){
+      var row={event:e,saved:Date.now()}, key=id(e);
+      pending.set(key,row);
+      if(storage)try{storage.setItem(stored(e),JSON.stringify(row));}catch(_){}
+      if(pending.size>maxStored){
+        var rows=Array.from(pending.values()).sort(function(a,b){return a.saved-b.saved;});
+        while(rows.length>maxStored){erase(id(rows.shift().event));}
+      }
+    }
+    function schedule(ms){
+      if(timer)return;
+      timer=setTimeout(function(){timer=0;flush();},ms);
+    }
+    async function send(batch,urgent){
+      try{
+        var ctrl=new AbortController(), timeout=setTimeout(function(){ctrl.abort();},8000);
+        try{
+          var r=await fetch(endpoint,{
+            method:'POST',keepalive:true,credentials:'omit',
+            headers:{'Content-Type':'text/plain;charset=UTF-8'},
+            body:JSON.stringify({key:anon,events:batch}),signal:ctrl.signal
+          });
+          if(!r.ok)return false;
+          var ack=await r.json();
+          if(!ack||ack.ok!==true||!Array.isArray(ack.accepted))return false;
+          var expected=new Set(batch.map(id)), accepted=new Set(ack.accepted.filter(function(key){return expected.has(key);}));
+          accepted.forEach(erase);
+          return accepted.size===expected.size;
+        }finally{clearTimeout(timeout);}
+      }catch(_){return false;}
+    }
+    async function flush(){
+      if(inflight||!pending.size)return;
+      if(Date.now()<retryAt){schedule(Math.max(100,retryAt-Date.now()));return;}
+      if(navigator.onLine===false){schedule(30000);return;}
+      inflight=true;
+      var batch=Array.from(pending.values()).sort(function(a,b){
+        return (a.event.nav_id===nav?0:1)-(b.event.nav_id===nav?0:1)||a.saved-b.saved;
+      }).slice(0,16).map(function(row){return row.event;});
+      var ok=await send(batch,false);
+      inflight=false;
+      if(ok){delay=1500;retryAt=0;if(pending.size)schedule(50);}
+      else{retryAt=Date.now()+delay;delay=Math.min(120000,delay*2);schedule(Math.max(100,retryAt-Date.now()));}
+    }
+    var once=new Set(['navigation_start','quiz_targeted','app_ready','catalog_wait','catalog_wait_timeout','quiz_target_not_found','quiz_ready','quiz_visible','quiz_first_input','vpn_hint_shown','vpn_hint_visible']);
+    function emit(name,extra,urgent){
+      try{
+        var n=counts[name]||0, cap=once.has(name)?1:(name==='api_failure'?8:(name==='pagehide'||name==='pageshow'?4:6));
+        if(n>=cap||seq>=64)return;
+        counts[name]=n+1;
+        var e={nav_id:nav,seq:++seq,event_name:name,elapsed_ms:Math.min(86400000,Math.max(0,Math.round(performance.now()))),
+          started_ms:started,stage:stage,entry_kind:entry,visible:document.visibilityState==='visible',
+          viewport_ok:innerWidth>0&&innerHeight>0};
+        if(target)e.quiz_kind=target;
+        if(campaign)e.campaign_id=campaign;
+        if(extra)Object.assign(e,extra);
+        persist(e);
+        // Keep legacy UX as a secondary channel for foreground quiz milestones, with a different event namespace.
+        if(['quiz_ready','quiz_visible','catalog_wait_timeout','vpn_hint_shown'].includes(name) &&
+          typeof window.neoUxRec==='function')try {window.neoUxRec('metric_'+name,'ms='+e.elapsed_ms);}catch(_){}
+        if(urgent){
+          // Do not wait for an in-flight batch on unload; duplicates are safe. The queue stays until acknowledged.
+          if(navigator.onLine!==false){
+            var queued=false;
+            try{if(navigator.sendBeacon)queued=navigator.sendBeacon(endpoint,JSON.stringify({key:anon,events:[e]}));}catch(_){}
+            // Beacon only reports queued: never erase durable events without a server ACK.
+            if(!queued)void send([e],true);
+          }
+          schedule(50);
+        }else if(name==='navigation_start'){void flush();}
+        else schedule(700);
+      }catch(_){}
+    }
+    function markTarget(id){
+      if(!target){target=quizKind(id);if(!ready)stage='target';}
+      else if(target==='other'&&quizKind(id)!=='other')target=quizKind(id);
+      emit('quiz_targeted');
+    }
+    function appReady(){
+      if(stage==='boot')stage='app';
+      emit('app_ready');
+      probe();
+    }
+    function displayed(el,ignoreOpacity){
+      if(!el||!el.isConnected||!el.getClientRects().length)return false;
+      for(var p=el;p&&p.nodeType===1;p=p.parentElement){
+        if(p.hidden||p.getAttribute('aria-hidden')==='true')return false;
+        var css=getComputedStyle(p);if(css.display==='none'||css.visibility==='hidden'||css.visibility==='collapse'||(!ignoreOpacity&&Number(css.opacity)<0.05))return false;
+      }
+      return true;
+    }
+    function activeQuestion(){
+      if(!target||document.getElementById('gate-boot')&&displayed(document.getElementById('gate-boot'))||
+        document.getElementById('gate-down')&&displayed(document.getElementById('gate-down'))) return null;
+      var q=document.querySelector('#v-table.is-on #tb-form .qz-card:not(.is-echo) .qz-q');
+      if(!q||!q.textContent.trim()||!displayed(q,true))return null;
+      var card=q.closest('.qz-card');
+      var control=card&&Array.from(card.querySelectorAll('button:not(:disabled),input:not(:disabled):not([type=hidden]),textarea:not(:disabled)')).some(function(el){return displayed(el,true);});
+      return control?q:null;
+    }
+    function inViewport(q){
+      if(document.visibilityState!=='visible'||innerWidth<=0||innerHeight<=0||!displayed(q))return false;
+      var r=q.getBoundingClientRect(), l=Math.max(0,r.left),t=Math.max(0,r.top),rr=Math.min(innerWidth,r.right),b=Math.min(innerHeight,r.bottom);
+      if(rr-l<1||b-t<1)return false;
+      var el=document.elementFromPoint((l+rr)/2,(t+b)/2);
+      return !!el&&(el===q||q.contains(el));
+    }
+    function probeVpn(){
+      try{
+        if(!counts.vpn_hint_shown||counts.vpn_hint_visible||document.visibilityState!=='visible')return;
+        requestAnimationFrame(function(){
+          try{var hint=document.getElementById('boot-vpn-hint');if(hint&&inViewport(hint))emit('vpn_hint_visible');}catch(_){}
+        });
+      }catch(_){}
+    }
+    function probe(){
+      probeVpn();
+      if(seen||!target)return;
+      // go()/qzRender() trigger entrance animations. Probe again after paint,
+      // including when the initial synchronous check sees no visible question.
+      probeUntil=performance.now()+1600;
+      probeCycle();
+    }
+    function probeCycle(){
+      try{
+        if(seen||!target)return;
+        var q=activeQuestion();
+        if(q&&!ready){ready=true;stage='ready';emit('quiz_ready');}
+        if(!probeScheduled&&document.visibilityState==='visible'){
+          probeScheduled=true;
+          requestAnimationFrame(function(){
+            requestAnimationFrame(function(){
+              probeScheduled=false;
+              try{
+                var p=activeQuestion();
+                if(p&&!ready){ready=true;stage='ready';emit('quiz_ready');}
+                if(!seen&&p&&inViewport(p)){seen=true;stage='visible';emit('quiz_visible');clearTimeout(probeTimer);probeTimer=0;}
+              }catch(_){}
+            });
+          });
+        }
+        if(!seen&&!probeTimer&&performance.now()<probeUntil){
+          probeTimer=setTimeout(function(){probeTimer=0;probeCycle();},150);
+        }
+      }catch(_){}
+    }
+    function firstInput(ev){
+      try{
+        if(acted||!ev.isTrusted||!ev.target.closest||!ev.target.closest('#v-table.is-on #tb-form .qz')||
+           !ev.target.closest('button,input,textarea,select'))return;
+        var q=activeQuestion();
+        if(!q)return;
+        probe();
+        if(!seen&&inViewport(q)){seen=true;stage='visible';emit('quiz_visible');}
+        acted=true;stage='engaged';emit('quiz_first_input');
+      }catch(_){}
+    }
+    function failure(endpointText,kind,attempt,requestMs,terminal){
+      try{
+        var path=String(endpointText||'').split('?')[0];
+        var group=path==='/spreads'?'spreads':path==='/get-user'?'get_user':path==='/funnel/spread'?'funnel_spread':
+          path==='/funnel/checkout'?'checkout':'other';
+        emit('api_failure',{endpoint_group:group,failure_kind:kind,attempt:Math.max(1,Math.min(3,attempt|0)),
+          request_ms:Math.max(0,Math.min(86400000,Math.round(requestMs))),terminal:!!terminal});
+      }catch(_){}
+    }
+    window.neoQuizMetric={
+      target:markTarget,appReady:appReady,probe:probe,
+      catalogWait:function(){emit('catalog_wait');},
+      catalogTimeout:function(){emit('catalog_wait_timeout');},
+      targetMissing:function(){emit('quiz_target_not_found');},
+      vpn:function(){emit('vpn_hint_shown');probeVpn();},
+      down:function(){emit('app_down');},failure:failure
+    };
+    document.addEventListener('visibilitychange',function(){
+      emit(document.visibilityState==='visible'?'visibility_visible':'visibility_hidden',null,document.visibilityState!=='visible');
+      if(document.visibilityState==='visible'){retryAt=0;restore();void flush();probe();}
+    });
+    window.addEventListener('pagehide',function(e){emit('pagehide',{persisted:!!e.persisted},true);});
+    window.addEventListener('pageshow',function(e){
+      if(e.persisted){emit('pageshow',{persisted:true});retryAt=0;restore();void flush();probe();}
+    });
+    window.addEventListener('online',function(){retryAt=0;restore();void flush();});
+    window.addEventListener('resize',probe,{passive:true});
+    document.addEventListener('scroll',probe,{capture:true,passive:true});
+    document.addEventListener('click',firstInput,true);
+    document.addEventListener('input',firstInput,true);
+    restore();emit('navigation_start');
+    if(entry==='quiz_link')markTarget(raw);
+    document.addEventListener('DOMContentLoaded',probe,{once:true});
+  }catch(_){}
+})();
+</script>
   <script src="/assets/checkout-source.js?v=2"></script>
   <script>
   /* Тестовый режим изолирует данные вкладки до инициализации кабинета и счётчиков. */
@@ -2653,7 +2915,7 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
   });
   const reveal = () => {
     if(isHidden()) stop();
-    else hint.hidden = false;
+    else { hint.hidden = false; window.neoQuizMetric?.vpn(); }
   };
   if(isHidden()) return;
   observer.observe(gate, {attributes:true, attributeFilter:['class','hidden']});
@@ -4777,6 +5039,7 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
       if(!res.ok && res.status >= 500){
         const rawText = await res.text().catch(() => '');
         const httpErr = new Error(`API HTTP ${res.status} on ${endpoint}`);
+        httpErr.neoMetricKind = 'http_5xx';
         if(window.Sentry && attempt === maxAttempts - 1){
           Sentry.captureException(httpErr, {
             tags: { endpoint, http_status: res.status, attempt: attempt + 1 },
@@ -4795,6 +5058,7 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
       clearTimeout(timer);
       const isTimeout = e && e.name === 'AbortError';
       const elapsed = Date.now() - t0;
+      window.neoQuizMetric?.failure(endpoint,isTimeout?'timeout':(e?.neoMetricKind==='http_5xx'?'http_5xx':'network'),attempt+1,elapsed,attempt===maxAttempts-1);
 
       if(window.Sentry && attempt === maxAttempts - 1){
         const reportErr = isTimeout
@@ -5035,6 +5299,8 @@ function bounceToAuth(){
 function showGate(which){
   ['boot','down'].forEach(g => document.getElementById('gate-' + g).classList.toggle('hidden', which !== g));
   document.getElementById('shell').style.display = which ? 'none' : 'flex';
+  if(!which) window.neoQuizMetric?.appReady();
+  else if(which === 'down') window.neoQuizMetric?.down();
 }
 
 /* ---------- ХРОНИКА: долговременная память оракула ---------- */
@@ -5883,6 +6149,7 @@ function go(view, fromPop, spreadType){
   }
   if(window.neoHit) neoHit('/app/#' + view, { title: 'app: ' + view }); /* neotaro-goal */
   if(LOADERS[view]) LOADERS[view]();
+  window.neoQuizMetric?.probe();
   bridge.haptic();
 }
 
@@ -6993,6 +7260,7 @@ async function renderSpreads(){
 function pickSpread(id, fromPop = false, energySeed = null, questionOverride = null){
   const s = S.spreads.find(x => x.id === id);
   if(!s) return;
+  window.neoQuizMetric?.target(id);
   S.spread = { id, cards: s.cards_count, price: s.price, name: s.name, question: '', picked: [], energyOnly: !!energySeed,
     compatDepth: fnUseCompatDepth(s, energySeed), matrixDepth: fnUseMatrixDepth(s, energySeed),
     readingDepth: fnUsesReadingDepth(s, energySeed) };
@@ -12961,13 +13229,19 @@ function fnDeepLink(raw){
   }
   if(document.getElementById('v-' + hsh)) return false;
   const want = SPREAD_ALIASES[hsh] || hsh;
+  window.neoQuizMetric?.target(want);
   const norm = x => String(x).toLowerCase().replace(/[-_]/g, '');
   try{ history.replaceState({ v: 'spreads' }, '', '#spreads'); }catch(e){}
   go('spreads', true);
   (async () => {
+    if(!(S.spreads && S.spreads.length)) window.neoQuizMetric?.catalogWait();
     for(let i = 0; i < 60 && !(S.spreads && S.spreads.length); i++) await new Promise(r => setTimeout(r, 150));
     const s = (S.spreads || []).find(x => x.id === want || norm(x.id) === norm(want));
-    if(!s) return;
+    if(!s){
+      if(!(S.spreads && S.spreads.length)) window.neoQuizMetric?.catalogTimeout();
+      else window.neoQuizMetric?.targetMissing();
+      return;
+    }
     const feat = s.feature || (s.is_premium ? 'spread.premium' : null);
     if(feat && !featOk(feat)) return goPlans(feat);
     pickSpread(s.id);
@@ -14234,6 +14508,8 @@ function qzRender(){
   }
   html += `</div></div>`;
   box.innerHTML = html;
+  window.neoQuizMetric?.target(S.spread?.id);
+  window.neoQuizMetric?.probe();
 
   const inp = document.getElementById('qz-in');
   if(inp && st.type !== 'ask' && !('ontouchstart' in window)){ setTimeout(() => { try{ inp.focus(); }catch(e){} }, 60); }
@@ -15638,6 +15914,7 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
     if (gd) gd.classList.remove('hidden');
     startAutoRecoveryLoop();
     if (typeof window.neoUxRec === 'function') window.neoUxRec('server_down_shown', '');
+    window.neoQuizMetric?.down();
   }
 
   function hideOutageScreen() {

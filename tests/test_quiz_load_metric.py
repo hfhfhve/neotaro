@@ -1,0 +1,159 @@
+"""Offline browser tests for real /app/ deep-link quiz load telemetry.
+Run: python tests/test_quiz_load_metric.py
+All requests, including telemetry and checkout, are intercepted; no production writes.
+"""
+from pathlib import Path
+from urllib.parse import urlparse
+import time, os, json, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = {'success': True, 'spreads': [
+    {'id': 'feelings', 'name': 'На чувства человека', 'cards_count': 3,
+     'price': 1, 'category': 'love'}
+]}
+ASSETS = {'/data.js', '/tarot-cards.js', '/app/vendor/dompurify-3.5.1.min.js',
+          '/assets/checkout-source.js'}
+
+class Fixture:
+    def __init__(self, browser, *, stall=False, token=False, hidden=False):
+        self.events = []
+        self.requests = []
+        self.stall = stall
+        self.reject = False
+        self.site = self.make_http_server(False)
+        self.collector = self.make_http_server(True)
+        self.base = f'http://127.0.0.1:{self.site.server_port}'
+        self.endpoint = f'http://127.0.0.1:{self.collector.server_port}/quiz-load-events'
+        self.context = browser.new_context(viewport={'width':390,'height':844},
+                                           locale='ru-RU',service_workers='block',has_touch=True,is_mobile=True)
+        self.page = self.context.new_page()
+        if token:
+            self.page.add_init_script("localStorage.setItem('neotaro_token','fixture-only')")
+        if hidden:
+            self.page.add_init_script("""
+              window.__fakeHidden=true;
+              Object.defineProperty(document,'visibilityState',{get:()=>window.__fakeHidden?'hidden':'visible'});
+            """)
+        self.page.route('https://**/*', self.route)
+    def make_http_server(self, collector):
+        fixture=self
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *args): pass
+            def answer(self, code, body=b'', mime='text/html'):
+                self.send_response(code)
+                self.send_header('Content-Type',mime)
+                self.send_header('Content-Length',str(len(body)))
+                if collector:
+                    self.send_header('Access-Control-Allow-Origin',fixture.base)
+                    self.send_header('Access-Control-Allow-Methods','POST,OPTIONS')
+                    self.send_header('Access-Control-Allow-Headers','content-type')
+                self.end_headers()
+                if body:
+                    try:self.wfile.write(body)
+                    except (BrokenPipeError,ConnectionResetError):pass
+            def do_OPTIONS(self): self.answer(204)
+            def do_GET(self):
+                path=urlparse(self.path).path
+                if path=='/app/':
+                    src=(ROOT/'app/index.html').read_text()
+                    src=src.replace('https://hyjdjtxjyirfpaniuloe.supabase.co/functions/v1/quiz-load-events',fixture.endpoint)
+                    return self.answer(200,src.encode(),'text/html; charset=utf-8')
+                if path in ASSETS:return self.answer(200,(ROOT/path[1:]).read_bytes(),'application/javascript')
+                if path=='/left':return self.answer(200,b'<p>left</p>')
+                return self.answer(204)
+            def do_POST(self):
+                if not collector:return self.answer(404)
+                data=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+                ev=data['events'];fixture.requests.extend(ev)
+                if fixture.reject:return self.answer(503,b'{"ok":false}','application/json')
+                fixture.events.extend(ev)
+                return self.answer(200,json.dumps({'ok':True,'accepted':[f"{e['nav_id']}:{e['seq']}" for e in ev]}).encode(),'application/json')
+        srv=ThreadingHTTPServer(('127.0.0.1',0),H)
+        threading.Thread(target=srv.serve_forever,daemon=True).start()
+        return srv
+    def route(self, r):
+        u=urlparse(r.request.url)
+        headers={'access-control-allow-origin':self.base,'access-control-allow-methods':'GET,POST,OPTIONS',
+                 'access-control-allow-headers':r.request.headers.get('access-control-request-headers','*')}
+        if r.request.method=='OPTIONS':
+            return r.fulfill(status=204, headers=headers)
+        if u.netloc=='api.neotaro.ru' and (u.path.endswith('/spreads') or u.path.endswith('/get-user')):
+            if self.stall:
+                # Leave the intercepted request pending. Real page timers continue.
+                return
+            return r.fulfill(json=DATA,headers=headers)
+        if r.request.resource_type=='script':
+            return r.abort()
+        if u.netloc=='api.neotaro.ru':
+            return r.fulfill(json={},headers=headers)
+        return r.fulfill(status=204)
+    def open(self):
+        self.page.goto(self.base+'/app/?utm_campaign=717789732#feelings',wait_until='domcontentloaded',timeout=20000)
+    def wait(self, name, timeout=12000):
+        end=time.monotonic()+timeout/1000
+        while time.monotonic()<end:
+            items=[e for e in self.events if e['event_name']==name]
+            if items:return items[0]
+            self.page.wait_for_timeout(100)
+        raise AssertionError(f'missing {name}; got {[e["event_name"] for e in self.events]}')
+    def names(self): return {e['event_name'] for e in self.events}
+    def close(self):
+        self.context.close()
+        self.site.shutdown();self.collector.shutdown()
+        self.site.server_close();self.collector.server_close()
+
+def run():
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--disable-gpu'])
+        # Real deep link, actual rendered question, no app behavior changed.
+        f=Fixture(browser);f.open()
+        start=f.wait('navigation_start'); target=f.wait('quiz_targeted')
+        ready=f.wait('quiz_ready'); visible=f.wait('quiz_visible')
+        assert start['nav_id']==target['nav_id']==ready['nav_id']==visible['nav_id']
+        assert start['entry_kind']=='quiz_link' and target['quiz_kind']=='feelings'
+        assert start['campaign_id']=='717789732'
+        assert ready['elapsed_ms']<=visible['elapsed_ms'] and visible['visible']
+        assert f.page.locator('#v-table.is-on #tb-form .qz-q').is_visible()
+        f.close()
+
+        # Leave while the catalog API is still pending. No false quiz visibility.
+        f=Fixture(browser,stall=True);f.open();f.wait('catalog_wait')
+        f.page.wait_for_timeout(6000)
+        f.page.goto(f.base+'/left',wait_until='domcontentloaded');hide=f.wait('pagehide')
+        assert hide['stage']=='target' and hide['persisted'] is False
+        assert 'quiz_visible' not in f.names()
+        f.close()
+
+        # Existing 9s silent catalog wait cutoff is now directly observable.
+        f=Fixture(browser,stall=True);f.open();fail=f.wait('catalog_wait_timeout',15000)
+        assert fail['stage']=='target' and fail['elapsed_ms']>=8500
+        assert 'quiz_visible' not in f.names();f.close()
+
+        # Authenticated boot gate is intentionally stalled, so VPN hint actually appears.
+        f=Fixture(browser,stall=True,token=True);f.open()
+        shown=f.wait('vpn_hint_shown',12000)
+        assert shown['elapsed_ms']>=6200 and f.page.locator('#boot-vpn-hint').is_visible()
+        f.wait('vpn_hint_visible');assert 'quiz_visible' not in f.names();f.close()
+
+        # DOM readiness is separate from foreground viewport visibility.
+        f=Fixture(browser,hidden=True);f.open();f.wait('quiz_ready')
+        f.page.wait_for_timeout(1200);assert 'quiz_visible' not in f.names()
+        f.page.evaluate("window.__fakeHidden=false; document.dispatchEvent(new Event('visibilitychange'))")
+        assert f.wait('quiz_visible')['visible'];f.close()
+
+        # The collector rejects writes; queued events survive a new navigation and are sent with original ID.
+        f=Fixture(browser);f.reject=True;f.open()
+        f.page.wait_for_timeout(2300)
+        prior=next(e['nav_id'] for e in f.requests if e['event_name']=='navigation_start')
+        assert f.page.evaluate("Object.keys(localStorage).some(k=>k.startsWith('neo_qload_v1:'))")
+        f.reject=False;f.page.goto(f.base+'/left');f.open()
+        end=time.monotonic()+12
+        while time.monotonic()<end and not any(e['nav_id']==prior and e['event_name']=='navigation_start' for e in f.events):
+            f.page.wait_for_timeout(100)
+        assert any(e['nav_id']==prior and e['event_name']=='navigation_start' for e in f.events)
+        f.close();browser.close()
+    print('quiz-load browser tests passed (6 scenarios)')
+
+if __name__=='__main__': run()
