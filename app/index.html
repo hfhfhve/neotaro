@@ -796,7 +796,7 @@ html[data-theme="dawn"] .daily-next-mid strong{color:#4A3208}
 
 
   </style>
-  <script src="/data.js?v=6"></script>
+  <link rel="preload" as="script" href="/data.js?v=6">
 
   <script>
     /* ==================================================================
@@ -16460,5 +16460,31 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
 })();
 </script>
 <!-- ==================== /NEOTARO SMART OUTAGE GUARD ==================== -->
+<!-- The preload above starts the same request at its old location. Only
+     two self-contained Russian guest entries may start before this optional
+     dictionary arrives. Everything else still loads it before DOMContentLoaded. -->
+<script>
+(function(){
+  var src = '/data.js?v=6';
+  var localQuiz = false;
+  try {
+    var p = new URLSearchParams(location.search);
+    var target = location.hash.slice(1) || p.get('spread') || p.get('view');
+    localQuiz = (target === 'feelings' || target === 'compat') &&
+      guestLang() === 'ru' && publicCatalogGroup('/spreads?lang=ru','GET') === 'spreads' &&
+      !!fnPublicGuestIntake(target);
+  } catch(e) { /* Unknown entry: preserve the normal startup order. */ }
+  if(localQuiz){
+    var script = document.createElement('script');
+    script.async = true;
+    script.src = src;
+    script.onload = function(){ if(S.birth) paintZodiac(); };
+    document.head.appendChild(script);
+  } else {
+    // Fixed same-origin URL, called synchronously by the HTML parser.
+    document.write('<scr' + 'ipt src="/data.js?v=6"></scr' + 'ipt>');
+  }
+})();
+</script>
 </body>
 </html>
