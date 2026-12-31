@@ -6838,11 +6838,14 @@ async function boot(){
     var _gh = (location.hash || '').replace('#','');
     const reopenMatrixDraft = _gh === 'table' && fnCanRestoreMatrixDraft();
     const reopenReadingDraft = _gh === 'table' && fnReadingDraftToReopen();
+    const reopenPublicDraft = _gh === 'table' && fnPublicIntakeDraftToReopen();
     if(_gh === 'subscription'){
       requireAuth({ action: 'subscription' });
       return;
     } else if(reopenMatrixDraft){
       go('matrix', true);
+    } else if(reopenPublicDraft || (reopenReadingDraft && fnPublicGuestIntake(reopenReadingDraft))){
+      pickSpread(reopenPublicDraft || reopenReadingDraft, true, null, null, true);
     } else if(reopenReadingDraft){
       go('spreads', true);
       renderSpreads().then(() => {
@@ -6858,7 +6861,9 @@ async function boot(){
     renderShopPlans().then(() => { if(S.view === 'spreads') renderSpreads(); }).catch(() => {});
     renderSpreads();
     showYnReading();
-    if(!reopenMatrixDraft && !reopenReadingDraft) funnelResume();
+    // The local deep link enters #table synchronously. Resuming an unrelated
+    // old non-pending reading would replace the new questionnaire.
+    if(!reopenMatrixDraft && !reopenReadingDraft && !reopenPublicDraft && !S.spread?._publicIntake) funnelResume();
     return;
   }
 
@@ -7242,9 +7247,14 @@ function cardsWord(n){
 }
 
 let fnGuestCatalogPending = null;
+let fnGuestCatalogSnapshot = null;
 function fnGuestCatalog(){
   if(!fnGuestCatalogPending){
     fnGuestCatalogPending = api('/spreads?lang=ru','GET',{},true)
+      .then(data => {
+        if(data?.success && Array.isArray(data.spreads)) fnGuestCatalogSnapshot = data.spreads;
+        return data;
+      })
       .finally(() => { fnGuestCatalogPending = null; });
   }
   return fnGuestCatalogPending;
@@ -7287,13 +7297,53 @@ async function renderSpreads(){
     : '';
   box.innerHTML = resume + pendingQHtml() + html;
 }
-function pickSpread(id, fromPop = false, energySeed = null, questionOverride = null){
-  const s = S.spreads.find(x => x.id === id);
+// Only public, free-to-open guest questionnaires. No prices, entitlements,
+// access tokens or payment data are cached here; the server quotes the result.
+const FN_PUBLIC_GUEST_INTAKE = Object.freeze({
+  feelings: Object.freeze({id:'feelings',name:'На чувства человека',description:'Что он думает и чувствует',cards_count:3}),
+  compat: Object.freeze({id:'compat',name:'Совместимость пары',description:'Карты Таро, знаки зодиака и числа дат рождения: подходите ли вы друг другу и что ждёт вашу пару',cards_count:4,compat_depth_v1:true})
+});
+function fnPublicGuestIntake(id){
+  if(NEO_QA || !isGuest() || !FN_RU() || S.spreads.length || fnGuestCatalogSnapshot !== null ||
+      !Object.prototype.hasOwnProperty.call(FN_PUBLIC_GUEST_INTAKE,id)) return null;
+  const p = new URLSearchParams(location.search);
+  if(['paid_spread','resume_spread','use_energy','card_binding','k'].some(k=>p.has(k)) || fnPendingCheckouts().length) return null;
+  return FN_PUBLIC_GUEST_INTAKE[id];
+}
+function fnPublicIntakeDraftToReopen(){
+  const state = history.state, id = state?.tableType;
+  const s = state?.v === 'table' && state.publicGuestIntake === true && fnPublicGuestIntake(id);
+  if(!s) return '';
+  const shape = {id, compatDepth:fnUseCompatDepth(s,null), readingDepth:fnUsesReadingDepth(s,null)};
+  const form = fnFormFor(shape), d = fnDraftLoad(id,shape);
+  return form && d.v === (form.ver || 2) && Number.isInteger(d.i) && d.i >= 0 && d.i < form.steps.length &&
+    d.a && typeof d.a === 'object' && !Array.isArray(d.a) ? id : '';
+}
+function fnSetPublicIntakeHistory(active){
+  try{
+    const state = history.state;
+    if(state?.v !== 'table') return;
+    if(!active && !state.publicGuestIntake) return;
+    const next = {...state};
+    if(active) next.publicGuestIntake = true;
+    else delete next.publicGuestIntake;
+    history.replaceState(next,'',location.href);
+  }catch(e){}
+}
+function fnPublicIntakeMatchesCatalog(spread){
+  if(!spread?._publicIntake || fnGuestCatalogSnapshot === null) return true;
+  const live = fnGuestCatalogSnapshot.find(x=>x.id === spread.id);
+  return !!live && !live.feature && !live.is_premium && live.cards_count === spread.cards &&
+    (spread.id !== 'compat' || (live.compat_depth_v1 === true) === spread.compatDepth);
+}
+function pickSpread(id, fromPop = false, energySeed = null, questionOverride = null, allowPublicIntake = false){
+  const local = allowPublicIntake && !energySeed ? fnPublicGuestIntake(id) : null;
+  const s = S.spreads.find(x => x.id === id) || local;
   if(!s) return;
   window.neoQuizMetric?.target(id);
   S.spread = { id, cards: s.cards_count, price: s.price, name: s.name, question: '', picked: [], energyOnly: !!energySeed,
     compatDepth: fnUseCompatDepth(s, energySeed), matrixDepth: fnUseMatrixDepth(s, energySeed),
-    readingDepth: fnUsesReadingDepth(s, energySeed) };
+    readingDepth: fnUsesReadingDepth(s, energySeed), _publicIntake:s === local };
   document.getElementById('tb-name').textContent = s.name;
   document.getElementById('tb-desc').textContent = s.description || '';
   document.getElementById('tb-cards').textContent = id === 'matrix' ? qzR('По дате рождения', 'By birth date') : s.cards_count + ' ' + cardsWord(s.cards_count);
@@ -7314,6 +7364,7 @@ function pickSpread(id, fromPop = false, energySeed = null, questionOverride = n
   go('table', fromPop, id);
   if(id === 'matrix' && !s._matrixFallback) fnSetMatrixDraftHistory(S.spread.matrixDepth);
   if(S.spread.readingDepth) fnSetReadingDraftHistory(true);
+  if(S.spread._publicIntake) fnSetPublicIntakeHistory(true);
 }
 function countQ(){
   const v = document.getElementById('tb-q').value;
@@ -10731,6 +10782,21 @@ async function funnelDeal(q, extra){
   // The home/oracle shortcuts and retry also enter here instead of dealSpread().
   if(fnCanStartWithEnergy()) return fnDealWithEnergy(q, extra);
   if(S.spread?.energyOnly) return toast(tt('no_energy'));
+  // If the live catalogue has already arrived, do not submit an obsolete
+  // public seed. The draft stays intact; the actual offer remains server-only.
+  if(!fnPublicIntakeMatchesCatalog(S.spread)) return toast('Расклад обновился. Ответы сохранены. Откройте его снова из списка раскладов.');
+  // Do not POST from a static seed until the server has confirmed the
+  // public descriptor. This only waits after the last answer; retry is manual.
+  const sourceSpread = S.spread;
+  if(sourceSpread?._publicIntake && fnGuestCatalogSnapshot === null){
+    let timer;
+    try{
+      await Promise.race([fnGuestCatalog(), new Promise(resolve=>{ timer=setTimeout(resolve,5000); })]);
+    }finally{clearTimeout(timer);}
+    if(S.spread !== sourceSpread || S.view !== 'table') return;
+    if(fnGuestCatalogSnapshot === null) return toast('Нет связи с сервером. Ответы сохранены. Попробуйте ещё раз.');
+    if(!fnPublicIntakeMatchesCatalog(sourceSpread)) return toast('Расклад обновился. Ответы сохранены. Откройте его снова из списка раскладов.');
+  }
   const startedInAccount = !isGuest() && !NEO_QA;
   const shown = (extra && extra.display) || q;
   const picked = (S.spread && S.spread.picked && S.spread.picked.length === (S.spread.cards || 1))
@@ -10781,6 +10847,10 @@ async function funnelDeal(q, extra){
   FN.matrixPts = (data && data.matrix_points) || (isMx && QZ && QZ.a && QZ.a.birth ? calcGuestMatrixPoints(QZ.a.birth) : null);
   fnShowTable(shown, picked, FN.matrixPts);
   const out = document.getElementById('tb-reading');
+  if(data && (data.success || data.message === 'limit' || data.message === 'need_plan') && S.spread._publicIntake){
+    S.spread._publicIntake = false;
+    fnSetPublicIntakeHistory(false);
+  }
   if(data && data.success){
     if(extra) fnDraftClear(S.spread.id);
     if(isMx) fnSetMatrixDraftHistory(false);
@@ -13260,6 +13330,11 @@ function fnDeepLink(raw){
   if(document.getElementById('v-' + hsh)) return false;
   const want = SPREAD_ALIASES[hsh] || hsh;
   window.neoQuizMetric?.target(want);
+  if(fnPublicGuestIntake(want)){
+    try{ history.replaceState({v:'spreads'}, '', '#spreads'); }catch(e){}
+    pickSpread(want, false, null, null, true);
+    return true;
+  }
   const norm = x => String(x).toLowerCase().replace(/[-_]/g, '');
   try{ history.replaceState({ v: 'spreads' }, '', '#spreads'); }catch(e){}
   go('spreads', true);
@@ -15752,8 +15827,9 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
   function hookAll() {
     wrapFn('go', function(v) { rec('view', v); });
 
-    wrapFn('pickSpread', function(id) {
-      if (S.spreads.some(spread => spread.id === id)) rec('quiz_open', id);
+    wrapFn('pickSpread', function(id, fromPop, energySeed, questionOverride, allowPublicIntake) {
+      if (S.spreads.some(spread => spread.id === id) ||
+          (allowPublicIntake && !energySeed && fnPublicGuestIntake(id))) rec('quiz_open', id);
     });
 
     wrapFn('qzPick', function(k) {
@@ -15934,7 +16010,15 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
     }
   }
 
-  function showOutageScreen() {
+  function showOutageScreen(networkOnly) {
+    // Network inference from background requests must not block a local
+    // public guest intake. Explicit maintenance, account and payment screens
+    // continue through the existing outage path.
+    if(networkOnly && isGuest() && S.view === 'table' && S.spread?._publicIntake &&
+        !document.getElementById('fn-fog') &&
+        (document.getElementById('tb-ask').style.display !== 'none' ||
+         document.getElementById('tb-shuffle').style.display !== 'none' ||
+         !!document.querySelector('#tb-reading .fn-retry-box'))) return;
     if (isDownShown) return;
     isDownShown = true;
     /* Оставляем #shell видимым или полупрозрачным подложкой, но главное — #neo-sky-canvas с созвездиями остаётся живым! */
@@ -16030,7 +16114,7 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
           pingServerHealth().then(function(alive){
             verifyInFlight = false;
             if (!alive) {
-              showOutageScreen();
+              showOutageScreen(true);
             } else {
               /* Сервер жив, значит был разовый глюк конкретного эндпоинта */
               failStreak = 0;
