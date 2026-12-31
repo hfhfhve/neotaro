@@ -1848,9 +1848,6 @@ html[data-theme="dawn"] .daily-fog-title{color:#4A3208}
 .fn-paid-email p[role="status"]{margin:0;min-height:1.5em}
 .fn-agree{display:flex;align-items:center;gap:10px;box-sizing:border-box;min-height:48px;padding:6px 4px;border:1px solid transparent;border-radius:10px;font-size:13px;line-height:1.45;cursor:pointer}
 .fn-checkout-terms{margin:0;color:var(--ivory);font-size:14px;line-height:1.55}.fn-checkout-terms[hidden]{display:none}
-.fn-trial-summary{margin:0;color:var(--ivory);font-size:14px;line-height:1.45}
-.fn-trial-summary strong{white-space:nowrap}
-.fn-trial-summary[hidden]{display:none}
 .fn-agree input{width:24px;height:24px;flex:0 0 24px;margin:0;accent-color:#D9AE5F;cursor:pointer}
 .fn-agree input:focus-visible{outline:2px solid #f4cf88;outline-offset:3px}
 .fn-agree span{min-width:0}
@@ -2201,6 +2198,8 @@ html[data-theme="dawn"] .plx-seg button.on{background:linear-gradient(140deg,#B9
 .plx-hl .plx-energy-month{color:var(--brass-pale);font-size:14px;font-weight:700}
 .plx-hl .plx-energy-month .ic{width:17px;height:17px}
 .plx-card .btn{min-height:44px;margin-top:auto;text-align:center;padding:6px 12px}
+.plx-checkout{display:grid;gap:6px;margin-top:auto}
+.plx-checkout .fn-agree{font-size:12px;align-items:flex-start}
 .plx-current{margin-top:auto;display:grid;place-items:center;min-height:44px;border:1px solid var(--line);border-radius:999px;color:var(--brass-pale);text-align:center;font-size:12px}
 .plx-terms{grid-column:1/-1;text-align:center;color:var(--mist);font-size:11.5px}
 .plx-terms a,.plx-energy-foot a{text-decoration:underline;text-underline-offset:3px}
@@ -9445,23 +9444,23 @@ function paintPlans(){
         esc(tt('plx_monthly_energy').replace('{n}', fmtNum(p.monthly_energy))) + '</span></li>' : '';
       const hl = plxHighlights(p.code, rows);
       const choose = scheduledChange ? tt('sub_switch_schedule') : tt('plx_choose').replace('{plan}', title);
+      const ru = (S.lang || lang || 'ru').startsWith('ru');
+      const display = catalog?.checkout_display?.[period]?.[S.recurring ? 'recurring' : 'once'];
       return '<article class="plx-card panel' + (p.best ? ' best' : '') + '">' +
         '<div class="plx-head"><span class="plx-mark">' + (p.code === 'pro' ? IC.matrix : IC.astro) + '</span><div>' +
         '<h2 class="h2">' + esc(title) + '</h2>' + (hint ? '<p class="sub">' + esc(hint) + '</p>' : '') + '</div></div>' +
         '<div class="plx-price"><span class="plx-total">' + esc(fmtNum(price)) + ' <span class="cur">₽</span></span><span class="plx-bill">' + esc(bill) + '</span></div>' +
         '<ul class="plx-hl">' + energy + hl.map(function(t){ return '<li>' + IC.check + '<span>' + esc(t) + '</span></li>'; }).join('') + '</ul>' +
-        (!isCur && !scheduledChange && catalog?.checkout_display?.[period]
-          ? '<p class="plx-terms" data-checkout-legal="' + esc(p.code) + '">' +
-            fnTermsLinks(catalog.checkout_display[period][S.recurring ? 'recurring' : 'once'],
-                        (S.lang || lang || 'ru').startsWith('ru'), false) + '</p>' : '') +
         (isCur ? '<div class="plx-current">' + esc(tt('pl_current')) + '</div>'
-          : '<button type="button" class="btn ' + (p.best ? 'btn-brass' : 'btn-line') + ' btn-wide" onclick="astroSubscribe(this.dataset.plan)" data-plan="' +
-            esc(p.code) + '">' + esc(choose) + '</button>') + '</article>';
+          : scheduledChange ? '<button type="button" class="btn btn-line btn-wide" onclick="astroSubscribe(this.dataset.plan)" data-plan="' +
+            esc(p.code) + '">' + esc(choose) + '</button>'
+          : '<form class="plx-checkout" data-plan="' + esc(p.code) + '" data-period="' + esc(period) +
+            '" onsubmit="event.preventDefault(); astroSubscribe(this.dataset.plan, this)">' +
+            '<label class="fn-agree"><input type="checkbox" required onchange="this.form.querySelector(\'button\').disabled = !this.checked">' +
+            '<span>' + checkoutConsentHtml(display, ru, S.recurring) + '</span></label>' +
+            '<button type="submit" class="btn ' + (p.best ? 'btn-brass' : 'btn-line') + ' btn-wide" disabled>' +
+            esc(display?.checkbox_display?.button || choose) + '</button></form>') + '</article>';
     }).join('') +
-    /* Тот же доступ к условиям, в том числе в старом каталоге. */
-    (S.recurring && !hasCatalog
-      ? '<div class="plx-terms">' + esc(tt('sub_autopay_note')) +
-        ' <a href="#" onclick="showSubTerms();return false">' + esc(tt('sub_terms_btn')) + '</a></div>' : '') +
     (paidPlans.length ? '<div class="plx-terms"><a href="/soglashenie/#p6-switch" target="_blank" rel="noopener">' + esc(tt('sub_switch_terms')) + '</a></div>' : '');
   }
   const cmpBox = document.getElementById('shop-sub-cmp');
@@ -9496,17 +9495,7 @@ async function renderShopPlans(force){
 /* Совместимость со старыми вызовами из натальной карты: данные те же, экран один. */
 async function renderAstroPlans(force){ return renderShopPlans(force); }
 
-function confirmCatalogRenewal(days, amount, fallback){
-  const ru = (S.lang || 'ru').startsWith('ru');
-  const term = ru ? days + ' дн.' : days + ' days';
-  const rate = fmtNum(amount) + ' ₽ / ' + term;
-  const start = ru ? 'После окончания оплаченного или пробного доступа. Отключение в профиле.'
-    : 'After the paid or trial period ends. Turn off renewal in your profile.';
-  const backup = fallback ? '\n' + (ru ? 'При отказе: ПЛЮС ' : 'On decline: PLUS ') + fmtNum(fallback) + ' ₽ / ' + term : '';
-  return window.confirm(tt('pm_autopay_cb') + '\n' + rate + '\n' + start + backup);
-}
-
-async function subscribeCheckout(plan, period, amount, recurring, catalog = null){
+async function subscribeCheckout(plan, period, amount, recurring, catalog = null, form = null){
   const current = await api('/subscription/status', 'GET', {}, true);
   if(!current?.success){ toast(tt('sub_switch_wait')); return; }
   const sub = current.subscription;
@@ -9552,33 +9541,36 @@ async function subscribeCheckout(plan, period, amount, recurring, catalog = null
   }
   const preservesPlus = Boolean(sub?.paused_plus_until ||
     (sub?.paid_term && sub.plan === 'plus' && sub.period === 'year' && plan === 'pro'));
+  const recurringChoice = !!((current.recurring_enabled ?? recurring) && !preservesPlus);
   let renewalTermsVersion;
-  if(catalog && recurring && !preservesPlus){
+  if(catalog && recurringChoice){
     renewalTermsVersion = catalog.version;
-  } else if(recurring && !preservesPlus){
+  } else if(recurringChoice){
     renewalTermsVersion = current.general_decline_terms_version || current.renewal_terms_version;
   }
-  const recurringChoice = !!(recurring && !preservesPlus);
   const display = catalog?.checkout_display?.[recurringChoice ? 'recurring' : 'once'];
-  let evidence = {};
-  if(display){
-    const langRu = (S.lang || lang || 'ru').startsWith('ru');
-    // Price shown on the card can be stale. The server verifies this exact proposal
-    // again before creating an invoice. Native “Cancel” makes no request.
-    const linksNode = document.querySelector('[data-checkout-legal="'+plan+'"]');
-    const hrefs = linksNode && Array.from(linksNode.querySelectorAll('a'), a=>a.href);
-    if(!linksNode?.isConnected || !linksNode.getClientRects().length ||
-       !hrefs || !Object.values(display.links).every(url=>hrefs.includes(url))){
-      await renderShopPlans(true); toast(langRu ? 'Проверьте обновлённые условия.' : 'Review the updated terms.'); return;
-    }
-    if(!window.confirm(display.text+'\n\n'+display.label)) return;
-    evidence = {checkout_snapshot_id:display.id, checkout_locale:langRu ? 'ru' : 'en', checkout_recurring:recurringChoice};
+  if(!form?.isConnected || form.dataset.plan !== plan) return;
+  const checkbox = form.querySelector('input[type="checkbox"]');
+  const copy = form.querySelector('.fn-agree span');
+  const button = form.querySelector('button');
+  if(!checkbox.checked || ![form, checkbox, copy, button].every(checkoutControlVisible)) return;
+  const langRu = (S.lang || lang || 'ru').startsWith('ru');
+  const consent = checkoutConsentHtml(display, langRu, recurringChoice);
+  if(copy.innerHTML !== consent){
+    checkbox.checked = false;
+    copy.innerHTML = consent;
+    if(display?.checkbox_display) button.textContent = display.checkbox_display.button;
+    return;
   }
+  const offer = display?.checkbox_display;
+  if(offer && !button.textContent.endsWith(offer.text)) return;
+  const evidence = offer ? checkoutWitness(offer, langRu, copy, checkbox, button) : {};
+  if(evidence === null) return;
   toast(tt('wait'));
   if(window.neoGoal) neoGoal('purchase_start', { kind: 'subscription', plan, period });
   const result = await api('/subscription/invoice-rub', 'POST', {
     plan, period, expected_amount: amount, preserve_annual_plus: preservesPlus, renewal_terms_version: renewalTermsVersion,
-    catalog_version: catalog?.version, expected_fallback: catalog?.fallback, ...evidence
+    catalog_version: catalog?.version, expected_fallback: catalog?.fallback, agree: true, ...evidence
   });
   hideToast();
   if(result?.success && result.url && result.payment_id){
@@ -9599,24 +9591,31 @@ async function subscribeCheckout(plan, period, amount, recurring, catalog = null
     result?.detail === 'schedule_plus_required' ? 'sub_switch_wait' : 'err'));
 }
 
-async function astroSubscribe(plan){
+async function astroSubscribe(plan, form = null){
   if(requireAuth({ action: 'shop' })) return;
   const selected = S.plansData?.plans?.find(p => p.code === plan);
   if(!selected){ toast(tt('err')); return; }
-  if(selected.catalog){
-    const period = S.per;
-    const expected = selected.catalog.prices[period];
-    if(!expected){ toast(tt('err')); return; }
-    const plus = S.plansData.plans.find(p=>p.code === 'plus')?.catalog?.prices[period];
-    const fallback = plan === 'pro' && plus && plus < expected ? plus : null;
-    await subscribeCheckout(plan, period, expected, S.recurring, {
-      version: selected.catalog.version, fallback, days: selected.catalog.days[period], checkout_display: selected.catalog.checkout_display?.[period],
-    });
-    return;
+  const checkbox = form?.querySelector('input[type="checkbox"]');
+  const button = form?.querySelector('button');
+  if(form && (!checkbox.checked || button.disabled || form.dataset.period !== S.per)) return;
+  const catalog = selected.catalog;
+  const period = catalog || (S.per === 'year' && selected.price_rub_year) ? S.per : 'month';
+  const expected = catalog ? catalog.prices[period] : (period === 'year' ? selected.price_rub_year : selected.price_rub);
+  if(!expected){ toast(tt('err')); return; }
+  const plus = S.plansData.plans.find(p=>p.code === 'plus')?.catalog?.prices[period];
+  const fallback = plan === 'pro' && plus && plus < expected ? plus : null;
+  if(form){ checkbox.disabled = true; button.disabled = true; }
+  try{
+    await subscribeCheckout(plan, period, expected, S.recurring, catalog ? {
+      version: catalog.version, fallback, checkout_display: catalog.checkout_display?.[period],
+    } : null, form);
+  }finally{
+    if(form){
+      checkbox.disabled = false;
+      button.disabled = !checkbox.checked;
+      if(!checkbox.checked && form.isConnected) checkbox.focus();
+    }
   }
-  const period = S.per === 'year' && selected.price_rub_year ? 'year' : 'month';
-  const expected = period === 'year' ? selected.price_rub_year : selected.price_rub;
-  await subscribeCheckout(plan, period, expected, S.recurring);
 }
 
 setTimeout(resumeSubPayments, 1800);
@@ -11077,94 +11076,83 @@ function fnCatalogRecurring(catalog, price){
 function fnCheckoutDisplay(plan, ru){
   const tier = FN.plans?.[plan];
   const recurring = fnCatalogRecurring(tier?.catalog, fnPlanPrice(plan));
-  return tier?.checkout_display?.[ru ? 'ru' : 'en']?.[recurring ? 'recurring' : 'once'] || null;
+  const display = tier?.checkout_display?.[ru ? 'ru' : 'en']?.[recurring ? 'recurring' : 'once'];
+  return display?.checkbox_display || display || null;
 }
 
-// A pre-snapshot quote can still be valid during a staggered deployment.
-// Disclose its actual catalog values once; do not invent missing terms or
-// treat an incomplete recurring quote as a non-renewing purchase.
-function fnLegacyRenewalCopy(plan, ru){
-  if(fnCheckoutDisplay(plan, ru)) return {text:'', incomplete:false};
-  const tier = FN.plans?.[plan], catalog = tier?.catalog, price = fnPlanPrice(plan);
-  const recurring = catalog ? fnCatalogRecurring(catalog, price)
+function fnLegacyRenewalIncomplete(plan, ru){
+  if(fnCheckoutDisplay(plan, ru)) return false;
+  const tier = FN.plans?.[plan], catalog = tier?.catalog;
+  const recurring = catalog ? fnCatalogRecurring(catalog, fnPlanPrice(plan))
     : !!(tier?.general_decline_terms_version || tier?.renewal_terms_version);
-  if(!recurring) return {text:'', incomplete:false};
-  const trial = plan === 'tripwire' || plan === 'tripwire_save';
-  const pro = trial || plan === 'pro';
+  if(!recurring) return false;
+  const pro = ['tripwire', 'tripwire_save', 'pro'].includes(plan);
   const renewal = Number(catalog?.amount);
   const fallback = catalog?.fallback_amount == null ? null : Number(catalog.fallback_amount);
-  if(!catalog || catalog.period !== 'month' || !Number.isInteger(renewal) || renewal <= 0 ||
+  return !catalog || catalog.period !== 'month' || !Number.isInteger(renewal) || renewal <= 0 ||
       (!pro && plan !== 'plus') || (pro && !Object.prototype.hasOwnProperty.call(catalog,'fallback_amount')) ||
-      (fallback !== null && (!Number.isInteger(fallback) || fallback <= 0 || fallback >= renewal))){
-    return {text:ru ? 'Условия автопродления не загрузились. Обновите страницу.'
-                     : 'Renewal terms could not load. Refresh the page.',incomplete:true};
-  }
-  const planName = pro ? (ru ? 'ПРО' : 'PRO') : (ru ? 'ПЛЮС' : 'PLUS');
-  const intro = trial
-    ? (ru ? (price === 0 ? 'Новым подписчикам — 3 дня ПРО бесплатно.' : 'Новым подписчикам — 3 дня ПРО.')
-          : (price === 0 ? 'New subscribers get 3 days of PRO free.' : 'New subscribers get 3 days of PRO.'))
-    : (ru ? 'Доступ на 30 дн.' : 'Access for 30 days.');
-  const renewalText = ru ? ` Далее автопродление ${planName}: ${fmtNum(renewal)} ₽ каждые 30 дн.`
-                         : ` Then ${planName} auto-renews: ${fmtNum(renewal)} ₽ every 30 days.`;
-  const fallbackText = pro && fallback !== null
-    ? (ru ? ` При отказе банка (нехватка средств или общий отказ) возможна попытка списания за ПЛЮС вместо ПРО: ${fmtNum(fallback)} ₽ за 30 дн.`
-          : ` If the bank declines for insufficient funds or returns a general decline, PLUS may be attempted instead of PRO: ${fmtNum(fallback)} ₽ for 30 days.`)
-    : '';
-  return {text:intro+renewalText+fallbackText+(ru?' Отключение в профиле до списания.':' Cancel in your profile before the charge.'),incomplete:false};
+      (fallback !== null && (!Number.isInteger(fallback) || fallback <= 0 || fallback >= renewal));
 }
 
-function fnTermsLinks(display, ru, checkbox=true){
+function checkoutConsentHtml(display, ru, recurring, renewalId = ''){
+  const links = display?.links || {offer:'/oferta/', privacy:'/politika/', renewal:recurring ? '/soglashenie/#p6-auto' : null};
   const link = (kind, label) => {
-    const url = display.links?.[kind];
+    const url = links[kind];
     // Legal archives are same-origin. A server copy field is never accepted as HTML.
-    if(typeof url !== 'string' || !/^https:\/\/neotaro\.ru\/(?:soglashenie|politika)\/\d{4}-\d{2}-\d{2}\.html(?:#p[\w-]+)?$/.test(url)) return esc(label);
-    return '<a ' + (checkbox && kind === 'renewal' ? 'id="fn-renewal-link" ' : '') +
+    if(display && (typeof url !== 'string' || !/^https:\/\/neotaro\.ru\/(?:soglashenie|politika)\/\d{4}-\d{2}-\d{2}\.html(?:#p[\w-]+)?$/.test(url))) return esc(label);
+    return '<a ' + (renewalId && kind === 'renewal' ? 'id="' + renewalId + '" ' : '') +
       'href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + '</a>';
   };
-  if(!checkbox) return [link('offer',ru?'Оферта':'Offer'), link('privacy',ru?'Конфиденциальность':'Privacy'),
-    display.links?.renewal && link('renewal',ru?'Автопродление':'Auto-renewal')].filter(Boolean).join(' · ');
   const offer = link('offer', ru ? 'офертой' : 'offer');
   const privacy = link('privacy', ru ? 'политикой конфиденциальности' : 'privacy policy');
-  if(!display.links?.renewal) return ru ? 'Согласен с ' + offer + ' и ' + privacy : 'I accept the ' + offer + ' and ' + privacy + '.';
+  if(!links.renewal) return ru ? 'Согласен с ' + offer + ' и ' + privacy : 'I accept the ' + offer + ' and ' + privacy + '.';
   const renewal = link('renewal', ru ? 'условиями автопродления' : 'auto-renewal terms');
   return ru ? 'Согласен с ' + offer + ', ' + privacy + ' и ' + renewal : 'I accept the ' + offer + ', ' + privacy + ' and ' + renewal + '.';
 }
 
-function fnPaidTrialReview(plan, display){
-  if(plan !== 'tripwire' || !(fnPlanPrice(plan) > 0) || !display?.links?.renewal || typeof display.text !== 'string') return null;
-  const price = display.text.match(/^(?:Сегодня|Today): \d+ ₽\./)?.[0];
-  return price ? {price, message:display.text + '\n\n' + display.label} : null;
+function checkoutControlVisible(el){
+  return el && el.isConnected && el.getClientRects().length > 0 &&
+    getComputedStyle(el).visibility === 'visible' && !el.closest('[hidden]');
 }
 
-function fnCheckoutWitness(display, ru, visibleTerms = display?.text){
-  if(!display) return {}; // Staggered deploy or old quote: do not claim a new screen was shown.
-  const text = document.getElementById('fn-checkout-terms');
-  const label = document.getElementById('fn-agree-copy');
-  const checkbox = document.getElementById('fn-agree');
-  const button = document.getElementById('fn-submit-btn');
-  const visible = el => el && el.isConnected && el.getClientRects().length > 0 &&
-    getComputedStyle(el).visibility === 'visible' && !el.closest('[hidden]');
-  if(![text, label, checkbox, button].every(visible) || !checkbox.checked ||
-     text.dataset.offerId !== display.id || text.textContent !== visibleTerms ||
+function checkoutWitness(display, ru, label, checkbox, button){
+  if(![label, checkbox, button].every(checkoutControlVisible) || !checkbox.checked ||
      label.textContent !== display.label || button.textContent !== display.button) return null;
   const hrefs = Array.from(label.querySelectorAll('a'), a=>a.href);
   if(!Object.values(display.links).every(url=>hrefs.includes(url))) return null;
   return {checkout_snapshot_id:display.id, checkout_locale:ru ? 'ru' : 'en', checkout_recurring:!!display.links.renewal};
 }
 
+function fnCheckoutPriceText(plan, ru){
+  const amount = fnPlanPrice(plan);
+  return (ru ? 'Сегодня: ' : 'Today: ') + amount + ' ₽.';
+}
+
+function fnCheckoutText(plan, display, ru){
+  return display && !display.links.renewal ? display.text : fnCheckoutPriceText(plan, ru);
+}
+
+function fnCheckoutWitness(plan, display, ru){
+  if(!display) return {};
+  const text = document.getElementById('fn-checkout-terms');
+  const terms = fnCheckoutText(plan, display, ru);
+  if(!checkoutControlVisible(text) || text.dataset.offerId !== display.id || text.textContent !== terms) return null;
+  const witness = checkoutWitness(display, ru, document.getElementById('fn-agree-copy'),
+    document.getElementById('fn-agree'), document.getElementById('fn-submit-btn'));
+  if(witness === null) return null;
+  // An older server may only offer the long-form snapshot. Keep its quote
+  // checks, but don't claim the full text was on screen.
+  return display.text === terms ? witness : {};
+}
+
 function fnCheckoutConsentHtml(plan, ru){
   const display = fnCheckoutDisplay(plan, ru);
-  if(display) return fnTermsLinks(display, ru);
   const tier = FN.plans?.[plan];
   // Match the renewal terms offered by funnelPay for this plan and payment channel.
   const recurring = tier?.catalog
     ? fnCatalogRecurring(tier.catalog, fnPlanPrice(plan))
     : tier?.general_decline_terms_version || tier?.renewal_terms_version;
-  const offer = `<a href="/oferta/" target="_blank" rel="noopener">${ru ? 'офертой' : 'offer'}</a>`;
-  const privacy = `<a href="/politika/" target="_blank" rel="noopener">${ru ? 'политикой конфиденциальности' : 'privacy policy'}</a>`;
-  if(!recurring) return ru ? `Согласен с ${offer} и ${privacy}` : `I accept the ${offer} and ${privacy}.`;
-  const renewal = `<a id="fn-renewal-link" href="/soglashenie/#p6-auto" target="_blank" rel="noopener">${ru ? 'условиями автопродления' : 'auto-renewal terms'}</a>`;
-  return ru ? `Согласен с ${offer}, ${privacy} и ${renewal}` : `I accept the ${offer}, ${privacy} and ${renewal}.`;
+  return checkoutConsentHtml(display, ru, recurring, 'fn-renewal-link');
 }
 
 function fnPickTier(plan, record = true){
@@ -11179,28 +11167,30 @@ function fnPickTier(plan, record = true){
   }
   FN_SELECTED_PLAN = plan;
   const display = fnCheckoutDisplay(plan, ru);
+  const catalog = FN.plans?.[plan]?.catalog;
   const termsNode = document.getElementById('fn-checkout-terms');
   if(termsNode){
-    if(termsNode.dataset.offerId !== (display?.id || '')){
+    const offerId = display?.id || JSON.stringify([plan, price, catalog?.version, catalog?.period,
+      catalog?.amount, catalog?.fallback_amount, catalog?.recurring_available]);
+    if(termsNode.dataset.offerId !== offerId){
       document.getElementById('fn-agree').checked = false;
       document.getElementById('fn-agree-copy').innerHTML = fnCheckoutConsentHtml(plan, ru);
     }
-    const terms = fnPaidTrialReview(plan, display)?.price || (typeof display?.text === 'string' ? display.text : '');
-    const quotedPrice = terms.match(/^(?:Сегодня|Today): \d+ ₽\./)?.[0];
-    if(quotedPrice){
-      const priceLine = document.createElement('strong');
-      priceLine.className = 'fn-checkout-price';
-      priceLine.dataset.fnPrice = plan;
-      priceLine.textContent = quotedPrice;
-      termsNode.replaceChildren(priceLine, terms.slice(quotedPrice.length));
+    const priceLine = document.createElement('strong');
+    priceLine.className = 'fn-checkout-price';
+    priceLine.dataset.fnPrice = plan;
+    const priceText = fnCheckoutPriceText(plan, ru);
+    const terms = fnCheckoutText(plan, display, ru);
+    if(terms.startsWith(priceText)){
+      priceLine.textContent = priceText;
+      termsNode.replaceChildren(priceLine, terms.slice(priceText.length));
     }else{
       termsNode.textContent = terms;
     }
-    termsNode.dataset.offerId = display?.id || '';
+    termsNode.dataset.offerId = offerId;
     termsNode.hidden = !display;
   }
   const amount = fmtNum(price) + ' ₽';
-  const catalog = FN.plans?.[plan]?.catalog;
   const tierPrice = document.getElementById('fn-tier-total-' + plan)?.querySelector('[data-fn-price]');
   if(tierPrice) tierPrice.textContent = amount;
   const matrixChapters = !!document.querySelector('#fn-fog .mx-chapters');
@@ -11209,20 +11199,10 @@ function fnPickTier(plan, record = true){
   const submit = document.getElementById('fn-submit-btn');
   const fog = document.getElementById('fn-fog');
   fog.querySelectorAll('[data-fn-trial-only]').forEach(node => { node.hidden = !canBind; });
-  const trialSummary = document.getElementById('fn-trial-summary');
-  const legacy = fnLegacyRenewalCopy(plan, ru);
-  if(trialSummary){
-    // Only one visible disclosure per offer, regardless of acquisition source.
-    if(trialSummary.textContent !== legacy.text){
-      const checkbox = document.getElementById('fn-agree');
-      checkbox.checked = false;
-      fnClearConsentHint(checkbox);
-      document.getElementById('fn-agree-copy').innerHTML = fnCheckoutConsentHtml(plan, ru);
-    }
-    trialSummary.textContent = legacy.text;
-    trialSummary.hidden = !legacy.text;
-  }
-  submit.disabled = (binding && !canBind) || legacy.incomplete;
+  const incomplete = fnLegacyRenewalIncomplete(plan, ru);
+  const unavailable = document.getElementById('fn-offer-unavailable');
+  unavailable.hidden = !incomplete;
+  submit.disabled = (binding && !canBind) || incomplete;
   if(canBind){
     submit.innerHTML = (ru ? 'Открыть расклад' : 'Open the reading') +
       ' <span aria-hidden="true">✦</span> <strong class="fn-trial-cta-price">0 ₽</strong>';
@@ -11434,7 +11414,7 @@ function funnelCheckoutHtml(errText, topics = '', matrixOffers = null){
         ${fnEnergyOption(ru)}
         <form class="fn-form" id="fn-checkout-form" novalidate onsubmit="event.preventDefault(); funnelPay(FN_SELECTED_PLAN)">
           <p id="fn-checkout-terms" class="fn-checkout-terms" hidden></p>
-          <p id="fn-trial-summary" class="fn-trial-summary" hidden></p>
+          <p id="fn-offer-unavailable" class="fn-checkout-terms" hidden role="status">${ru ? 'Условия автопродления не загрузились. Обновите страницу.' : 'Renewal terms could not load. Refresh the page.'}</p>
           <div class="fn-email-wrap" id="fn-email-wrap">
             <div class="fn-err-top${errText ? ' is-on' : ''}" id="fn-err" role="status">${esc(errText || '')}</div>
             <label class="fn-lbl" id="fn-email-label" for="fn-email">${esc(ru ? 'Почта для чека и ссылки на расклад' : 'Email for your receipt and reading link')}</label>
@@ -12180,21 +12160,9 @@ async function funnelPay(plan){
   if(!form || price === null) return;
   const binding = price === 0;
   if(binding && !FN.plans?.[plan]?.card_binding) return;
-  const legacyTerms = fnLegacyRenewalCopy(plan, ru);
-  if(legacyTerms.incomplete){
+  if(fnLegacyRenewalIncomplete(plan, ru)){
     document.getElementById('fn-agree').checked = false;
-    fnShowError(legacyTerms.text, false);
     return;
-  }
-  if(legacyTerms.text){
-    const summary = document.getElementById('fn-trial-summary');
-    if(!summary || !summary.getClientRects().length || summary.closest('[hidden]') ||
-        getComputedStyle(summary).visibility !== 'visible' || summary.textContent !== legacyTerms.text){
-      document.getElementById('fn-agree').checked = false;
-      fnPickTier(plan, false);
-      fnShowError(ru ? 'Проверьте условия и подтвердите выбор ещё раз.' : 'Review the terms and confirm again.', false);
-      return;
-    }
   }
   const err = document.getElementById('fn-err');
   const input = document.getElementById('fn-email');
@@ -12218,15 +12186,13 @@ async function funnelPay(plan){
   const catalog = FN.plans?.[plan]?.catalog;
   const catalogRecurring = fnCatalogRecurring(catalog, price);
   const display = fnCheckoutDisplay(plan, ru);
-  const review = fnPaidTrialReview(plan, display);
-  const evidence = fnCheckoutWitness(display, ru, review?.price);
+  const evidence = fnCheckoutWitness(plan, display, ru);
   if(evidence === null){
     document.getElementById('fn-agree').checked = false;
     fnPickTier(plan, false);
     fnShowError(ru ? 'Проверьте условия и подтвердите выбор ещё раз.' : 'Review the terms and confirm again.', false);
     return;
   }
-  if(review && !window.confirm(review.message)) return;
   if(err){ err.textContent = ''; err.classList.remove('is-on'); }
 
   const id = FN.id;

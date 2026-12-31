@@ -9,7 +9,7 @@ SAMPLE = ('<div class="fn-pos-open"><div class="fn-pos-badge" data-extra="not-on
 LOCK = '<div class="fn-ind">Закрытый тестовый итог</div>'
 OPTIONS = {'success': True, 'spread_id': 123, 'view_key':'test-only', 'energy_cost':0,
            'plans':{'tripwire':{'price':19,'energy':10},'pro':{'price':199,'energy':100}}}
-def checkout_fixture(price, recurring=True, snapshot=True, renewal=1990, fallback=990, broken_legacy=False):
+def checkout_fixture(price, recurring=True, snapshot=True, renewal=1990, fallback=990, broken_legacy=False, linked=True):
     links={'offer':'https://neotaro.ru/soglashenie/2026-12-26.html#p6',
            'privacy':'https://neotaro.ru/politika/2026-12-24.html'}
     if recurring: links['renewal']='https://neotaro.ru/soglashenie/2026-12-26.html#p6-auto'
@@ -31,6 +31,8 @@ def checkout_fixture(price, recurring=True, snapshot=True, renewal=1990, fallbac
                'catalog':{'version':'fixture','period':'month','recurring_available':recurring,'amount':renewal,'fallback_amount':fallback}}
         if broken_legacy and plan=='tripwire':offer['catalog'].pop('fallback_amount')
         if snapshot:
+            if linked:
+                data['checkbox_display']={**data, 'id':key*63+'0', 'text':f'Сегодня: {price} ₽.'}
             offer['checkout_display']={'ru':{'recurring' if recurring else 'once':data}}
         return offer
     return {'tripwire':row('tripwire',price,'a'), 'pro':row('pro',renewal,'b')}
@@ -171,9 +173,14 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
             pay=page.locator('#fn-submit-btn')
             tier=checkout['tripwire']
             recurring=tier['catalog']['recurring_available']
-            proposed=next(iter(tier.get('checkout_display',{}).get('ru',{}).values()),None)
+            proposal=next(iter(tier.get('checkout_display',{}).get('ru',{}).values()),None)
+            proposed=proposal.get('checkbox_display',proposal) if proposal else None
             price=tier['price']
-            review_at_submit=bool(proposed and recurring and price>0)
+            dialogs=[]
+            def dismiss_dialog(dialog):
+                dialogs.append(dialog.message)
+                dialog.dismiss()
+            page.on('dialog',dismiss_dialog)
             offer=page.locator('#fn-fog')
             shown_prices=re.findall(rf'(?<!\d){price}\s*₽',offer.inner_text())
             assert len(shown_prices)==2 and f'{price} ₽' in pay.inner_text(), offer.inner_text()
@@ -186,7 +193,7 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
             assert not check.is_checked()
             if proposed:
                 terms.wait_for(state='visible')
-                assert terms.text_content()==(f'Сегодня: {price} ₽.' if review_at_submit else proposed['text'])
+                assert terms.text_content()==(f'Сегодня: {price} ₽.' if recurring else proposed['text'])
                 assert terms.locator('.fn-checkout-price').is_visible()
                 assert not page.locator('#fn-offer-price').is_visible()
                 assert set(page.locator('#fn-agree-copy a').evaluate_all('(links)=>links.map(it=>it.href)'))==set(proposed['links'].values())
@@ -194,94 +201,42 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
                 assert not terms.is_visible()
                 assert page.locator('#fn-offer-price').is_visible()
                 assert page.locator('#fn-renewal-link').is_visible() is recurring
-            summary=page.locator('#fn-trial-summary')
-            assert summary.count()==1  # identical layout for every traffic source
-            if proposed or not recurring:
-                assert not summary.is_visible()
-            elif 'fallback_amount' not in tier['catalog']:
-                assert summary.is_visible() and 'Условия автопродления не загрузились' in summary.inner_text()
+            unavailable=page.locator('#fn-offer-unavailable')
+            if not proposed and recurring and 'fallback_amount' not in tier['catalog']:
+                assert unavailable.is_visible()
                 assert pay.is_disabled()
                 check.check();page.evaluate("funnelPay('tripwire')")
                 assert not orders
                 return
-            else:
-                assert summary.is_visible()
-                assert '3 дня ПРО' in summary.inner_text() and 'автопродление ПРО' in summary.inner_text()
-                assert str(tier['catalog']['amount']) in summary.inner_text().replace(' ','').replace('\xa0','')
-                if tier['catalog']['fallback_amount']:
-                    assert 'нехватка средств или общий отказ' in summary.inner_text()
-                    assert 'ПЛЮС вместо ПРО' in summary.inner_text()
-                    assert str(tier['catalog']['fallback_amount']) in summary.inner_text().replace(' ','').replace('\xa0','')
-                assert 'в профиле до списания' in summary.inner_text()
-                assert ('бесплатно' if price==0 else 'Новым подписчикам') in summary.inner_text()
-                assert not re.search(rf'(?<!\d){price}\s*₽',summary.inner_text())
-                assert summary.evaluate("(el)=>getComputedStyle(el).borderTopWidth==='0px'")
+            assert not unavailable.is_visible()
+            assert 'автопродление ПРО' not in offer.inner_text()
+            assert 'При отказе банка' not in offer.inner_text()
+            if price==0: assert 'Привязка счёта по СБП без списания сегодня.' in offer.inner_text()
             pay.click()
             assert not orders and not check.is_checked()
             check.check()
             # A different offer must never inherit the previous checkbox.
             page.evaluate("fnPickTier('pro',false)")
-            assert not check.is_checked() and summary.is_visible() is (not proposed and recurring)
+            assert not check.is_checked()
             page.evaluate("fnPickTier('tripwire',false)")
             check.check()
-            if not proposed and recurring:
-                # A changed/hidden fallback must never submit stale agreement.
-                page.evaluate("document.getElementById('fn-trial-summary').hidden=true")
-                pay.click()
-                assert not check.is_checked() and not orders and summary.is_visible()
-                check.check()
             if proposed:
                 # A hidden disclosure cannot be represented as a displayed, accepted offer.
                 page.evaluate("document.getElementById('fn-checkout-terms').hidden=true")
                 pay.click()
                 assert not check.is_checked() and not orders
                 check.check()
-            if review_at_submit:
-                review_messages=[]
-                def review_payment(dialog, accept):
-                    review_messages.append(dialog.message)
-                    dialog.accept() if accept else dialog.dismiss()
-                page.once('dialog',lambda dialog:review_payment(dialog,False))
-                pay.click()
-                assert not orders
-                page.once('dialog',lambda dialog:review_payment(dialog,True))
             with page.expect_response(lambda r:r.url.endswith('/funnel/checkout')): pay.click()
-            if review_at_submit:
-                assert review_messages==[proposed['text']+'\n\n'+proposed['label']]*2
+            assert not dialogs
             assert len(orders)==1 and orders[0]['agree'] is True
-            if proposed:
+            if proposed and (not recurring or proposed is not proposal):
                 assert orders[0]['checkout_snapshot_id']==proposed['id']
                 assert orders[0]['checkout_recurring'] is recurring and orders[0]['checkout_locale']=='ru'
             else:
                 assert 'checkout_snapshot_id' not in orders[0]
                 assert ('renewal_terms_version' in orders[0]) is recurring
-            if proposed and recurring and checkout['tripwire']['price']==19:
-                # The catalog has an explicit native confirmation instead of a checkbox.
-                # Exercise the actual production handler; never navigate to real YooKassa.
-                page.evaluate("""d=>{
-                  globalThis.auditTestOffers={checkout_display:{recurring:{...d,label:'Подтвердить эти условия и перейти к оплате?'}}};
-                  const legal=document.createElement('p'); legal.dataset.checkoutLegal='pro';
-                  legal.innerHTML=fnTermsLinks(d,true,false); document.body.append(legal);
-                  globalThis.auditTestInvoices=[];
-                  const real=api;
-                  api=async (...args)=>{
-                    if(args[0]==='/subscription/status') return {success:true,subscription:null};
-                    if(args[0]==='/subscription/invoice-rub'){auditTestInvoices.push(args[2]);return {success:false};}
-                    return real(...args);
-                  };
-                }""",proposed)
-                dialogs=[]
-                def choose(dialog, accept):
-                    dialogs.append(dialog.message)
-                    dialog.accept() if accept else dialog.dismiss()
-                page.once('dialog',lambda dialog:choose(dialog,False))
-                page.evaluate("subscribeCheckout('pro','month',1990,true,auditTestOffers)")
-                assert page.evaluate('auditTestInvoices.length')==0
-                page.once('dialog',lambda dialog:choose(dialog,True))
-                page.evaluate("subscribeCheckout('pro','month',1990,true,auditTestOffers)")
-                assert len(dialogs)==2 and proposed['text'] in dialogs[0]
-                invoice=page.evaluate('auditTestInvoices[0]')
-                assert invoice['checkout_snapshot_id']==proposed['id'] and invoice['checkout_recurring'] is True
+            if proposed and recurring and price==19 and not query and landing_query is None and not saved_attribution:
+                check_shop_checkout(page,proposal,proposed is not proposal,dialogs)
         assert len(api_calls)==1
         if landing_query is not None or saved_attribution:
             assert page.evaluate("localStorage.getItem('neo_checkout_first_source')") == ('direct' if from_direct else 'other')
@@ -293,6 +248,51 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
         print(f'{kind}: {expected} verified {description} ({width}px)', flush=True)
     finally:
         browser_ctx.close()
+
+
+def check_shop_checkout(page, proposal, linked, dialogs):
+    proposal={**proposal}
+    if linked:
+        proposal['checkbox_display']={**proposal['checkbox_display'], 'text':'1990 ₽', 'button':'Перейти к оплате · 1990 ₽'}
+    page.evaluate("""d=>{
+      const card = {code:'pro', title:'ПРО', catalog:{version:'fixture', prices:{month:1990,year:4752},
+        days:{month:30,year:365}, checkout_display:{month:{recurring:d},year:{recurring:d}}}};
+      S.per='month'; S.recurring=true; S.plansData={plans:[card]};
+      requireAuth=()=>false;
+      globalThis.auditTestInvoices=[];
+      const real=api;
+      api=async (...args)=>{
+        if(args[0]==='/subscription/status') return {success:true,subscription:null,recurring_enabled:true};
+        if(args[0]==='/subscription/invoice-rub'){auditTestInvoices.push(args[2]);return {success:false};}
+        return real(...args);
+      };
+      document.querySelectorAll('.view.is-on').forEach(el=>el.classList.remove('is-on'));
+      document.getElementById('v-shop').classList.add('is-on');
+      paintPlans();
+    }""",proposal)
+    form=page.locator('.plx-checkout[data-plan="pro"]')
+    check=form.locator('input')
+    pay=form.locator('button')
+    assert check.is_visible() and not check.is_checked() and pay.is_disabled()
+    assert 'автопродление ПРО' not in form.inner_text()
+    assert set(form.locator('a').evaluate_all('(links)=>links.map(it=>it.href)'))==set(proposal['links'].values())
+    page.evaluate("astroSubscribe('pro', document.querySelector('.plx-checkout'))")
+    assert page.evaluate('auditTestInvoices.length')==0
+    check.check()
+    page.evaluate("setPeriod('year'); setPeriod('month')")
+    assert not check.is_checked() and pay.is_disabled()
+    check.check()
+    pay.click()
+    page.wait_for_function('auditTestInvoices.length===1 || document.querySelector(".plx-checkout button").disabled===false',timeout=2000)
+    assert not dialogs
+    invoice=page.evaluate('auditTestInvoices[0]')
+    assert invoice['agree'] is True and invoice['expected_amount']==1990
+    if linked:
+        assert invoice['checkout_snapshot_id']==proposal['checkbox_display']['id'] and invoice['checkout_recurring'] is True
+    else:
+        assert 'checkout_snapshot_id' not in invoice
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description='Offline guest flow, no real network or payments.')
     parser.add_argument('--baseline-ref',help='Optional historical Git ref for reproducing the bug before the fix.')
@@ -304,6 +304,7 @@ if __name__=='__main__':
             for mode in ('rich','safe_text'): screen(browser,k,mode)
         for price, recurring in ((19,True),(0,True),(19,False)):
             screen(browser,'feelings','rich',checkout=checkout_fixture(price,recurring))
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19,linked=False))
         for query, from_direct in (('?yclid=12345',True), ('?utm_source=yandex_direct',True),
                                    ('?utm_source=ya&utm_medium=display',True), ('?ysclid=search123',False),
                                    ('?utm_source=google&utm_medium=cpc',False)):
