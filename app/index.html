@@ -6585,11 +6585,14 @@ async function qaBoot(){
     document.querySelector('#gate-boot .spin').hidden = true;
     return false;
   };
+  let timer;
   try{
     if(!NEO_QA.persistent) throw new Error('storage');
+    const controller = new AbortController();
+    timer = setTimeout(() => controller.abort(), 10000);
     const response = await fetch(API_URL + '/qa/session', {
       method:'POST', headers:{'Content-Type':'application/json'}, credentials:'omit',
-      cache:'no-store', redirect:'error', signal:AbortSignal.timeout(10000),
+      cache:'no-store', redirect:'error', signal:controller.signal,
       body:JSON.stringify({token:NEO_QA.token, lang:guestLang()})
     });
     if(response.status === 403){
@@ -6624,13 +6627,26 @@ async function qaBoot(){
     return true;
   }catch(e){
     return fail('Не удалось открыть тестовый режим. Проверьте ссылку или обновите страницу.');
+  }finally{
+    clearTimeout(timer);
   }
+}
+
+// randomUUID is unavailable on older Android WebViews. Use native crypto for
+// the UUID v4 fallback (also used by the checkout-email audit).
+function neoRandomUuid(){
+  if(typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  return hex.slice(0,8) + '-' + hex.slice(8,12) + '-' + hex.slice(12,16) + '-' + hex.slice(16,20) + '-' + hex.slice(20);
 }
 
 function qaReading(state, options){
   const reading = {
     id: Date.now() + state.readings.length,
-    key: crypto.randomUUID(),
+    key: neoRandomUuid(),
     payment: 'new',
     cards: [18, 2, 11],
     ...options,
@@ -6719,7 +6735,7 @@ function qaApi(endpoint, method, data){
     if(!reading || reading.key !== data.view_key) return { success:false, message:'not_found' };
     if(reading.payment === 'paid') return { success:true, already_paid:true };
     if(reading.payment === 'pending') return { success:false, message:'payment_pending' };
-    if(!Object.hasOwn(plans,data.plan) || (reading.kind === 'reading') === (data.plan === 'upsell')) return unavailable;
+    if(!Object.prototype.hasOwnProperty.call(plans,data.plan) || (reading.kind === 'reading') === (data.plan === 'upsell')) return unavailable;
     if(!data.agree) return { success:false, message:'need_agree' };
     reading.plan = data.plan;
     reading.checkoutEmail = data.email;
@@ -6736,7 +6752,7 @@ function qaApi(endpoint, method, data){
     return { success:true, email_sent:true };
   }
   if(route.startsWith('/funnel/status/') && method === 'GET'){
-    const reading = find(route.split('/').at(-1));
+    const reading = find(route.split('/').pop());
     const key = new URLSearchParams(endpoint.split('?')[1]).get('k');
     if(!reading || (reading.key !== key && !(bridge.token && reading.payment === 'paid'))) return { success:false, message:'not_found' };
     return qaFixtureStatus(reading, plans, state);
@@ -6760,7 +6776,7 @@ function qaApi(endpoint, method, data){
     } };
   }
   if(route.startsWith('/funnel/continuation/') && method === 'GET'){
-    const base = find(route.split('/').at(-1));
+    const base = find(route.split('/').pop());
     if(!base || base.payment !== 'paid' || base.type === 'matrix') return { success:true, available:false };
     const next = state.readings.find(row => row.parentId === base.id && row.kind === 'followup');
     return next ? qaContinuationResult(next) : { success:true, available:true, terms:qaContinuationTerms(state) };
@@ -11884,7 +11900,7 @@ function fnRecordCheckoutEmailFailure(reason, enteredEmail, binding){
   try{ sessionId = localStorage.getItem('neo_ux_sid'); }catch(e){}
   try{
     const body = JSON.stringify({
-      eventId: crypto.randomUUID(),
+      eventId: neoRandomUuid(),
       spreadId: Number(FN.id),
       viewKey: FN.k,
       sessionId,
@@ -14010,7 +14026,7 @@ function makeReadingDepthForms(){
     quarter:'Как может развиваться эта ситуация в ближайшие 2–3 месяца?',
     half:'Как может развиваться эта ситуация в ближайшие полгода?'
   }[a.ppf_horizon] || 'Как может развиваться эта ситуация дальше?');
-  const pastQ = pastRest.at(-1);
+  const pastQ = pastRest[pastRest.length - 1];
   const extended = (form,steps,display=form.display) => ({
     ...form, ver:1, readingDepth:true, variant:FN_READING_DEPTH_MODE, display, steps
   });
@@ -14020,7 +14036,7 @@ function makeReadingDepthForms(){
         ? {...st,opts:[...st.opts,['not_met','Пока почти не общались']]} : st),...feel,
       {...name,need:false,opt:true,readingDepth:true,q:'Как назвать этого человека в раскладе?',
         hint:'Можно указать имя или псевдоним. Фамилия и контакты не нужны.',ph:'Имя или псевдоним'},
-      {...feelRest.at(-1),readingDepth:true,q:'Какой вопрос о чувствах вы хотите задать?',
+      {...feelRest[feelRest.length - 1],readingDepth:true,q:'Какой вопрос о чувствах вы хотите задать?',
         hint:'Можно пропустить. Не указывайте контакты.',ph:'Например, что может означать эта перемена в общении?'}
     ], () => 'Что поступки этого человека могут говорить о чувствах ко мне?'),
     yesno:extended(base.yesno,[
@@ -14317,7 +14333,7 @@ function qzStep(){ const f = qzForm(); return f ? f.steps[QZ.i] : null; }
 function fnRestoreCompatDateDraft(d, form){
   // v4 combined the dates; v6 moved them just before the last question.
   const [own,partner,...rest] = form.steps;
-  const oldOrder = d.v === 6 ? [...rest.slice(0,-1),own,partner,rest.at(-1)] :
+  const oldOrder = d.v === 6 ? [...rest.slice(0,-1),own,partner,rest[rest.length - 1]] :
     d.v === 4 ? [own,...rest] : form.steps;
   const wanted = form.steps.indexOf(oldOrder[d.i]);
   if(wanted < 0) return {...d, v:form.ver, i:-1, hist:[]};

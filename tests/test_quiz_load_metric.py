@@ -4,21 +4,25 @@ All app API calls are mocked; telemetry goes to a real local HTTP sink, no produ
 """
 from pathlib import Path
 from urllib.parse import urlparse
-import time, os, json, threading
+import time, os, json, threading, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = {'success': True, 'spreads': [
-    {'id': 'feelings', 'name': 'На чувства человека', 'cards_count': 3,
-     'price': 1, 'category': 'love'}
+    {'id': 'feelings', 'name': 'На чувства человека', 'cards_count': 3, 'price': 1, 'category': 'love'},
+    {'id': 'one-card', 'name': 'Да или нет', 'cards_count': 1, 'price': 1, 'category': 'basic'},
+    {'id': 'past-present', 'name': 'Прошлое — настоящее — будущее', 'cards_count': 3, 'price': 1, 'category': 'basic'},
+    {'id': 'compat', 'name': 'Совместимость', 'cards_count': 4, 'price': 1, 'category': 'love'}
 ]}
 ASSETS = {'/data.js', '/tarot-cards.js', '/app/vendor/dompurify-3.5.1.min.js',
           '/assets/checkout-source.js'}
 
 class Fixture:
-    def __init__(self, browser, *, stall=False, token=False, hidden=False, viewport=None):
+    def __init__(self, browser, *, stall=False, token=False, hidden=False, viewport=None, legacy=False):
         self.events = []
+        self.audit = []
+        self.page_errors = []
         self.requests = []
         self.batches = []
         self.stalled = []
@@ -32,6 +36,15 @@ class Fixture:
         self.context = browser.new_context(viewport=viewport or {'width':390,'height':844},
                                            locale='ru-RU',service_workers='block',has_touch=True,is_mobile=True)
         self.page = self.context.new_page()
+        self.page.on('pageerror', lambda e: self.page_errors.append(str(e)))
+        if legacy:
+            # Exercise the APIs missing from Chrome 89 / old Android WebViews,
+            # without changing the app or globally polyfilling the browser.
+            self.page.add_init_script("""
+              for (const [object,key] of [[Array.prototype,'at'],[Object,'hasOwn'],
+                [AbortSignal,'timeout'],[crypto,'randomUUID']])
+                Object.defineProperty(object,key,{value:undefined,configurable:true});
+            """)
         if token:
             self.page.add_init_script("localStorage.setItem('neotaro_token','fixture-only')")
         if hidden:
@@ -85,6 +98,13 @@ class Fixture:
                  'access-control-allow-headers':r.request.headers.get('access-control-request-headers','*')}
         if r.request.method=='OPTIONS':
             return r.fulfill(status=204, headers=headers)
+        if u.netloc.endswith('.supabase.co') and u.path.endswith('/checkout-email-audit'):
+            self.audit.append(json.loads(r.request.post_data))
+            return r.fulfill(json={'success':True},headers=headers)
+        if u.netloc=='api.neotaro.ru' and u.path.endswith('/qa/session'):
+            return r.fulfill(json={**DATA,'expires_at':int(time.time())+3600,
+                'plans':{'tripwire':{'price':19,'energy':10},'pro':{'price':1990,'energy':100},
+                         'upsell':{'price':149,'energy':0}}},headers=headers)
         if u.netloc=='api.neotaro.ru' and (u.path.endswith('/spreads') or u.path.endswith('/get-user')):
             if self.stall:
                 # Leave the intercepted request pending. Real page timers continue.
@@ -96,8 +116,8 @@ class Fixture:
         if u.netloc=='api.neotaro.ru':
             return r.fulfill(json={},headers=headers)
         return r.fulfill(status=204)
-    def open(self):
-        self.page.goto(self.base+'/app/?utm_campaign=717789732#feelings',wait_until='domcontentloaded',timeout=20000)
+    def open(self,route='feelings'):
+        self.page.goto(self.base+'/app/?utm_campaign=717789732#'+route,wait_until='domcontentloaded',timeout=20000)
     def wait(self, name, timeout=12000):
         end=time.monotonic()+timeout/1000
         while time.monotonic()<end:
@@ -124,18 +144,55 @@ class Fixture:
 def run():
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--disable-gpu'])
-        # Real deep link, actual rendered question, no app behavior changed.
-        f=Fixture(browser);f.open()
-        start=f.wait('navigation_start'); target=f.wait('quiz_targeted')
-        ready=f.wait('quiz_ready'); visible=f.wait('quiz_visible')
-        assert start['nav_id']==target['nav_id']==ready['nav_id']==visible['nav_id']
-        assert start['entry_kind']=='quiz_link' and target['quiz_kind']=='feelings'
-        assert start['campaign_id']=='717789732'
-        initial=next(b['events'] for b in f.batches if any(e['event_name']=='navigation_start' for e in b['events']))
-        assert {'navigation_start','quiz_targeted'} <= {e['event_name'] for e in initial}
-        assert ready['elapsed_ms']<=visible['elapsed_ms'] and visible['visible']
-        assert f.page.locator('#v-table.is-on #tb-form .qz-q').is_visible()
+        # Actual deep-link entry point, modern and Chrome-89 missing APIs.
+        for legacy in (False,True):
+            for route,kind in (('feelings','feelings'),('yes-no','yesno'),('past-present','past_present'),('compat','compat')):
+                f=Fixture(browser,legacy=legacy);f.open(route)
+                start=f.wait('navigation_start'); target=f.wait('quiz_targeted')
+                ready=f.wait('quiz_ready'); visible=f.wait('quiz_visible')
+                assert start['nav_id']==target['nav_id']==ready['nav_id']==visible['nav_id']
+                assert start['entry_kind']=='quiz_link' and target['quiz_kind']==kind
+                assert start['campaign_id']=='717789732'
+                initial=next(b['events'] for b in f.batches if any(e['event_name']=='navigation_start' for e in b['events']))
+                assert {'navigation_start','quiz_targeted'} <= {e['event_name'] for e in initial}
+                assert ready['elapsed_ms']<=visible['elapsed_ms'] and visible['visible']
+                assert f.page.locator('#v-table.is-on #tb-form .qz-q').is_visible()
+                assert not f.page_errors, f.page_errors
+                if legacy:
+                    assert f.page.evaluate("typeof Array.prototype.at==='undefined' && typeof crypto.randomUUID==='undefined'")
+                    if route=='compat':
+                        result=f.page.evaluate("fnRestoreCompatDateDraft({v:6,i:0,a:{}},FN_COMPAT_DEPTH_FORM)")
+                        assert result['v']==7 and isinstance(result['i'],int)
+                    if route=='feelings':
+                        # All API requests are intercepted. The test ID/view-key
+                        # exercise the audit event UUID without sending any PII.
+                        f.page.evaluate("FN.id=42; FN.k='fixture-only'; fnRecordCheckoutEmailFailure('email_missing','',false)")
+                        end=time.monotonic()+4
+                        while not f.audit and time.monotonic()<end:f.page.wait_for_timeout(100)
+                        assert len(f.audit)==1 and uuid.UUID(f.audit[0]['eventId']).version==4
+                        assert f.audit[0]['reason']=='email_missing' and f.audit[0]['enteredEmail'] is None
+                f.close()
+                print(f'quiz {route}: {"legacy APIs disabled" if legacy else "modern"} OK',flush=True)
+
+        # QA-only fallback APIs and routes, mocked /qa/session and fake local
+        # invoice fixture (no external billing/real payment).
+        f=Fixture(browser,legacy=True)
+        f.page.goto(f.base+'/app/#qa=fixture-only',wait_until='domcontentloaded')
+        f.page.wait_for_function("() => NEO_QA && NEO_QA.data && document.getElementById('shell').style.display==='flex'")
+        qa=f.page.evaluate("""() => {
+          const made=qaApi('/funnel/spread','POST',{spread_type:'feelings',question:'local fixture'});
+          const checked=qaApi('/funnel/checkout','POST',{spread_id:made.spread_id,view_key:made.view_key,plan:'tripwire',agree:true,email:''});
+          const status=qaApi('/funnel/status/'+made.spread_id+'?k='+made.view_key,'GET',{});
+          const state=qaState();state.readings[0].payment='paid';qaStore(state);
+          const continuation=qaApi('/funnel/continuation/'+made.spread_id,'GET',{});
+          return {made:made.success,key:made.view_key,checkout:checked.success,status:status.success,
+                  continuation:continuation.success&&continuation.available};
+        }""")
+        assert qa['made'] and qa['checkout'] and qa['status'] and qa['continuation']
+        assert uuid.UUID(qa['key']).version==4
+        assert not f.page_errors, f.page_errors
         f.close()
+        print('legacy QA compatibility OK',flush=True)
 
         # Leave while the catalog API is still pending AND regular delivery fails.
         # The real cross-origin unload beacon itself must include preceding milestones.
@@ -188,6 +245,6 @@ def run():
             f.page.wait_for_timeout(100)
         assert any(e['nav_id']==prior and e['event_name']=='navigation_start' for e in f.events)
         f.close();browser.close()
-    print('quiz-load browser tests passed (7 scenarios)')
+    print('quiz-load and legacy browser tests passed (15 scenarios)')
 
 if __name__=='__main__': run()
