@@ -21,7 +21,9 @@
     }
     var nav=uuid(), seq=0, stage='boot', counts=Object.create(null), target='',
         prefix='neo_qload_v1:', pending=new Map(), storage=null, timer=0, inflight=false,
-        delay=1500, retryAt=0, probeScheduled=false, probeTimer=0, probeUntil=0, ready=false, seen=false, acted=false;
+        delay=1500, retryAt=0, timerAt=0, activeKeys=new Set(), fastTimer=0, fastSending=false, fastDirty=false,
+        probeScheduled=false, probeTimer=0, probeUntil=0, ready=false, seen=false, acted=false;
+    var facts=Object.create(null), mirrorBuffer=[], mirrorSink=null, mirrorCounts=Object.create(null);
     try{storage=window.localStorage;}catch(_){}
     var viewNames=new Set(['home','practices','spreads','table','shop','profile','settings','memory','dream','calendar','astro','syn','matrix','chat','subscription']);
     var raw=hash || search.get('spread') || search.get('view') || '';
@@ -83,8 +85,30 @@
       }
     }
     function schedule(ms){
-      if(timer)return;
-      timer=setTimeout(function(){timer=0;flush();},ms);
+      var at=Date.now()+ms;
+      if(timer&&timerAt<=at)return;
+      clearTimeout(timer);timerAt=at;
+      timer=setTimeout(function(){timer=0;timerAt=0;flush();},Math.max(0,ms));
+    }
+    // A stalled first packet must not hold subsequent visible/input milestones.
+    // The second sender coalesces new events and requires the same exact ACK.
+    function critical(){
+      schedule(0);
+      if(!inflight&&Date.now()>=retryAt)return;
+      if(fastSending){fastDirty=true;return;}
+      if(!fastTimer)fastTimer=setTimeout(fastFlush,120);
+    }
+    async function fastFlush(){
+      fastTimer=0;
+      if(fastSending||navigator.onLine===false)return;
+      if(!inflight&&Date.now()>=retryAt){schedule(0);return;}
+      var batch=Array.from(pending.values()).map(function(row){return row.event;})
+        .filter(function(e){return e.nav_id===nav&&!activeKeys.has(id(e));}).slice(-16);
+      if(!batch.length)return;
+      fastSending=true;fastDirty=false;
+      await send(batch,true);
+      fastSending=false;
+      if(fastDirty){fastDirty=false;critical();}
     }
     async function send(batch,urgent){
       try{
@@ -112,12 +136,50 @@
       var batch=Array.from(pending.values()).sort(function(a,b){
         return (a.event.nav_id===nav?0:1)-(b.event.nav_id===nav?0:1)||a.saved-b.saved;
       }).slice(0,16).map(function(row){return row.event;});
+      activeKeys=new Set(batch.map(id));
       var ok=await send(batch,false);
+      activeKeys.clear();
       inflight=false;
       if(ok){delay=1500;retryAt=0;if(pending.size)schedule(50);}
       else{retryAt=Date.now()+delay;delay=Math.min(120000,delay*2);schedule(Math.max(100,retryAt-Date.now()));}
     }
     var once=new Set(['navigation_start','quiz_targeted','app_ready','catalog_wait','catalog_wait_timeout','quiz_target_not_found','quiz_ready','quiz_visible','quiz_first_input','vpn_hint_shown','vpn_hint_visible']);
+    var mirrored=new Set(['navigation_start','quiz_targeted','app_ready','quiz_ready','quiz_visible','quiz_first_input',
+      'catalog_wait_timeout','quiz_target_not_found','vpn_hint_shown','visibility_hidden','pagehide']);
+    function compactDetail(e){
+      var shortStage={boot:'b',app:'a',target:'t',ready:'r',visible:'v',engaged:'i'};
+      var d='n='+e.nav_id+' s='+e.seq+' ms='+e.elapsed_ms+' ts='+e.started_ms+' c='+(e.campaign_id||'0')+
+        ' st='+(shortStage[e.stage]||'b')+' f='+(e.visible?'1':'0')+(e.viewport_ok?'1':'0')+
+        (typeof e.persisted==='boolean'?(e.persisted?'1':'0'):'-');
+      ['r','v','i'].forEach(function(k){var x=facts[k];if(x)d+=' '+k+'='+x.seq+':'+x.elapsed_ms;});
+      // Exact stage evidence is never truncated. Optional context fits only
+      // if the old UX detail format's 150-character limit allows it.
+      // Optional startup facts keep exact clocks when a combined checkpoint
+      // replaces multiple initial UX records.
+      ['a','t','x'].forEach(function(k){var x=facts[k];if(x){var v=' '+k+'='+x.seq+':'+x.elapsed_ms;if(d.length+v.length<=150)d+=v;}});
+      if(e.quiz_kind&&d.length+3+e.quiz_kind.length<=150)d+=' k='+e.quiz_kind;
+      if(e.entry_kind&&d.length+4+e.entry_kind.length<=150)d+=' ek='+e.entry_kind;
+      return d.length<=150?d:'';
+    }
+    function mirror(e){
+      var name=e.event_name,n=mirrorCounts[name]||0;
+      var cap=name==='visibility_hidden'||name==='pagehide'?2:1;
+      if(!mirrored.has(name)||n>=cap)return;
+      mirrorCounts[name]=n+1;
+      var d=compactDetail(e);if(!d)return;
+      var item={event:'metric_'+name,detail:d,key:id(e),source:e};
+      if(mirrorSink){try{mirrorSink(item);}catch(_){}}
+      else if(mirrorBuffer.length<14)mirrorBuffer.push(item);
+    }
+    function attachUxRecorder(sink){
+      mirrorSink=sink;
+      var buffered=mirrorBuffer.splice(0),hasTarget=buffered.some(function(item){return item.event==='metric_quiz_targeted';});
+      buffered.forEach(function(item){
+        // A targeted initial snapshot already includes navigation start.
+        if(hasTarget&&item.event==='metric_navigation_start')return;
+        try{sink(item);}catch(_){}
+      });
+    }
     function emit(name,extra,urgent){
       try{
         var n=counts[name]||0, cap=once.has(name)?1:(name==='api_failure'?8:(name==='pagehide'||name==='pageshow'?4:6));
@@ -130,9 +192,13 @@
         if(campaign)e.campaign_id=campaign;
         if(extra)Object.assign(e,extra);
         persist(e);
-        // Keep legacy UX as a secondary channel for foreground quiz milestones, with a different event namespace.
-        if(['quiz_ready','quiz_visible','catalog_wait_timeout','vpn_hint_shown'].includes(name) &&
-          typeof window.neoUxRec==='function')try {window.neoUxRec('metric_'+name,'ms='+e.elapsed_ms);}catch(_){}
+        if(name==='navigation_start')facts.x=e;
+        else if(name==='quiz_targeted')facts.t=e;
+        else if(name==='app_ready')facts.a=e;
+        else if(name==='quiz_ready')facts.r=e;
+        else if(name==='quiz_visible')facts.v=e;
+        else if(name==='quiz_first_input')facts.i=e;
+        mirror(e);
         if(urgent){
           // The current navigation may still have an unacknowledged regular batch.
           // Include its earlier milestones with this hide/exit event, rather than
@@ -157,6 +223,7 @@
           }
           schedule(50);
         }else if(name==='navigation_start'){schedule(0);}
+        else if(name==='quiz_ready'||name==='quiz_visible'||name==='quiz_first_input')critical();
         else schedule(700);
       }catch(_){}
     }
@@ -210,11 +277,19 @@
       probeUntil=performance.now()+1600;
       probeCycle();
     }
+    function markReady(){
+      if(ready)return;
+      ready=true;if(!seen&&!acted)stage='ready';emit('quiz_ready');
+    }
+    function markVisible(){
+      if(seen)return;
+      seen=true;if(!acted)stage='visible';emit('quiz_visible');clearTimeout(probeTimer);probeTimer=0;
+    }
     function probeCycle(){
       try{
         if(seen||!target)return;
         var q=activeQuestion();
-        if(q&&!ready){ready=true;stage='ready';emit('quiz_ready');}
+        if(q)markReady();
         if(!probeScheduled&&document.visibilityState==='visible'){
           probeScheduled=true;
           requestAnimationFrame(function(){
@@ -222,8 +297,8 @@
               probeScheduled=false;
               try{
                 var p=activeQuestion();
-                if(p&&!ready){ready=true;stage='ready';emit('quiz_ready');}
-                if(!seen&&p&&inViewport(p)){seen=true;stage='visible';emit('quiz_visible');clearTimeout(probeTimer);probeTimer=0;}
+                if(p)markReady();
+                if(p&&inViewport(p))markVisible();
               }catch(_){}
             });
           });
@@ -233,14 +308,15 @@
         }
       }catch(_){}
     }
-    function firstInput(ev){
+    // Count accepted non-empty quiz answers, not incidental button clicks
+    // or focus, invalid Next, Skip and echo screens.
+    function acceptedInput(){
       try{
-        if(acted||!ev.isTrusted||!ev.target.closest||!ev.target.closest('#v-table.is-on #tb-form .qz')||
-           !ev.target.closest('button,input,textarea,select'))return;
+        if(acted||document.visibilityState!=='visible')return;
         var q=activeQuestion();
         if(!q)return;
-        probe();
-        if(!seen&&inViewport(q)){seen=true;stage='visible';emit('quiz_visible');}
+        markReady();
+        if(inViewport(q))markVisible();
         acted=true;stage='engaged';emit('quiz_first_input');
       }catch(_){}
     }
@@ -254,7 +330,8 @@
       }catch(_){}
     }
     window.neoQuizMetric={
-      target:markTarget,appReady:appReady,probe:probe,
+      target:markTarget,appReady:appReady,probe:probe,acceptedInput:acceptedInput,
+      attachUxRecorder:attachUxRecorder,refreshUxDetail:compactDetail,
       catalogWait:function(){emit('catalog_wait');},
       catalogTimeout:function(){emit('catalog_wait_timeout');},
       targetMissing:function(){emit('quiz_target_not_found');},
@@ -272,8 +349,6 @@
     window.addEventListener('online',function(){retryAt=0;restore();void flush();});
     window.addEventListener('resize',probe,{passive:true});
     document.addEventListener('scroll',probe,{capture:true,passive:true});
-    document.addEventListener('click',firstInput,true);
-    document.addEventListener('input',firstInput,true);
     restore();emit('navigation_start');
     if(entry==='quiz_link')markTarget(raw);
     document.addEventListener('DOMContentLoaded',probe,{once:true});
@@ -14302,6 +14377,7 @@ function qzDateIn(key, part, el, nextKey){
     QZ.a[key] = '';
   }
   qzSave();
+  if(qzIsoOk(QZ.a[key],key)) window.neoQuizMetric?.acceptedInput();
   qzUpdateLive();
   if(key === 'mydate' || key === 'pdate') qzUpdatePairDatesAction();
 
@@ -14632,6 +14708,7 @@ function qzPick(k){
     arr = arr.indexOf(o.v) !== -1 ? arr.filter(x => x !== o.v) : arr.concat([o.v]);
     if(st.mx) fnMatrixChoose(st,QZ.a,arr);
     QZ.a[st.id] = arr;
+    if(arr.length) window.neoQuizMetric?.acceptedInput();
     qzSave(); qzRender();
     return;
   }
@@ -14639,19 +14716,21 @@ function qzPick(k){
   if(form.readingDepth) fnDepthBeforePick(st,QZ.a,o.v);
   QZ.a[st.id] = o.v;
   if(typeof st.after === 'function'){ try{ st.after(QZ.a); }catch(e){} }
+  if(o.v!==null && o.v!==undefined && o.v!=='') window.neoQuizMetric?.acceptedInput();
   qzSave(); qzRender();
   if(qzNextIdx(form.steps, QZ.i) !== -1){
     const at = QZ.i, source = S.spread;
     setTimeout(() => { if(S.spread === source && QZ.i === at && (!form.readingDepth || S.view === 'table') && (!(st.mx || form.readingDepth) || QZ.a[st.id] === o.v)) qzAdvance(); }, 220);
   }
 }
-function qzInput(v){ const st = qzStep(); if(!st) return; QZ.a[st.id] = v; qzSave(); }
+function qzInput(v){ const st = qzStep(); if(!st) return; QZ.a[st.id] = v; qzSave(); if(qzHuman(st,QZ.a)) window.neoQuizMetric?.acceptedInput(); }
 function qzSugg(k){
   const form = qzForm(), st = qzStep();
   if(!form || !st) return;
   const s = qzList(st.sugg, QZ.a)[k];
   if(!s) return;
   QZ.a[st.id] = s;
+  if(String(s).trim()) window.neoQuizMetric?.acceptedInput();
   qzSave();
   qzRender();
   try{ bridge.haptic(); }catch(e){}
@@ -14681,6 +14760,7 @@ function qzNext(){
     delete QZ.a.pdate;
     delete QZ.a._dp_pdate;
   }
+  if(st.type!=='echo' && qzHuman(st,QZ.a)) window.neoQuizMetric?.acceptedInput();
   qzAdvance();
 }
 function qzSkip(){ const st = qzStep(); if(!st) return; QZ.a[st.id] = ''; qzAdvance(); }
@@ -15725,7 +15805,12 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
   var queue = [];
   var sentCount = 0;
   var MAX_SEND = 135;
-  var flushTimer = null;
+  var flushTimer = null, flushAt = 0;
+  // Four mirror kinds existed before and retain the same 135-event budget.
+  // Reserve the four slots beyond the existing 135 + paid-email impression.
+  // Shared per legacy SID across reloads; skip bonus if storage is unavailable.
+  var legacyMirror=new Set(['metric_quiz_ready','metric_quiz_visible','metric_catalog_wait_timeout','metric_vpn_hint_shown']);
+  var bonusKey='neo_ux_qload_bonus_v1:'+sid, MAX_BONUS=4;
   var clickHistory = [];
   var seenPrices = false;
 
@@ -15746,10 +15831,42 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
     };
   }
 
+  function armFlush(ms){
+    var at=Date.now()+ms;
+    if(flushTimer&&flushAt<=at)return;
+    clearTimeout(flushTimer);flushAt=at;
+    flushTimer=setTimeout(function(){flush(false);},ms);
+  }
+  function reserveBonus(item){
+    try{
+      var saved=JSON.parse(localStorage.getItem(bonusKey)||'null');
+      var keys=Array.isArray(saved?.keys)?saved.keys:[];
+      // Save the last slot for a confirmed non-BFCache exit.
+      var exit=item.event==='metric_pagehide'&&item.source?.persisted===false;
+      if(keys.length>=(exit?MAX_BONUS:MAX_BONUS-1)||keys.indexOf(item.key)!==-1||
+          (item.event==='metric_pagehide'&&!exit))return false;
+      keys.push(item.key);
+      localStorage.setItem(bonusKey,JSON.stringify({keys:keys,saved:Date.now()}));
+      return true;
+    }catch(_){return false;}
+  }
+  function recMetric(item){
+    var bonus=!legacyMirror.has(item.event);
+    if(bonus&&!reserveBonus(item))return;
+    if(!bonus&&sentCount+queue.filter(function(e){return !e._bonusMetric;}).length>=MAX_SEND)return;
+    var event={t:sec(),e:item.event,d:item.detail};
+    // Internal flags do not change the stored UX payload schema.
+    Object.defineProperty(event,'_bonusMetric',{value:bonus});
+    Object.defineProperty(event,'_metricNav',{value:item.key.split(':')[0]});
+    Object.defineProperty(event,'_metricSource',{value:item.source});
+    queue.push(event);
+    armFlush(180);
+  }
+
   function rec(event, detail) {
     try{ localStorage.setItem(ACT_KEY, String(Date.now())); }catch(e){}
     // Reserve one extra slot for the post-payment impression in a long session.
-    if (sentCount + queue.length >= MAX_SEND + (event === 'paid_email_form_shown' ? 1 : 0)) return;
+    if (sentCount + queue.filter(function(e){return !e._bonusMetric;}).length >= MAX_SEND + (event === 'paid_email_form_shown' ? 1 : 0)) return;
     queue.push({
       t: sec(),
       e: String(event || '').slice(0, 32),
@@ -15759,19 +15876,30 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
       flush(true);
     } else if (event === 'paid_ok' || event === 'paid_email_form_shown' || queue.length >= 8) {
       flush(false);
-    } else if (!flushTimer) {
-      flushTimer = setTimeout(function(){ flush(false); }, 4000);
+    } else {
+      armFlush(4000);
     }
   }
   window.neoUxRec = rec;
 
   function flush(isUnload) {
     clearTimeout(flushTimer);
-    flushTimer = null;
+    flushTimer = null;flushAt=0;
     if (!queue.length) return;
 
     var batch = queue.splice(0, 35);
-    sentCount += batch.length;
+    sentCount += batch.filter(function(e){return !e._bonusMetric;}).length;
+    // Refresh cumulative facts just before delivery; each pair still has its
+    // original exact sequence/time, even if observed after this mirror event.
+    batch.forEach(function(e){if(e._metricSource){var d=window.neoQuizMetric?.refreshUxDetail(e._metricSource);if(d)e.d=d;}});
+    // Link ordinary events in the same appended batch without altering their
+    // details or adding context rows. b=N covers the N following entries.
+    var markerIndex=batch.findIndex(function(e){return e._metricNav&&e.d.length+(' b='+String(batch.length-1)).length<=150;});
+    if(markerIndex>=0){
+      var marker=batch.splice(markerIndex,1)[0];
+      marker.d+=' b='+batch.length;
+      batch.unshift(marker);
+    }
 
     var payload = JSON.stringify({
       sid: sid,
@@ -15799,6 +15927,21 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
       }).catch(function(){});
     } catch(e){}
   }
+
+  // This secondary legacy sink is best-effort: its generic OK and cap
+  // cannot acknowledge durable storage. Do not retry its append-only records
+  // or clear the independent collector's exact ACK queue based on that sink.
+  try{
+    var cutoff=Date.now()-86400000,expired=[];
+    for(var i=0;i<localStorage.length;i++){
+      var k=localStorage.key(i);
+      if(k&&k.indexOf('neo_ux_qload_bonus_v1:')===0&&k!==bonusKey){
+        try{if(JSON.parse(localStorage.getItem(k))?.saved<cutoff)expired.push(k);}catch(_){expired.push(k);}
+      }
+    }
+    expired.forEach(function(k){localStorage.removeItem(k);});
+  }catch(_){}
+  window.neoQuizMetric?.attachUxRecorder(recMetric);
 
   /* 1. Старт сессии */
   rec('boot', 'hash=' + (location.hash || '#home') + ' guest=' + (typeof isGuest === 'function' && isGuest() ? 1 : 0));

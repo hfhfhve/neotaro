@@ -32,6 +32,10 @@ class Fixture:
         self.maintenance = False
         self.catalog = DATA
         self.api_calls = []
+        self.ux_reject = False
+        self.ux_batches = []
+        self.ux_events = []
+        self.edge_first_delay = 0
         self.reject = False
         self.site = self.make_http_server(False)
         self.collector = self.make_http_server(True)
@@ -87,6 +91,8 @@ class Fixture:
                 if not collector:return self.answer(404)
                 data=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 ev=data['events'];fixture.requests.extend(ev)
+                if fixture.edge_first_delay and not fixture.batches:
+                    first_delay=fixture.edge_first_delay;fixture.edge_first_delay=0;time.sleep(first_delay)
                 beacon=self.headers.get('Sec-Fetch-Mode')=='no-cors'
                 accepted=not fixture.reject or (fixture.allow_beacons and beacon)
                 fixture.batches.append({'beacon':beacon,'accepted':accepted,'events':ev})
@@ -109,6 +115,12 @@ class Fixture:
             return r.fulfill(json={**DATA,'expires_at':int(time.time())+3600,
                 'plans':{'tripwire':{'price':19,'energy':10},'pro':{'price':1990,'energy':100},
                          'upsell':{'price':149,'energy':0}}},headers=headers)
+        if u.netloc=='api.neotaro.ru' and u.path.endswith('/ux/track'):
+            batch=json.loads(r.request.post_data or '{}')
+            self.ux_batches.append(batch)
+            if self.offline or self.ux_reject:return r.fulfill(json={'ok':False},status=503,headers=headers)
+            self.ux_events.extend(batch.get('events',[]))
+            return r.fulfill(json={'ok':True},headers=headers)
         if u.netloc=='api.neotaro.ru':
             data=json.loads(r.request.post_data) if r.request.post_data else None
             self.api_calls.append((u.path,r.request.method,data))
@@ -181,6 +193,129 @@ def answer_quiz(f, *, stop_before_last=False):
         if st['last']:return steps
         p.wait_for_function("id=>document.querySelector('#tb-form .qz')?.dataset.step!==id",arg=st['id'],timeout=5000)
     raise AssertionError('quiz did not finish')
+
+def metric_fields(ev):
+    return dict(word.split('=',1) for word in ev['d'].split() if '=' in word)
+
+def wait_ux(f,name,nav=None,timeout=9000):
+    end=time.monotonic()+timeout/1000
+    while time.monotonic()<end:
+        for ev in f.ux_events:
+            if ev['e']==name and (nav is None or metric_fields(ev).get('n')==nav):return ev
+        f.page.wait_for_timeout(100)
+    raise AssertionError(f'missing UX {name} nav={nav}; events={[ev["e"] for ev in f.ux_events]}')
+
+def assert_mirror(f,ev):
+    fields=metric_fields(ev)
+    local=f.page.evaluate("""() => Object.keys(localStorage).filter(k=>k.startsWith('neo_qload_v1:')).map(k=>JSON.parse(localStorage[k]).event)""")
+    known_rows=f.requests+local
+    main=next(item for item in known_rows if item['nav_id']==fields['n'] and item['seq']==int(fields['s']))
+    assert ev['e']=='metric_'+main['event_name'] and int(fields['ms'])==main['elapsed_ms']
+    assert int(fields['ts'])==main['started_ms'] and fields['c']=='717789732'
+    assert len(ev['d'])<=150
+    for short,name in (('r','quiz_ready'),('v','quiz_visible'),('i','quiz_first_input'),
+                       ('x','navigation_start'),('t','quiz_targeted'),('a','app_ready')):
+        if short in fields:
+            seq,ms=map(int,fields[short].split(':'))
+            known=next(item for item in known_rows if item['nav_id']==fields['n'] and item['seq']==seq)
+            assert known['event_name']==name and known['elapsed_ms']==ms
+
+def run_linkage(browser):
+    # Independent collector unavailable; the existing UX endpoint still
+    # stores the exact same navigation/event identity and cumulative facts.
+    f=Fixture(browser,legacy=True);f.reject=True;f.open()
+    ready=wait_ux(f,'metric_quiz_ready')
+    nav=metric_fields(ready)['n']
+    for name in ('quiz_targeted','app_ready','quiz_ready','quiz_visible'):
+        assert_mirror(f,wait_ux(f,'metric_'+name,nav))
+    assert 'x' in metric_fields(wait_ux(f,'metric_quiz_targeted',nav))
+    f.page.locator('#tb-form .qz-opt').first.focus()
+    f.page.wait_for_timeout(400)
+    assert not any(e['e']=='metric_quiz_first_input' for e in f.ux_events)
+    f.page.locator('#tb-form .qz-opt').first.click()
+    first=wait_ux(f,'metric_quiz_first_input',nav)
+    f.page.wait_for_timeout(300)
+    # Primary request may briefly be in backoff but never loses its durable row.
+    assert_mirror(f,first)
+    assert {'r','v','i'}<=metric_fields(first).keys()
+    assert f.page.evaluate("Object.keys(localStorage).some(k=>k.startsWith('neo_qload_v1:'))")
+    assert not f.events and not f.page_errors
+    f.close();print('edge blocked: exact UX mirrors and stage facts OK',flush=True)
+
+    # In a short visit, visible/input can arrive even while the first primary
+    # HTTP response is intentionally held open.
+    f=Fixture(browser);f.edge_first_delay=6
+    started=time.monotonic();f.open();f.wait('quiz_visible',5000)
+    f.page.locator('#tb-form .qz-opt').first.click();f.wait('quiz_first_input',5000)
+    assert time.monotonic()-started<6
+    assert not f.page_errors;f.close();print('urgent ACK batch while initial edge request is stalled OK',flush=True)
+
+    # Reverse failure. The exact independent ACK is authoritative, old UX
+    # append-only writes are deliberately not replayed (its ACK is generic).
+    f=Fixture(browser);f.ux_reject=True;f.open();f.wait('quiz_visible')
+    f.page.locator('#tb-form .qz-opt').first.click();first=f.wait('quiz_first_input')
+    nav=first['nav_id'];f.page.wait_for_timeout(700)
+    assert not f.ux_events and f.page.evaluate("nav=>!Object.keys(localStorage).some(k=>k.startsWith('neo_qload_v1:'+nav+':'))",arg=nav)
+    f.ux_reject=False;f.page.evaluate("window.dispatchEvent(new Event('online'))")
+    f.page.goto(f.base+'/left');f.open()
+    mirrored=wait_ux(f,'metric_quiz_ready')
+    assert metric_fields(mirrored)['n']!=nav
+    assert not any(metric_fields(e).get('n')==nav for e in f.ux_events if e['e'].startswith('metric_'))
+    assert not f.page_errors;f.close();print('UX blocked: independent ACK and no duplicate legacy replay OK',flush=True)
+
+    # Both network paths fail and the user reloads their saved questionnaire.
+    # Fresh navigation identity, original queued records replay without clock
+    # or sequence changes when connections return.
+    f=Fixture(browser);f.offline=True;f.reject=True;f.ux_reject=True
+    f.open('compatibility');f.wait_pending('quiz_ready')
+    p=f.page
+    p.locator('#qzd-mydate-d').fill('12')
+    p.locator('#tb-form .qz-next').click()
+    p.wait_for_timeout(200)
+    assert not any(e['event_name']=='quiz_first_input' for e in f.requests)
+    p.locator('#qzd-mydate-m').fill('05');p.locator('#qzd-mydate-y').fill('1995')
+    prior=f.wait_pending('quiz_first_input')['nav_id']
+    p.locator('#tb-form .qz-next').click()
+    p.wait_for_function("qzStep().id==='partner_date'")
+    p.reload(wait_until='domcontentloaded')
+    p.wait_for_function("qzStep()?.id==='partner_date'")
+    assert p.evaluate("QZ.a.mydate==='1995-05-12'")
+    f.offline=False;f.reject=False;f.ux_reject=False
+    p.evaluate("window.dispatchEvent(new Event('online'))")
+    end=time.monotonic()+12
+    while time.monotonic()<end and not any(e['nav_id']==prior and e['event_name']=='quiz_first_input' for e in f.events):
+        p.wait_for_timeout(100)
+    assert any(e['nav_id']==prior and e['event_name']=='quiz_first_input' for e in f.events)
+    new=next(e['nav_id'] for e in f.requests if e['event_name']=='navigation_start' and e['nav_id']!=prior)
+    assert new!=prior
+    assert not any(p.endswith(('/funnel/spread','/funnel/checkout')) for p,_,_ in f.api_calls)
+    assert not f.page_errors;f.close();print('both paths offline, new nav/draft reload and independent replay OK',flush=True)
+
+    # Repeated documents within the existing 30-minute UX session do not
+    # multiply bonus records; old ready/visible still correlate on each reload.
+    f=Fixture(browser)
+    for _ in range(3):
+        f.open();f.page.locator('#tb-form .qz-q').wait_for()
+        # The saved draft may reopen at a text question after the first visit.
+        opts=f.page.locator('#tb-form .qz-opt')
+        if opts.count():opts.first.click()
+        f.page.wait_for_timeout(500)
+        f.page.goto(f.base+'/left')
+    f.page.wait_for_timeout(500)
+    bonuses=[ev for ev in f.ux_events if ev['e'].startswith('metric_') and ev['e'] not in
+             ('metric_quiz_ready','metric_quiz_visible','metric_catalog_wait_timeout','metric_vpn_hint_shown')]
+    assert len(bonuses)<=4
+    budget=f.page.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('neo_ux_qload_bonus_v1:')).map(k=>JSON.parse(localStorage[k]).keys.length)")
+    assert len(budget)==1 and budget[0]<=4
+    assert len({metric_fields(e)['n'] for e in f.ux_events if e['e']=='metric_quiz_visible'})>=2
+    assert not f.page_errors;f.close();print('shared SID bonus cap across reloads OK',flush=True)
+
+    # If both paths reject and no later return is possible, lack of receipt
+    # stays unknown; the tracker cannot fabricate proof of visibility.
+    f=Fixture(browser);f.offline=True;f.reject=True;f.ux_reject=True
+    f.open();f.wait_pending('quiz_ready');f.page.wait_for_timeout(500)
+    assert not f.events and not f.ux_events
+    f.close();print('both paths unavailable: no falsely received outcomes OK',flush=True)
 
 def run():
     with sync_playwright() as pw:
@@ -362,7 +497,9 @@ def run():
         while time.monotonic()<end and not any(e['nav_id']==prior and e['event_name']=='navigation_start' for e in f.events):
             f.page.wait_for_timeout(100)
         assert any(e['nav_id']==prior and e['event_name']=='navigation_start' for e in f.events)
-        f.close();browser.close()
-    print('quiz-load, local guest intake and legacy browser tests passed')
+        f.close()
+        run_linkage(browser)
+        browser.close()
+    print('quiz-load, linked UX, local guest intake and legacy browser tests passed')
 
 if __name__=='__main__': run()
