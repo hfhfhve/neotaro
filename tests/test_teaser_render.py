@@ -37,7 +37,7 @@ def checkout_fixture(price, recurring=True, snapshot=True, renewal=1990, fallbac
 
 
 def screen(chromium, kind, expected, baseline=None, checkout=None, query='', from_direct=False, landing_query=None,
-           landing_path='/', saved_attribution=None, width=390, mobile=True):
+           landing_path='/', saved_attribution=None, width=390, mobile=True, price_metric=None):
     browser_ctx = chromium.new_context(viewport={'width':width,'height':844}, is_mobile=mobile,
                                       locale='ru-RU',service_workers='block',has_touch=mobile)
     page = browser_ctx.new_page()
@@ -95,6 +95,9 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
                                  'localStorage.setItem(key,value);')
         page.goto(BASE+'/app/'+query+'#'+kind,wait_until='domcontentloaded')
         page.wait_for_function('k => typeof funnelDeal==="function" && typeof neoUxRec==="function" && S.spread?.id===k',arg=kind,timeout=8000)
+        if price_metric:
+            # Hide the paywall before its first render to rule out an earlier impression.
+            page.add_style_tag(content='#fn-fog { opacity:0 !important }')
         page.evaluate('''kind => {
           if(S.spread.id!==kind) throw new Error('test spread not found');
           return funnelDeal('Что поступки этого человека могут говорить о чувствах ко мне?', null);
@@ -117,6 +120,51 @@ def screen(chromium, kind, expected, baseline=None, checkout=None, query='', fro
                 assert protected==''
             page.wait_for_timeout(250)
             assert any(e.get('e')=='teaser_shown' and e.get('d')=='id=123 render='+expected for e in logs),logs
+        if price_metric:
+            # The production recorder is private: drain its real UX batches via
+            # its public recording hook, using only mocked requests in this test.
+            def impressions():
+                page.evaluate("for(let i=0;i<8;i++) neoUxRec('qa_probe','')")
+                page.wait_for_timeout(250)
+                return [e['d'] for e in logs if e.get('e')=='price_seen']
+            canonical=bool(checkout['tripwire'].get('checkout_display'))
+            price_selector='#fn-checkout-terms .fn-checkout-price' if canonical else '#fn-offer-price'
+            price_node=page.locator(price_selector)
+            if price_metric=='switch': page.evaluate("fnPickTier('pro',false)")
+            plan='pro' if price_metric=='switch' else 'tripwire'
+            price_node.scroll_into_view_if_needed()
+            assert price_node.get_attribute('data-fn-price')==plan
+            assert canonical is not page.locator('#fn-offer-price').is_visible()
+            page.wait_for_timeout(750)
+            assert impressions()==[], 'Transparent paywall must not count'
+            page.evaluate("""()=>{
+                document.querySelectorAll('style').forEach(s=>{
+                    if(s.textContent==='#fn-fog { opacity:0 !important }')s.remove();
+                });
+                const blocker=document.createElement('div');blocker.id='qa-price-blocker';
+                blocker.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#000';
+                document.body.appendChild(blocker);
+            }""")
+            page.wait_for_timeout(750)
+            assert impressions()==[], 'A covered price must not count'
+            page.evaluate("document.getElementById('qa-price-blocker').remove()")
+            price_node.scroll_into_view_if_needed()
+            page.wait_for_timeout(850)
+            assert impressions()==['id=123 plan='+plan],logs
+            # The same locked render must not produce duplicates, even if the
+            # price node is replaced by switching tiers.
+            page.evaluate("fnPickTier('tripwire',false)")
+            price_node.scroll_into_view_if_needed()
+            page.wait_for_timeout(650)
+            assert impressions()==['id=123 plan='+plan],logs
+            # Preserve the existing per-render dedup reset on a genuine re-render.
+            page.evaluate("funnelRenderLocked(FN.teaser, '')")
+            price_node.scroll_into_view_if_needed()
+            page.wait_for_timeout(850)
+            assert impressions()==['id=123 plan='+plan,'id=123 plan=tripwire'],logs
+            assert not orders
+            print(f'{kind}: price observation verified {price_metric} ({width}px)',flush=True)
+            return
         if checkout:
             terms=page.locator('#fn-checkout-terms')
             check=page.locator('#fn-agree')
@@ -281,6 +329,11 @@ if __name__=='__main__':
         screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),width=320)
         screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),width=1280,mobile=False)
         screen(browser,'feelings','rich',checkout=checkout_fixture(19),width=1280,mobile=False)
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19),price_metric='canonical_trial')
+        screen(browser,'compat','rich',checkout=checkout_fixture(19,False),price_metric='canonical_once')
+        screen(browser,'feelings','rich',checkout=checkout_fixture(0),price_metric='canonical_sbp')
+        screen(browser,'compat','rich',checkout=checkout_fixture(19),price_metric='switch',width=1280,mobile=False)
+        screen(browser,'feelings','rich',checkout=checkout_fixture(19,snapshot=False),price_metric='legacy',width=320)
         import hashlib
         for path, digest in [('soglashenie/2026-12-26.html','cfab577f8d4875550b5a9ffe226d09671fae7294ec6fd786a435296f8ad8d40c'),
                              ('politika/2026-12-24.html','6569068a832a27fbc151020f825819fb91aaa0924bd609aae2a89ac78191975b')]:
