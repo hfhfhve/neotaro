@@ -5090,6 +5090,103 @@ async function checkoutAttribution(){
   return {first: touch('first'), last: touch('last'), paid_click: touch('paid'), client_id: neoMetrikaClientId};
 }
 
+// Public, anonymous Russian catalogs only. Never copy the direct request's headers,
+// referrer, device id, query string or authentication to the secondary origin.
+const GUEST_CATALOG_GATEWAY = 'https://d5douq21q1afeca4fpsf.sive1a5y.apigw.yandexcloud.net/api';
+const guestReturnKeys = ['auth_token','paid','paid_spread','resume_spread','k','use_energy','card_binding','payment','payment_id','order_id','paid_sub','paid_energy','vk_app_id','vk_platform'];
+function guestReturnURL(){ const p = new URLSearchParams(location.search); return guestReturnKeys.some(k => p.has(k)); }
+const guestReturnEntry = guestReturnURL();
+function publicCatalogGroup(endpoint, method){
+  if(method !== 'GET' || (endpoint !== '/spreads?lang=ru' && endpoint !== '/subscription/plans?lang_code=ru')) return '';
+  try{
+    if(NEO_QA || NEO_READING_LINK || guestReturnEntry || !isGuest() || bridge.isTG || bridge.isVK || bridge.webUser ||
+       lang !== 'ru' || (S.lang && S.lang !== 'ru') || S.access?.paid || S.purchased ||
+       FN.id || FN.k || FN.paidView || FN.paymentPending || FN.resumed || guestReturnURL() ||
+       localStorage.getItem('neotaro_token') || localStorage.getItem('neotaro_user') ||
+       localStorage.getItem('neo_first_paid_sent') || localStorage.getItem('pending_spread_payment') || fnPendingCheckouts().length) return '';
+    return endpoint === '/spreads?lang=ru' ? 'spreads' : 'plans';
+  }catch(_){ return ''; } // No access to guest state: fail closed.
+}
+function validPublicCatalog(group, data, gateway){
+  if(data?.success !== true) return false;
+  if(group === 'spreads') return Array.isArray(data.spreads) && data.spreads.length > 0 &&
+    data.spreads.every(s => s && typeof s.id === 'string' && typeof s.name === 'string' && typeof s.category === 'string' &&
+      Number.isInteger(s.cards_count) && s.cards_count > 0 && Number.isFinite(s.price) && s.price >= 0);
+  return Array.isArray(data.plans) && data.plans.length > 0 && data.plans.every(p => p && typeof p.code === 'string' && typeof p.title === 'string' && Number.isFinite(p.price_rub) && p.price_rub >= 0) &&
+    Array.isArray(data.groups) && data.groups.every(g => g && Array.isArray(g.rows) && g.rows.every(r => r && typeof r.key === 'string' && r.cells)) &&
+    typeof data.recurring_enabled === 'boolean' && !!data.access?.features &&
+    (!gateway || (data.access.paid === false && data.access.plan === 'free'));
+}
+let guestCatalogRouteCount = 0;
+function guestCatalogFetch(endpoint, group, opts){
+  return new Promise((resolve,reject) => {
+    const direct = new AbortController(), gateway = new AbortController(), start = performance.now();
+    let done = false, started = false, gwFailed = false, authoritative = false, directFailure = null, timer;
+    function finish(route, packet, err){
+      if(done) return;
+      done = true; clearTimeout(timer);
+      opts.signal.removeEventListener('abort',expired);
+      window.removeEventListener('pagehide',leaving);
+      direct.abort(); gateway.abort();
+      try{
+        if(window.neoUxRec && guestCatalogRouteCount < 8){
+          guestCatalogRouteCount++;
+          window.neoUxRec('public_catalog_route','ep='+group+' result='+route+' hedge='+(started?1:0)+' ms='+Math.round(performance.now()-start)+
+            ' rid='+Date.now().toString(36)+'.'+guestCatalogRouteCount);
+        }
+      }catch(_){}
+      if(err) reject(err); else resolve(packet);
+    }
+    function expired(){ finish('timeout',null,new DOMException('Catalog deadline','AbortError')); }
+    function leaving(){ const err = new Error('Navigation away'); err.neoCatalogCanceled = true; finish('cancel',null,err); }
+    function maybeFailed(){
+      if(directFailure && gwFailed) finish('failed',directFailure.packet,directFailure.error);
+    }
+    function launch(){
+      if(done || started || gwFailed || authoritative) return;
+      if(publicCatalogGroup(endpoint,'GET') !== group){ gwFailed=true; maybeFailed(); return; }
+      started=true;
+      const path=group==='spreads' ? '/spreads?lang=ru' : '/subscription/plans?lang_code=ru';
+      (async()=>{
+        const r = await fetch(GUEST_CATALOG_GATEWAY+path,{method:'GET',headers:{Accept:'application/json'},credentials:'omit',
+          referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:gateway.signal});
+        if(!r.ok) throw new Error('Catalog HTTP');
+        const json = await r.json();
+        if(authoritative || !validPublicCatalog(group,json,true)) throw new Error('Catalog unavailable');
+        if(publicCatalogGroup(endpoint,'GET') !== group){ leaving(); return; }
+        finish('gateway',{res:r,json});
+      })().catch(()=>{ gwFailed=true; maybeFailed(); });
+    }
+    opts.signal.addEventListener('abort',expired,{once:true});
+    window.addEventListener('pagehide',leaving,{once:true});
+    if(opts.signal.aborted){ expired(); return; }
+    timer=setTimeout(launch,2500);
+    (async()=>{
+      const res = await fetch(API_URL+endpoint,{...opts,signal:direct.signal});
+      if(publicCatalogGroup(endpoint,'GET') !== group){ leaving(); return; }
+      // Direct business/authorization responses retain their ordinary meaning.
+      if(res.status>=400 && res.status<500){
+        authoritative=true; clearTimeout(timer); gateway.abort();
+        if(res.status===401){ finish('direct_status',{res}); return; }
+        const json = await res.json();
+        if(publicCatalogGroup(endpoint,'GET') !== group){ leaving(); return; }
+        finish('direct_status',{res,json}); return;
+      }
+      if(!res.ok){
+        directFailure={packet:{res}}; launch(); maybeFailed(); return;
+      }
+      const json=await res.json();
+      if(publicCatalogGroup(endpoint,'GET') !== group){ leaving(); return; }
+      if(json?.maintenance || json?.success===false){ finish('direct_status',{res,json}); return; }
+      if(!validPublicCatalog(group,json,false)) throw new Error('Invalid public catalog');
+      finish('direct',{res,json});
+    })().catch(error=>{
+      if(authoritative){ finish('direct_status',null,error); return; }
+      directFailure={error}; launch(); maybeFailed();
+    });
+  });
+}
+
 async function api(endpoint, method = 'POST', data = {}, silent = false){
   if(NEO_QA) return qaApi(endpoint, method, data);
   if (method === 'POST' && ATTRIBUTED_CHECKOUTS.has(endpoint)) {
@@ -5098,7 +5195,8 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
   const isHeavy = /\/funnel\/(spread|checkout|paid-email|upsell)|\/tarot\/(daily|spread|synastry)|\/free\/(daily|yesno)|\/chat\/send|\/astro\/(chart|reading)|\/matrix\/(get|reading|compat)|\/stt\//.test(endpoint);
   const timeoutMs = isHeavy ? 45000 : 18000;
   // Energy creation debits on the server and is not idempotent. Never replay it after a timeout.
-  const maxAttempts = endpoint === '/tarot/spread' && method === 'POST' ? 1 : (isHeavy ? 2 : 3);
+  const catalogGroup = publicCatalogGroup(endpoint,method);
+  const maxAttempts = catalogGroup || (endpoint === '/tarot/spread' && method === 'POST') ? 1 : (isHeavy ? 2 : 3);
 
   for(let attempt = 0; attempt < maxAttempts; attempt++){
     const ctrl = new AbortController();
@@ -5109,7 +5207,8 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
       const opts = { method, headers: bridge.headers(), signal: ctrl.signal };
       if(method !== 'GET') opts.body = JSON.stringify(data);
 
-      const res = await fetch(API_URL + endpoint, opts);
+      const catalog = catalogGroup ? await guestCatalogFetch(endpoint,catalogGroup,opts) : null;
+      const res = catalog ? catalog.res : await fetch(API_URL + endpoint, opts);
       clearTimeout(timer);
 
       if(res.status === 401 && bridge.isWeb){
@@ -5137,12 +5236,13 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
         throw httpErr;
       }
 
-      const json = await res.json();
+      const json = catalog ? catalog.json : await res.json();
       if(json && json.maintenance) { showGate('down'); return { success:false }; }
       return json;
 
     } catch(e){
       clearTimeout(timer);
+      if(e?.neoCatalogCanceled) return { success:false };
       const isTimeout = e && e.name === 'AbortError';
       const elapsed = Date.now() - t0;
       window.neoQuizMetric?.failure(endpoint,isTimeout?'timeout':(e?.neoMetricKind==='http_5xx'?'http_5xx':'network'),attempt+1,elapsed,attempt===maxAttempts-1);
@@ -15932,14 +16032,24 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
       } catch(e){}
     }
 
+    function retryRouteEvents(){
+      // Same document and SID only. Never replay the rest of the batch.
+      // One retry on missing acknowledgement; dedupe a lost ACK by (sid,rid).
+      var routeEvents=batch.filter(function(e){return e.e==='public_catalog_route'&&!e._routeRetried;});
+      routeEvents.forEach(function(e){Object.defineProperty(e,'_routeRetried',{value:true});});
+      if(!routeEvents.length)return;
+      sentCount-=routeEvents.length;
+      queue.push(...routeEvents);
+      armFlush(8000);
+    }
     try {
       fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: payload,
         keepalive: true
-      }).catch(function(){});
-    } catch(e){}
+      }).then(function(r){if(!r.ok)retryRouteEvents();},retryRouteEvents);
+    } catch(e){retryRouteEvents();}
   }
 
   // This secondary legacy sink is best-effort: its generic OK and cap
