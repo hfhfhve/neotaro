@@ -134,15 +134,29 @@
         if(['quiz_ready','quiz_visible','catalog_wait_timeout','vpn_hint_shown'].includes(name) &&
           typeof window.neoUxRec==='function')try {window.neoUxRec('metric_'+name,'ms='+e.elapsed_ms);}catch(_){}
         if(urgent){
-          // Do not wait for an in-flight batch on unload; duplicates are safe. The queue stays until acknowledged.
+          // The current navigation may still have an unacknowledged regular batch.
+          // Include its earlier milestones with this hide/exit event, rather than
+          // leaving gaps when the visitor never returns. Batches are idempotent.
           if(navigator.onLine!==false){
-            var queued=false;
-            try{if(navigator.sendBeacon)queued=navigator.sendBeacon(endpoint,JSON.stringify({key:anon,events:[e]}));}catch(_){}
-            // Beacon only reports queued: never erase durable events without a server ACK.
-            if(!queued)void send([e],true);
+            var current=Array.from(pending.values()).map(function(row){return row.event;})
+              .filter(function(event){return event.nav_id===nav;}).sort(function(a,b){return a.seq-b.seq;});
+            var batches=[current.length<=16?current:current.slice(0,15).concat([e])];
+            if(current.length>16){
+              // Keep the terminal event in the first batch. Send every remaining
+              // current-navigation row in small batches (at most four total).
+              var rest=current.slice(15,-1);
+              for(var i=0;i<rest.length;i+=16)batches.push(rest.slice(i,i+16));
+            }
+            batches.forEach(function(batch){
+              if(!batch.length)return;
+              var queued=false;
+              try{if(navigator.sendBeacon)queued=navigator.sendBeacon(endpoint,JSON.stringify({key:anon,events:batch}));}catch(_){}
+              // Beacon only reports queued: never erase durable events without a server ACK.
+              if(!queued)void send(batch,true);
+            });
           }
           schedule(50);
-        }else if(name==='navigation_start'){void flush();}
+        }else if(name==='navigation_start'){schedule(0);}
         else schedule(700);
       }catch(_){}
     }

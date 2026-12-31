@@ -1,6 +1,6 @@
 """Offline browser tests for real /app/ deep-link quiz load telemetry.
 Run: python tests/test_quiz_load_metric.py
-All requests, including telemetry and checkout, are intercepted; no production writes.
+All app API calls are mocked; telemetry goes to a real local HTTP sink, no production writes.
 """
 from pathlib import Path
 from urllib.parse import urlparse
@@ -17,16 +17,19 @@ ASSETS = {'/data.js', '/tarot-cards.js', '/app/vendor/dompurify-3.5.1.min.js',
           '/assets/checkout-source.js'}
 
 class Fixture:
-    def __init__(self, browser, *, stall=False, token=False, hidden=False):
+    def __init__(self, browser, *, stall=False, token=False, hidden=False, viewport=None):
         self.events = []
         self.requests = []
+        self.batches = []
+        self.stalled = []
+        self.allow_beacons = False
         self.stall = stall
         self.reject = False
         self.site = self.make_http_server(False)
         self.collector = self.make_http_server(True)
         self.base = f'http://127.0.0.1:{self.site.server_port}'
         self.endpoint = f'http://127.0.0.1:{self.collector.server_port}/quiz-load-events'
-        self.context = browser.new_context(viewport={'width':390,'height':844},
+        self.context = browser.new_context(viewport=viewport or {'width':390,'height':844},
                                            locale='ru-RU',service_workers='block',has_touch=True,is_mobile=True)
         self.page = self.context.new_page()
         if token:
@@ -67,7 +70,10 @@ class Fixture:
                 if not collector:return self.answer(404)
                 data=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 ev=data['events'];fixture.requests.extend(ev)
-                if fixture.reject:return self.answer(503,b'{"ok":false}','application/json')
+                beacon=self.headers.get('Sec-Fetch-Mode')=='no-cors'
+                accepted=not fixture.reject or (fixture.allow_beacons and beacon)
+                fixture.batches.append({'beacon':beacon,'accepted':accepted,'events':ev})
+                if not accepted:return self.answer(503,b'{"ok":false}','application/json')
                 fixture.events.extend(ev)
                 return self.answer(200,json.dumps({'ok':True,'accepted':[f"{e['nav_id']}:{e['seq']}" for e in ev]}).encode(),'application/json')
         srv=ThreadingHTTPServer(('127.0.0.1',0),H)
@@ -82,6 +88,7 @@ class Fixture:
         if u.netloc=='api.neotaro.ru' and (u.path.endswith('/spreads') or u.path.endswith('/get-user')):
             if self.stall:
                 # Leave the intercepted request pending. Real page timers continue.
+                self.stalled.append(r)
                 return
             return r.fulfill(json=DATA,headers=headers)
         if r.request.resource_type=='script':
@@ -98,8 +105,18 @@ class Fixture:
             if items:return items[0]
             self.page.wait_for_timeout(100)
         raise AssertionError(f'missing {name}; got {[e["event_name"] for e in self.events]}')
+    def wait_pending(self,name,timeout=12000):
+        end=time.monotonic()+timeout/1000
+        while time.monotonic()<end:
+            items=self.page.evaluate("""name=>Object.keys(localStorage).filter(k=>k.startsWith('neo_qload_v1:')).map(k=>JSON.parse(localStorage.getItem(k)).event).filter(e=>e.event_name===name)""",name)
+            if items:return items[0]
+            self.page.wait_for_timeout(100)
+        raise AssertionError(f'missing pending {name}')
     def names(self): return {e['event_name'] for e in self.events}
     def close(self):
+        for r in self.stalled:
+            try:r.abort()
+            except Exception:pass
         self.context.close()
         self.site.shutdown();self.collector.shutdown()
         self.site.server_close();self.collector.server_close()
@@ -114,16 +131,32 @@ def run():
         assert start['nav_id']==target['nav_id']==ready['nav_id']==visible['nav_id']
         assert start['entry_kind']=='quiz_link' and target['quiz_kind']=='feelings'
         assert start['campaign_id']=='717789732'
+        initial=next(b['events'] for b in f.batches if any(e['event_name']=='navigation_start' for e in b['events']))
+        assert {'navigation_start','quiz_targeted'} <= {e['event_name'] for e in initial}
         assert ready['elapsed_ms']<=visible['elapsed_ms'] and visible['visible']
         assert f.page.locator('#v-table.is-on #tb-form .qz-q').is_visible()
         f.close()
 
-        # Leave while the catalog API is still pending. No false quiz visibility.
-        f=Fixture(browser,stall=True);f.open();f.wait('catalog_wait')
-        f.page.wait_for_timeout(6000)
+        # Leave while the catalog API is still pending AND regular delivery fails.
+        # The real cross-origin unload beacon itself must include preceding milestones.
+        f=Fixture(browser,stall=True);f.reject=True;f.allow_beacons=True;f.open()
+        f.wait_pending('catalog_wait');f.page.wait_for_timeout(6000)
         f.page.goto(f.base+'/left',wait_until='domcontentloaded');hide=f.wait('pagehide')
         assert hide['stage']=='target' and hide['persisted'] is False
         assert 'quiz_visible' not in f.names()
+        unload=next(b for b in f.batches if b['beacon'] and b['accepted'] and any(e['event_name']=='pagehide' for e in b['events']))
+        assert {'navigation_start','quiz_targeted','app_ready','catalog_wait','pagehide'} <= {e['event_name'] for e in unload['events']}
+        assert len(unload['events'])<=16
+        f.close()
+
+        # Question ready below the fold, then actual leave with no regular ACK:
+        # hidden/pagehide must carry the missing ready milestone and not label it visible.
+        f=Fixture(browser,viewport={'width':771,'height':228});f.reject=True;f.allow_beacons=True;f.open()
+        f.wait_pending('quiz_ready');f.page.wait_for_timeout(1200)
+        f.page.goto(f.base+'/left',wait_until='domcontentloaded');hide=f.wait('pagehide')
+        assert hide['stage']=='ready' and 'quiz_visible' not in f.names()
+        unload=next(b for b in f.batches if b['beacon'] and b['accepted'] and any(e['event_name']=='pagehide' for e in b['events']))
+        assert {'navigation_start','quiz_targeted','quiz_ready','pagehide'} <= {e['event_name'] for e in unload['events']}
         f.close()
 
         # Existing 9s silent catalog wait cutoff is now directly observable.
@@ -148,12 +181,13 @@ def run():
         f.page.wait_for_timeout(2300)
         prior=next(e['nav_id'] for e in f.requests if e['event_name']=='navigation_start')
         assert f.page.evaluate("Object.keys(localStorage).some(k=>k.startsWith('neo_qload_v1:'))")
-        f.reject=False;f.page.goto(f.base+'/left');f.open()
+        f.page.goto(f.base+'/left');assert f.page.evaluate("Object.keys(localStorage).some(k=>k.startsWith('neo_qload_v1:'))")
+        f.reject=False;f.open()
         end=time.monotonic()+12
         while time.monotonic()<end and not any(e['nav_id']==prior and e['event_name']=='navigation_start' for e in f.events):
             f.page.wait_for_timeout(100)
         assert any(e['nav_id']==prior and e['event_name']=='navigation_start' for e in f.events)
         f.close();browser.close()
-    print('quiz-load browser tests passed (6 scenarios)')
+    print('quiz-load browser tests passed (7 scenarios)')
 
 if __name__=='__main__': run()
