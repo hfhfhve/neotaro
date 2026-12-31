@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="yandex-verification" content="4829483e1c30ff58" />
   <meta name="theme-color" content="#000000" id="meta-theme-color">
   <script id="neo-quiz-load-metric">
@@ -24,7 +25,42 @@
         delay=1500, retryAt=0, timerAt=0, activeKeys=new Set(), fastTimer=0, fastSending=false, fastDirty=false,
         probeScheduled=false, probeTimer=0, probeUntil=0, ready=false, seen=false, acted=false;
     var facts=Object.create(null), mirrorBuffer=[], mirrorSink=null, mirrorCounts=Object.create(null);
-    try{storage=window.localStorage;}catch(_){}
+    var storageState='unavailable', contextBuffer=[], contextSink=null, ctxStarted=false, ctxNormal=false, ctxEnded=false;
+    try{storage=window.localStorage;if(storage)storageState='open';}catch(_){storageState='denied';}
+    function foreground(){return document.visibilityState==='visible'&&document.prerendering!==true;}
+    function usableViewport(){
+      var v=window.visualViewport;
+      return innerWidth>0&&innerHeight>0&&(!v||(v.width>0&&v.height>0));
+    }
+    // Read only coarse facts. The UUID is the pre-existing per-navigation correlation
+    // key, not a user/device ID. No UA, referrer, URL, storage contents or screen ID.
+    function recordContext(kind){
+      if(!target)return;
+      var normal=foreground()&&usableViewport();
+      if(kind==='start'){
+        if(ctxStarted)return;ctxStarted=true;ctxNormal=normal;
+      }else if(kind==='normal'){
+        if(!ctxStarted||ctxNormal||!normal)return;ctxNormal=true;
+      }else{
+        if(!ctxStarted||ctxEnded)return;ctxEnded=true;
+      }
+      try{
+        var v=window.visualViewport,doc=document.documentElement,u=navigator.userAgent||'';
+        var browser=/YaBrowser/i.test(u)?'yandex':/MiuiBrowser/i.test(u)?'mi':/; wv\)|WebView/i.test(u)?'webview':
+          /Edg(?:A|iOS)?\//.test(u)?'edge':/Firefox|FxiOS/i.test(u)?'firefox':/Chrome|CriOS/i.test(u)?'chrome':/Safari/i.test(u)?'safari':'other';
+        function dim(x){return Math.max(0,Math.min(65535,Math.round(Number(x)||0)));}
+        function pair(w,h){return dim(w)+'x'+dim(h);}
+        var d='n='+nav+' ms='+Math.min(86400000,Math.round(performance.now()))+' w='+pair(innerWidth,innerHeight)+
+          ' v='+(v?pair(v.width,v.height):'-')+' d='+(doc?pair(doc.clientWidth,doc.clientHeight):'-')+
+          ' f='+(window.top!==window?1:0)+' p='+(typeof document.prerendering!=='boolean'?'-':(document.prerendering?1:0))+
+          ' s='+storageState+' z='+(document.visibilityState==='visible'?'v':document.visibilityState==='hidden'?'h':'o')+
+          ' h='+(typeof document.hasFocus==='function'?(document.hasFocus()?1:0):'-')+' b='+browser+
+          ' bot='+(/bot\b|crawler|spider|slurp|headlesschrome/i.test(u)?1:0);
+        // Keep head capture time even though the body UX recorder attaches later.
+        var item={event:'quiz_ctx_'+kind,detail:d};
+        if(contextSink)contextSink(item);else if(contextBuffer.length<3)contextBuffer.push(item);
+      }catch(_){}
+    }
     var viewNames=new Set(['home','practices','spreads','table','shop','profile','settings','memory','dream','calendar','astro','syn','matrix','chat','subscription']);
     var raw=hash || search.get('spread') || search.get('view') || '';
     try{raw=decodeURIComponent(raw).split(/[?&]/)[0].trim().toLowerCase();}catch(_){raw='';}
@@ -78,7 +114,7 @@
     function persist(e){
       var row={event:e,saved:Date.now()}, key=id(e);
       pending.set(key,row);
-      if(storage)try{storage.setItem(stored(e),JSON.stringify(row));}catch(_){}
+      if(storage)try{storage.setItem(stored(e),JSON.stringify(row));storageState='rw';}catch(_){storageState='writefail';}
       if(pending.size>maxStored){
         var rows=Array.from(pending.values()).sort(function(a,b){return a.saved-b.saved;});
         while(rows.length>maxStored){erase(id(rows.shift().event));}
@@ -171,8 +207,9 @@
       if(mirrorSink){try{mirrorSink(item);}catch(_){}}
       else if(mirrorBuffer.length<14)mirrorBuffer.push(item);
     }
-    function attachUxRecorder(sink){
-      mirrorSink=sink;
+    function attachUxRecorder(sink,ctxSink){
+      mirrorSink=sink;contextSink=ctxSink;
+      if(ctxSink)contextBuffer.splice(0).forEach(function(item){try{ctxSink(item);}catch(_){}});
       var buffered=mirrorBuffer.splice(0),hasTarget=buffered.some(function(item){return item.event==='metric_quiz_targeted';});
       buffered.forEach(function(item){
         // A targeted initial snapshot already includes navigation start.
@@ -230,7 +267,7 @@
     function markTarget(id){
       if(!target){target=quizKind(id);if(!ready)stage='target';}
       else if(target==='other'&&quizKind(id)!=='other')target=quizKind(id);
-      emit('quiz_targeted');
+      emit('quiz_targeted');recordContext('start');
     }
     function appReady(){
       if(stage==='boot')stage='app';
@@ -255,8 +292,10 @@
       return control?q:null;
     }
     function inViewport(q){
-      if(document.visibilityState!=='visible'||innerWidth<=0||innerHeight<=0||!displayed(q))return false;
-      var r=q.getBoundingClientRect(), l=Math.max(0,r.left),t=Math.max(0,r.top),rr=Math.min(innerWidth,r.right),b=Math.min(innerHeight,r.bottom);
+      if(!foreground()||!usableViewport()||!displayed(q))return false;
+      var v=window.visualViewport,x=v?v.offsetLeft:0,y=v?v.offsetTop:0;
+      var r=q.getBoundingClientRect(), l=Math.max(x,r.left),t=Math.max(y,r.top),
+          rr=Math.min(v?x+v.width:innerWidth,r.right),b=Math.min(v?y+v.height:innerHeight,r.bottom);
       if(rr-l<1||b-t<1)return false;
       var el=document.elementFromPoint((l+rr)/2,(t+b)/2);
       return !!el&&(el===q||q.contains(el));
@@ -272,9 +311,10 @@
     function probe(){
       probeVpn();
       if(seen||!target)return;
-      // go()/qzRender() trigger entrance animations. Probe again after paint,
-      // including when the initial synchronous check sees no visible question.
-      probeUntil=performance.now()+1600;
+      recordContext('normal');
+      // Bounded retry only after render, foreground re-entry or a real resize.
+      // A late scroll/paint can trigger one more check without renewing this budget.
+      if(foreground())probeUntil=performance.now()+10000;
       probeCycle();
     }
     function markReady(){
@@ -288,23 +328,27 @@
     function probeCycle(){
       try{
         if(seen||!target)return;
-        var q=activeQuestion();
-        if(q)markReady();
-        if(!probeScheduled&&document.visibilityState==='visible'){
+        if(ctxStarted&&!ctxNormal)recordContext('normal');
+        if(!ready&&activeQuestion())markReady();
+        if(!foreground()||!usableViewport())return;
+        if(!probeScheduled){
           probeScheduled=true;
           requestAnimationFrame(function(){
+            var first=null;
+            try{var q=activeQuestion();if(q&&inViewport(q))first=q;}catch(_){}
             requestAnimationFrame(function(){
               probeScheduled=false;
               try{
                 var p=activeQuestion();
                 if(p)markReady();
-                if(p&&inViewport(p))markVisible();
+                if(first&&first===p&&inViewport(p))markVisible();
               }catch(_){}
             });
           });
         }
-        if(!seen&&!probeTimer&&performance.now()<probeUntil){
-          probeTimer=setTimeout(function(){probeTimer=0;probeCycle();},150);
+        var left=probeUntil-performance.now();
+        if(!seen&&!probeTimer&&left>0){
+          probeTimer=setTimeout(function(){probeTimer=0;probeCycle();},Math.min(left,left>8900?150:500));
         }
       }catch(_){}
     }
@@ -316,7 +360,7 @@
         var q=activeQuestion();
         if(!q)return;
         markReady();
-        if(inViewport(q))markVisible();
+        if(!seen)probeCycle();
         acted=true;stage='engaged';emit('quiz_first_input');
       }catch(_){}
     }
@@ -340,15 +384,30 @@
     };
     document.addEventListener('visibilitychange',function(){
       emit(document.visibilityState==='visible'?'visibility_visible':'visibility_hidden',null,document.visibilityState!=='visible');
-      if(document.visibilityState==='visible'){retryAt=0;restore();void flush();probe();}
+      if(foreground()){retryAt=0;restore();void flush();probe();}
+      else{clearTimeout(probeTimer);probeTimer=0;probeUntil=0;recordContext('hide');}
     });
-    window.addEventListener('pagehide',function(e){emit('pagehide',{persisted:!!e.persisted},true);});
+    window.addEventListener('pagehide',function(e){recordContext('exit');emit('pagehide',{persisted:!!e.persisted},true);});
     window.addEventListener('pageshow',function(e){
       if(e.persisted){emit('pageshow',{persisted:true});retryAt=0;restore();void flush();probe();}
     });
     window.addEventListener('online',function(){retryAt=0;restore();void flush();});
-    window.addEventListener('resize',probe,{passive:true});
-    document.addEventListener('scroll',probe,{capture:true,passive:true});
+    var lastSize='';
+    function resized(){
+      if(!target||seen)return;
+      var v=window.visualViewport,size=[innerWidth,innerHeight,v&&v.width,v&&v.height].join('/');
+      if(size!==lastSize){lastSize=size;probe();}else poke();
+    }
+    function poke(){if(!seen&&target&&!probeScheduled&&foreground())probeCycle();probeVpn();}
+    window.addEventListener('resize',resized,{passive:true});
+    if(window.visualViewport&&typeof window.visualViewport.addEventListener==='function'){
+      window.visualViewport.addEventListener('resize',resized,{passive:true});
+      window.visualViewport.addEventListener('scroll',poke,{passive:true});
+    }
+    document.addEventListener('prerenderingchange',probe,{once:true});
+    document.addEventListener('scroll',poke,{capture:true,passive:true});
+    document.addEventListener('animationend',function(e){if(!seen&&e.target&&e.target.closest&&
+      (e.target.closest('#v-table,#gate-boot,#gate-down')||e.target.id==='v-table'))poke();},true);
     restore();emit('navigation_start');
     if(entry==='quiz_link')markTarget(raw);
     document.addEventListener('DOMContentLoaded',probe,{once:true});
@@ -435,7 +494,6 @@
     window.__themeBoot = {pref: pref, real: real, TC: TC};
   })();
   </script>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <script>
   (() => {
     const viewport = window.visualViewport;
@@ -16065,7 +16123,12 @@ function tbDiscuss(){ if(FN.paidView) return funnelDiscuss(); discussSpread(); }
     }
     expired.forEach(function(k){localStorage.removeItem(k);});
   }catch(_){}
-  window.neoQuizMetric?.attachUxRecorder(recMetric);
+  window.neoQuizMetric?.attachUxRecorder(recMetric,function(item){
+    // Diagnostic rows use the normal existing UX cap, not bonus/saved storage.
+    // Max three per targeted navigation, including a zero-size frame or denied storage.
+    rec(item.event,item.detail);
+    armFlush(180);
+  });
 
   /* 1. Старт сессии */
   rec('boot', 'hash=' + (location.hash || '#home') + ' guest=' + (typeof isGuest === 'function' && isGuest() ? 1 : 0));

@@ -260,7 +260,11 @@ def run_linkage(browser):
     f.page.goto(f.base+'/left');f.open()
     mirrored=wait_ux(f,'metric_quiz_ready')
     assert metric_fields(mirrored)['n']!=nav
-    assert not any(metric_fields(e).get('n')==nav for e in f.ux_events if e['e'].startswith('metric_'))
+    # We restored the UX endpoint before leaving the old document. Its fresh
+    # pagehide/hidden can legitimately arrive; a failed old milestone cannot.
+    old=[e for e in f.ux_events if e['e'].startswith('metric_') and metric_fields(e).get('n')==nav]
+    assert all(e['e'] in ('metric_visibility_hidden','metric_pagehide') and
+               int(metric_fields(e)['s'])>first['seq'] for e in old),old
     assert not f.page_errors;f.close();print('UX blocked: independent ACK and no duplicate legacy replay OK',flush=True)
 
     # Both network paths fail and the user reloads their saved questionnaire.
@@ -316,6 +320,74 @@ def run_linkage(browser):
     f.open();f.wait_pending('quiz_ready');f.page.wait_for_timeout(500)
     assert not f.events and not f.ux_events
     f.close();print('both paths unavailable: no falsely received outcomes OK',flush=True)
+
+def run_display_regressions(browser):
+    # A mobile container expands without a window.resize, even AFTER the bounded retry.
+    f=Fixture(browser,stall=True,legacy=True)
+    f.page.add_init_script("""
+      window.__tiny=true;
+      const native=Object.getOwnPropertyDescriptor(VisualViewport.prototype,'height').get;
+      Object.defineProperty(visualViewport,'height',{get:()=>window.__tiny?70:native.call(visualViewport)});
+    """)
+    f.open();ready=f.wait('quiz_ready');f.page.wait_for_timeout(10300)
+    assert 'quiz_visible' not in f.names()
+    f.page.evaluate("window.__tiny=false;visualViewport.dispatchEvent(new Event('resize'))")
+    shown=f.wait('quiz_visible',2400);nav=ready['nav_id'];assert shown['nav_id']==nav
+    wait_ux(f,'metric_quiz_visible',nav)
+    start=metric_fields(wait_ux(f,'quiz_ctx_start',nav))
+    assert start['w']=='390x844' and start['v']=='390x70',start
+    for _ in range(5):f.page.evaluate("visualViewport.dispatchEvent(new Event('scroll'))")
+    f.page.wait_for_timeout(400)
+    assert len({e['seq'] for e in f.events if e['event_name']=='quiz_visible'})==1
+    assert not f.page_errors,f.page_errors
+    f.close()
+    print('late visual viewport resize beyond retry deadline: true impression once in both sinks',flush=True)
+
+    # A physically covered question stays uncounted. No viewport/scroll event when
+    # a blocker disappears; the bounded foreground retry must pick up the change.
+    f=Fixture(browser)
+    f.page.add_init_script("""
+      new MutationObserver((_mut,o)=>{
+        if(!document.body)return;
+        o.disconnect();const b=document.createElement('div');b.id='fixture-cover';
+        b.style='position:fixed;inset:0;background:#111;z-index:2147483647';document.body.appendChild(b);
+      }).observe(document,{subtree:true,childList:true});
+    """)
+    f.open();f.wait('quiz_ready');f.page.wait_for_timeout(2200)
+    assert 'quiz_visible' not in f.names()
+    f.page.evaluate("document.getElementById('fixture-cover').remove()")
+    f.wait('quiz_visible',2400);assert not f.page_errors;f.close()
+    print('covered question does not count; disappears after 2 seconds and counts when really exposed',flush=True)
+
+    # Same-origin real 0x0 frame, no accessible localStorage. No view until a
+    # physical resize. No sample IDs, raw UA, host, referrer or storage **values**.
+    f=Fixture(browser,legacy=True)
+    f.page.add_init_script("Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Denied','SecurityError')}})")
+    f.page.route(f.base+'/fixture-embed',lambda r:r.fulfill(content_type='text/html',body=
+        '<meta name="viewport" content="width=device-width,initial-scale=1"><iframe '
+        'id="f" style="border:0;width:0;height:0" src="/app/?utm_campaign=717789732#feelings"></iframe>'))
+    f.page.goto(f.base+'/fixture-embed',wait_until='domcontentloaded')
+    ready=f.wait('quiz_ready');nav=ready['nav_id']
+    start=metric_fields(wait_ux(f,'quiz_ctx_start',nav))
+    assert start['w']=='0x0' and start['s']=='denied' and start['f']=='1',start
+    assert set(start)=={'n','ms','w','v','d','f','p','s','z','h','b','bot'}
+    assert 'quiz_visible' not in f.names()
+    f.page.evaluate("document.getElementById('f').style.cssText='width:375px;height:740px;border:0'")
+    f.wait('quiz_visible');normal=metric_fields(wait_ux(f,'quiz_ctx_normal',nav))
+    assert normal['w']=='375x740' and normal['z']=='v' and normal['f']=='1',normal
+    frame=next(x for x in f.page.frames if '/app/' in x.url)
+    # pagehide is dispatched before navigation by the UA; an explicit lifecycle
+    # event also exercises the existing UX beacon path under the local route mock.
+    frame.evaluate("window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:false}))")
+    last=wait_ux(f,'quiz_ctx_exit',nav)
+    contexts=[e for e in f.ux_events if e['e'].startswith('quiz_ctx_')]
+    assert len(contexts)==3 and all(len(e['d'])<=150 for e in contexts),contexts
+    # A browser that throws on the window.localStorage getter also hits the
+    # existing QA storage initializer outside the telemetry code (one error on
+    # unchanged baseline). It does not prevent this real question from showing.
+    assert f.page_errors in ([],['Denied']),f.page_errors
+    f.close();print('0×0 + denied storage: ready, resize/recovery and end diagnostics; no false view',flush=True)
+
 
 def run():
     with sync_playwright() as pw:
@@ -499,6 +571,7 @@ def run():
         assert any(e['nav_id']==prior and e['event_name']=='navigation_start' for e in f.events)
         f.close()
         run_linkage(browser)
+        run_display_regressions(browser)
         browser.close()
     print('quiz-load, linked UX, local guest intake and legacy browser tests passed')
 
