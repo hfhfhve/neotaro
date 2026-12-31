@@ -4,7 +4,7 @@ All app API calls are mocked; telemetry goes to a real local HTTP sink, no produ
 """
 from pathlib import Path
 from urllib.parse import urlparse
-import time, os, json, threading, uuid
+import time, os, json, threading, uuid, zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 
@@ -19,7 +19,9 @@ ASSETS = {'/data.js', '/tarot-cards.js', '/app/vendor/dompurify-3.5.1.min.js',
           '/assets/checkout-source.js'}
 
 class Fixture:
-    def __init__(self, browser, *, stall=False, token=False, hidden=False, viewport=None, legacy=False):
+    def __init__(self, browser, *, stall=False, token=False, hidden=False, viewport=None, legacy=False, stream=None):
+        self.stream = stream
+        self.stream_release = threading.Event()
         self.events = []
         self.audit = []
         self.page_errors = []
@@ -83,6 +85,26 @@ class Fixture:
                 if path=='/app/':
                     src=(ROOT/'app/index.html').read_text()
                     src=src.replace('https://hyjdjtxjyirfpaniuloe.supabase.co/functions/v1/quiz-load-events',fixture.endpoint)
+                    if fixture.stream:
+                        # Hold or truncate the genuine gzip document after its
+                        # interactive quiz prefix. Never use a placeholder page.
+                        mode, fixture.stream = fixture.stream, None
+                        data = src.encode()
+                        at = data.index(b'<!-- NEO_CRITICAL_END -->')
+                        z = zlib.compressobj(9,zlib.DEFLATED,16+zlib.MAX_WBITS)
+                        prefix = z.compress(data[:at]) + z.flush(zlib.Z_SYNC_FLUSH)
+                        tail = z.compress(data[at:]) + z.flush()
+                        self.send_response(200)
+                        self.send_header('Content-Type','text/html; charset=utf-8')
+                        self.send_header('Content-Encoding','gzip')
+                        self.send_header('Content-Length',str(len(prefix)+len(tail)))
+                        self.end_headers()
+                        try:
+                            self.wfile.write(prefix); self.wfile.flush()
+                            if fixture.stream_release.wait(45) and mode == 'hold':
+                                self.wfile.write(tail); self.wfile.flush()
+                        except (BrokenPipeError,ConnectionResetError): pass
+                        return
                     return self.answer(200,src.encode(),'text/html; charset=utf-8')
                 if path in ASSETS:return self.answer(200,(ROOT/path[1:]).read_bytes(),'application/javascript')
                 if path=='/left':return self.answer(200,b'<p>left</p>')
@@ -145,8 +167,8 @@ class Fixture:
         if u.netloc=='api.neotaro.ru':
             return r.fulfill(json={},headers=headers)
         return r.fulfill(status=204)
-    def open(self,route='feelings'):
-        self.page.goto(self.base+'/app/?utm_campaign=717789732&utm_source=yandex&utm_medium=cpc&yclid=fixture-only#'+route,wait_until='domcontentloaded',timeout=20000)
+    def open(self,route='feelings', *, wait_until='domcontentloaded'):
+        self.page.goto(self.base+'/app/?utm_campaign=717789732&utm_source=yandex&utm_medium=cpc&yclid=fixture-only#'+route,wait_until=wait_until,timeout=20000)
     def wait(self, name, timeout=12000):
         end=time.monotonic()+timeout/1000
         while time.monotonic()<end:
@@ -163,6 +185,7 @@ class Fixture:
         raise AssertionError(f'missing pending {name}')
     def names(self): return {e['event_name'] for e in self.events}
     def close(self):
+        self.stream_release.set()
         for r in self.stalled:
             try:r.abort()
             except Exception:pass
@@ -219,6 +242,70 @@ def assert_mirror(f,ev):
             seq,ms=map(int,fields[short].split(':'))
             known=next(item for item in known_rows if item['nav_id']==fields['n'] and item['seq']==seq)
             assert known['event_name']==name and known['elapsed_ms']==ms
+
+
+def run_progressive_stream(browser):
+    # The original document's tail is not present at all. The real first
+    # question accepts an answer before DOMContentLoaded; later boot must
+    # keep the live DOM, answers, partial input and one navigation identity.
+    for route in ('feelings','compat'):
+        f=Fixture(browser,stream='hold',legacy=True,viewport={'width':360,'height':398})
+        try:
+            p=f.page;f.open(route,wait_until='commit')
+            seen=f.wait('quiz_visible');nav=seen['nav_id']
+            assert p.evaluate("neoEarlyQuiz && !neoFullReady && document.readyState==='loading'")
+            p.evaluate("window.testEarly={spread:S.spread,qz:QZ,form:document.getElementById('tb-form')}")
+            if route=='feelings':
+                p.locator('#tb-form .qz-opt').first.click()
+                p.wait_for_function('QZ.i>0')
+            else:
+                for k,v in (('d','12'),('m','05'),('y','1995')):p.locator('#qzd-mydate-'+k).fill(v)
+                p.locator('#tb-form .qz-next').click()
+                p.wait_for_function("qzStep().id==='partner_date'")
+                field=p.locator('#qzd-pdate-d');field.fill('1');field.focus()
+                p.evaluate("window.testEarly.input=document.activeElement;window.testEarly.value=document.activeElement.value")
+            f.wait('quiz_first_input')
+            before=p.evaluate("JSON.parse(localStorage.getItem(fnCompatDepthDraftKey(S.spread.id)))")
+            assert not any(path.endswith('/funnel/spread') for path,_,_ in f.api_calls)
+            f.stream_release.set()
+            p.wait_for_function("neoFullReady && document.readyState!=='loading'",timeout=15000)
+            assert p.evaluate("""() => testEarly.spread===S.spread && testEarly.qz===QZ &&
+              testEarly.form===document.getElementById('tb-form') &&
+              (!testEarly.input || (testEarly.input===document.activeElement && testEarly.value===document.activeElement.value))""")
+            assert p.evaluate("JSON.parse(localStorage.getItem(fnCompatDepthDraftKey(S.spread.id)))")==before
+            assert {ev['nav_id'] for ev in f.events}=={nav}
+            assert len({ev['seq'] for ev in f.events if ev['event_name']=='quiz_visible'})==1
+            assert not f.page_errors,f.page_errors
+        finally:f.close()
+        print('held HTML tail: '+route+' real answer, focus, state and nav preserved',flush=True)
+
+    # Real connection truncation after an accepted answer. A retry is an
+    # explicit user action, not an automatic POST or heuristic success.
+    f=Fixture(browser,stream='truncate',legacy=True)
+    try:
+        p=f.page;f.open('feelings',wait_until='commit');f.wait('quiz_visible')
+        p.locator('#tb-form .qz-opt').first.click();p.wait_for_function('QZ.i>0')
+        f.wait('quiz_first_input');f.stream_release.set()
+        answer_quiz(f,stop_before_last=True)
+        p.locator('#qz-in').fill('Контрольный сохранённый ответ')
+        expected=p.evaluate("JSON.parse(localStorage.getItem(fnCompatDepthDraftKey(S.spread.id)))")
+        # Simulate the elapsed threshold; a real-time test also exercised it.
+        p.evaluate("neoEarlyQuiz.started=Date.now()-26000")
+        p.locator('#tb-form .qz-next').click()
+        retry=p.locator('#neo-stream-status button')
+        retry.wait_for(state='visible')
+        assert 'ответы сохранены' in retry.inner_text()
+        assert not any(path.endswith('/funnel/spread') for path,_,_ in f.api_calls)
+        retry.click()
+        p.wait_for_function("typeof neoFullReady!=='undefined' && neoFullReady && document.readyState!=='loading'",timeout=15000)
+        assert p.evaluate("JSON.parse(localStorage.getItem(fnCompatDepthDraftKey(S.spread.id)))")==expected
+        assert not any(path.endswith('/funnel/spread') for path,_,_ in f.api_calls)
+        p.locator('#tb-form .qz-next').click()
+        p.locator('#fn-submit-btn').wait_for(state='attached',timeout=20000)
+        assert sum(path.endswith('/funnel/spread') for path,_,_ in f.api_calls)==1
+        assert not f.page_errors,f.page_errors
+    finally:f.close()
+    print('truncated HTML: explicit retry restores saved draft; final POST only on explicit click',flush=True)
 
 def run_linkage(browser):
     # Independent collector unavailable; the existing UX endpoint still
@@ -572,6 +659,7 @@ def run():
         f.close()
         run_linkage(browser)
         run_display_regressions(browser)
+        run_progressive_stream(browser)
         browser.close()
     print('quiz-load, linked UX, local guest intake and legacy browser tests passed')
 
