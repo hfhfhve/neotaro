@@ -1884,13 +1884,15 @@ html[data-theme="dawn"] .daily-fog-title{color:#4A3208}
 .fn-email-hint{margin:6px 0 0;font-size:13px;line-height:1.45}
 .fn-email-hint:empty{display:none}
 .fn-paid-email{max-width:520px;margin:12px auto 24px;padding:clamp(18px,4vw,26px);border:1px solid rgba(217,174,95,.48);border-radius:18px;background:rgba(217,174,95,.09)}
-#pf-link{margin:14px 0;border-color:var(--brass);border-inline-start-width:4px}
-#pf-link h2{margin:0}#pf-link .sub{margin:8px 0 14px;max-width:62ch}
+#pf-link,#pf-google-link{margin:14px 0;border-color:var(--brass);border-inline-start-width:4px}
+#pf-link h2,#pf-google-link h2{margin:0}#pf-link .sub,#pf-google-link .sub{margin:8px 0 14px;max-width:62ch}
 #pf-link form{display:grid;gap:8px;max-width:32rem}#pf-link label{color:var(--ivory);font-size:14px}
-#pf-link .pf-link-actions{display:flex;flex-wrap:wrap;gap:8px}#pf-link .btn{min-height:44px}
+#pf-link .pf-link-actions,#pf-google-link .pf-link-actions{display:flex;flex-wrap:wrap;gap:8px}#pf-link .btn,#pf-google-link .btn{min-height:44px}
 #pf-link-status:empty{display:none}#pf-link #pf-link-status{margin:0 0 3px}
 #pf-link-resend{justify-self:start}#pf-link-success{margin:12px 0;color:var(--ivory)}
-#pf-link[hidden],#pf-link [hidden],#pf-link-success[hidden]{display:none!important}
+#pf-link[hidden],#pf-link [hidden],#pf-link-success[hidden],#pf-google-link[hidden],#pf-google-link [hidden]{display:none!important}
+#pf-google-link-email{overflow-wrap:anywhere;display:block;margin:4px 0 12px;color:var(--ivory)}
+#pf-google-link-status:empty{display:none}
 #pf-change-form{margin:0;display:grid;gap:12px}
 #pf-change-form .sub{margin:0;line-height:1.55}
 #pf-change-form label{font-size:14px;color:var(--ivory)}
@@ -3432,6 +3434,22 @@ html[data-theme="dawn"] #fn-fog.fn-offer-v2{background:linear-gradient(160deg,#f
             </form>
           </section>
           <p id="pf-link-success" class="sub" role="status" tabindex="-1" hidden data-t="link_done">Почта привязана. Теперь вы можете войти по ней с другого устройства.</p>
+
+          <section id="pf-google-link" class="panel panel-pad" hidden aria-labelledby="pf-google-link-title">
+            <h2 class="h2" id="pf-google-link-title" data-t="google_link_title">Вход через Google</h2>
+            <p class="sub" data-t="google_link_hint">Привяжите Google к текущему аккаунту. Подписка, энергия и расклады сохранятся.</p>
+            <button type="button" class="btn btn-brass" id="pf-google-link-open" onclick="startProfileGoogle()" data-t="google_link_button">Привязать Google</button>
+            <div id="pf-google-link-preview" hidden class="ym-hide-content" data-clarity-mask="true" data-sentry-mask>
+              <p class="sub" data-t="google_link_review">Вы привязываете следующий аккаунт Google:</p>
+              <strong id="pf-google-link-email"></strong>
+              <div class="pf-link-actions">
+                <button type="button" class="btn btn-brass" id="pf-google-link-confirm" onclick="confirmProfileGoogle()" data-t="google_link_confirm">Подтвердить привязку</button>
+                <button type="button" class="btn btn-line btn-sm" id="pf-google-link-cancel" onclick="cancelProfileGoogle()" data-t="google_link_cancel">Отмена</button>
+              </div>
+            </div>
+            <button type="button" class="btn btn-line btn-sm" id="pf-google-link-recover" onclick="logout()" hidden data-t="google_link_signin">Перейти ко входу</button>
+            <p id="pf-google-link-status" class="sub" role="status" aria-live="polite" tabindex="-1"></p>
+          </section>
 
           <div class="zrow">
             <button class="zbtn" onclick="openStatInfo('sign')">
@@ -5175,7 +5193,7 @@ function paintDates(){
 }
 
 const LOADERS = {
-  profile: () => loadProfileSub(),
+  profile: () => { loadProfileSub(); prepareProfileGoogle(); },
   settings: () => paintProfile(),
   spreads: () => renderSpreads(),
   shop: () => loadShop(),
@@ -7738,8 +7756,53 @@ function guestCatalogFetch(endpoint, group, opts){
   });
 }
 
+// Requests stay bound to the web session that started them. Another tab or
+// linking a provider can rotate its bearer before an old request finishes.
+function captureWebAuth(){
+  let stored = null, readable = true;
+  try{ stored = localStorage.getItem('neotaro_token'); }catch{ readable = false; }
+  return {token:bridge.token || null, stored, readable};
+}
+function webAuthCurrent(snapshot){
+  if(!bridge.isWeb) return true;
+  const now = captureWebAuth();
+  return now.token === snapshot.token && now.readable === snapshot.readable &&
+    now.stored === snapshot.stored && (!now.stored || now.stored === now.token);
+}
+function webAuthOwnLinkPending(snapshot){
+  if(!bridge.isWeb || !snapshot.token) return false;
+  try{
+    return pgLink.token === snapshot.token && pgLink.token === bridge.token &&
+      (pgLink.phase === 'commit' || ((pgLink.uncertain || pgLink.expired) && pgLink.protectUntil > Date.now()));
+  }catch{ return false; }
+}
+async function webAuthLinkPending(snapshot){
+  if(!bridge.isWeb || !snapshot.token) return false;
+  if(webAuthOwnLinkPending(snapshot)) return true;
+  try{
+    // Another tab may be committing the same owner's link while our old
+    // request gets its revoked bearer response. A salted one-off digest
+    // binds this UI coordination hint to the exact old token; it authorizes
+    // nothing and does not contain a reusable credential.
+    const owner = String(S.refCode || bridge.webUser?.id || '');
+    const pending = readProfileGooglePending();
+    if(!owner || !pending || pending.owner !== owner || !webAuthCurrent(snapshot)) return false;
+    const digest = await profileGoogleFingerprint(snapshot.token,pending.nonce);
+    const again = readProfileGooglePending();
+    return !!(digest && again?.nonce === pending.nonce && again.digest === digest && again.owner === owner);
+  }catch{ return false; }
+}
+function invalidateWebAuth(snapshot){
+  if(!webAuthCurrent(snapshot) || webAuthOwnLinkPending(snapshot)) return false;
+  try{ localStorage.removeItem('neotaro_token'); localStorage.removeItem('neotaro_user'); }catch{}
+  bridge.token = null;
+  bridge.webUser = null;
+  return true;
+}
 async function api(endpoint, method = 'POST', data = {}, silent = false){
   if(NEO_QA) return qaApi(endpoint, method, data);
+  const requestAuth = captureWebAuth();
+  if(!webAuthCurrent(requestAuth)) return {success:false,session_changed:true};
   if (method === 'POST' && ATTRIBUTED_CHECKOUTS.has(endpoint)) {
     data = { ...data, attribution: await checkoutAttribution() };
   }
@@ -7750,6 +7813,7 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
   const maxAttempts = catalogGroup || (endpoint === '/tarot/spread' && method === 'POST') ? 1 : (isHeavy ? 2 : 3);
 
   for(let attempt = 0; attempt < maxAttempts; attempt++){
+    if(!webAuthCurrent(requestAuth)) return {success:false,session_changed:true};
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     const t0 = Date.now();
@@ -7762,15 +7826,11 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
       const res = catalog ? catalog.res : await fetch(API_URL + endpoint, opts);
       clearTimeout(timer);
 
+      if(!webAuthCurrent(requestAuth)) return {success:false,session_changed:true};
       if(res.status === 401 && bridge.isWeb){
-        try {
-          localStorage.removeItem('neotaro_token');
-          localStorage.removeItem('neotaro_user');
-        } catch(e){}
-        bridge.token = null;
-        bridge.webUser = null;
-        if(!silent) bounceToAuth();
-        return { success:false, unauthorized:true };
+        if(await webAuthLinkPending(requestAuth)) return {success:false,session_changed:true};
+        const cleared = silent ? invalidateWebAuth(requestAuth) : bounceToAuth(requestAuth);
+        return cleared ? {success:false,unauthorized:true} : {success:false,session_changed:true};
       }
 
       if(!res.ok && res.status >= 500){
@@ -7788,12 +7848,14 @@ async function api(endpoint, method = 'POST', data = {}, silent = false){
       }
 
       const json = catalog ? catalog.json : await res.json();
+      if(!webAuthCurrent(requestAuth)) return {success:false,session_changed:true};
       if(json && json.maintenance) { showGate('down'); return { success:false }; }
       return json;
 
     } catch(e){
       clearTimeout(timer);
       if(e?.neoCatalogCanceled) return { success:false };
+      if(!webAuthCurrent(requestAuth) || await webAuthLinkPending(requestAuth)) return {success:false,session_changed:true};
       const isTimeout = e && e.name === 'AbortError';
       const elapsed = Date.now() - t0;
       window.neoQuizMetric?.failure(endpoint,isTimeout?'timeout':(e?.neoMetricKind==='http_5xx'?'http_5xx':'network'),attempt+1,elapsed,attempt===maxAttempts-1);
@@ -8003,16 +8065,11 @@ function loginUrl(action){
   return AUTH_REDIRECT_URL + '?' + query;
 }
 
-function bounceToAuth(){
-  if(redirectingToLogin) return;
+function bounceToAuth(snapshot = captureWebAuth()){
+  if(redirectingToLogin || !invalidateWebAuth(snapshot)) return false;
   redirectingToLogin = true;
-  try {
-    localStorage.removeItem('neotaro_token');
-    localStorage.removeItem('neotaro_user');
-  } catch(e){}
-  bridge.token = null;
-  bridge.webUser = null;
   location.replace(loginUrl());
+  return true;
 }
 
 
@@ -8846,6 +8903,16 @@ function fmtEnergyShort(n){
 
 
 function logout(){
+  const snapshot = captureWebAuth();
+  if(!webAuthCurrent(snapshot)){ toast(tt('google_link_changed')); return; }
+  if(guestLogoutNeedsWarning() && !window.confirm(tt('guest_logout_warning'))){
+    go('profile');
+    const control = pmLink.eligible ? pmEl('open') : pgEl('open');
+    if(control && !control.hidden && !control.disabled) control.focus();
+    return;
+  }
+  if(!webAuthCurrent(snapshot)){ toast(tt('google_link_changed')); return; }
+  clearProfileGoogleAttempt();
   localStorage.removeItem('neotaro_token');
   localStorage.removeItem('neotaro_user');
   localStorage.removeItem(FN_PENDING_CHECKOUTS);
@@ -9066,6 +9133,7 @@ function resumeSubPayments(){
 
 /* ---------- загрузка кабинета ---------- */
 function absorbUser(d){
+  syncProfileGoogle(d);
   syncProfileMail(d);
   syncProfileEmailChange(d);
   if(typeof d.energy === 'number') S.energy = d.energy;
@@ -10643,6 +10711,7 @@ function paintProfileMail(){
   const {open, sent, busy} = pmLink;
   const wait = Math.max(0, Math.ceil((pmLink.until - Date.now()) / 1000));
   pmEl('open').hidden = open;
+  pmEl('open').disabled = !!pgLink.attempt;
   pmEl('open').setAttribute('aria-expanded', String(open));
   pmEl('form').hidden = !open;
   pmEl('form').setAttribute('aria-busy', String(busy));
@@ -10656,9 +10725,10 @@ function paintProfileMail(){
   pmEl('resend').disabled = busy || wait > 0;
   pmEl('resend').textContent = tt('link_resend') + (wait > 0 ? ' (' + wait + ')' : '');
   if(open && sent && wait > 0) pmLink.timer = setTimeout(paintProfileMail, 1000);
+  paintProfileGoogle();
 }
 function editProfileMail(){
-  if(!pmLink.eligible || pmLink.done || pmLink.busy) return;
+  if(!pmLink.eligible || pmLink.done || pmLink.busy || pgLink.attempt) return;
   pmLink.open = true; pmLink.sent = false;
   pmEl('code').value = ''; pmEl('status').textContent = '';
   paintProfileMail(); pmEl('email').focus();
@@ -10685,11 +10755,13 @@ async function profileMailPost(path, body){
   finally{ clearTimeout(timer); }
 }
 async function refreshProfileMail(token){
+  const snapshot = captureWebAuth();
+  if(snapshot.token !== token || !webAuthCurrent(snapshot)) return;
   const data = await profileMailPost('/get-user', {start_param:null});
-  if(data?.success && bridge.token === token){ absorbUser(data); paintProfile(); }
+  if(data?.success && webAuthCurrent(snapshot)){ absorbUser(data); paintProfile(); }
 }
 async function submitProfileMail(resend){
-  if(pmLink.busy || !pmLink.open || !pmLink.eligible || pmLink.done || !bridge.token || pmLink.token !== bridge.token) return;
+  if(pmLink.busy || pgLink.attempt || !pmLink.open || !pmLink.eligible || pmLink.done || !bridge.token || pmLink.token !== bridge.token) return;
   const address = pmEl('email'), pin = pmEl('code'), status = pmEl('status');
   const email = fnReadingEmail(address.value), code = pin.value.trim();
   const confirm = pmLink.sent && !resend;
@@ -10743,6 +10815,335 @@ async function submitProfileMail(resend){
     if(current()){ pmLink.busy = false; paintProfileMail(); if(focus) focus.focus(); }
   }
 }
+
+
+/* Link an authenticated guest to Google without signing out, moving a subscription
+   or replacing their identity. The API previews the verified provider identity,
+   then binds the same authenticated account only on explicit confirmation. */
+const GOOGLE_LINK_CLIENT_ID = "67067405192-tfq2sj5kdk7no312f76lg4fenac49k08.apps.googleusercontent.com";
+const pgLink = { owner:'', token:null, eligible:false, unlinked:false, done:false, expired:false, uncertain:false,
+  attempt:null, phase:'idle', message:'', sdk:'idle', pendingNonce:'', protectUntil:0 };
+const PG_LINK_PENDING = 'neo_google_link_pending_v1';
+const pgEl = key => document.getElementById('pf-google-link' + (key ? '-' + key : ''));
+let pgSdk = null;
+
+Object.assign(STR,{
+  google_link_title:{ru:'Вход через Google',en:'Sign in with Google',es:'Acceso con Google',fr:'Connexion avec Google',de:'Mit Google anmelden'},
+  google_link_hint:{ru:'Привяжите Google к текущему аккаунту. Подписка, энергия и расклады сохранятся.',en:'Link Google to your current account. Your subscription, energy and readings stay with you.',es:'Vincula Google a tu cuenta actual. Conservarás la suscripción, la energía y las lecturas.',fr:'Associez Google à votre compte actuel. Votre abonnement, votre énergie et vos tirages seront conservés.',de:'Verbinde Google mit deinem aktuellen Konto. Abo, Energie und Legungen bleiben erhalten.'},
+  google_link_button:{ru:'Привязать Google',en:'Link Google',es:'Vincular Google',fr:'Associer Google',de:'Google verbinden'},
+  google_link_loading:{ru:'Загружаем Google…',en:'Loading Google…',es:'Cargando Google…',fr:'Chargement de Google…',de:'Google wird geladen…'},
+  google_link_retry:{ru:'Повторить подключение',en:'Try linking again',es:'Volver a intentar',fr:'Réessayer la connexion',de:'Erneut versuchen'},
+  google_link_review:{ru:'Вы привязываете следующий аккаунт Google:',en:'You are linking this Google account:',es:'Estás vinculando esta cuenta de Google:',fr:'Vous associez ce compte Google :',de:'Du verbindest dieses Google-Konto:'},
+  google_link_confirm:{ru:'Подтвердить привязку',en:'Confirm link',es:'Confirmar vínculo',fr:'Confirmer l’association',de:'Verbindung bestätigen'},
+  google_link_cancel:{ru:'Отмена',en:'Cancel',es:'Cancelar',fr:'Annuler',de:'Abbrechen'},
+  google_link_signin:{ru:'Перейти ко входу',en:'Go to sign in',es:'Ir al inicio de sesión',fr:'Aller à la connexion',de:'Zur Anmeldung'},
+  google_link_choose:{ru:'Выберите аккаунт в окне Google.',en:'Choose an account in the Google window.',es:'Elige una cuenta en la ventana de Google.',fr:'Choisissez un compte dans la fenêtre Google.',de:'Wähle ein Konto im Google-Fenster.'},
+  google_link_popup:{ru:'Не удалось открыть окно Google. Разрешите всплывающие окна и попробуйте ещё раз или привяжите почту.',en:'Could not open Google. Allow pop-ups and try again, or link your email.',es:'No se pudo abrir Google. Permite ventanas emergentes o vincula tu correo.',fr:'Impossible d’ouvrir Google. Autorisez les fenêtres contextuelles ou associez votre e-mail.',de:'Google konnte nicht geöffnet werden. Erlaube Pop-ups oder verbinde deine E-Mail.'},
+  google_link_closed:{ru:'Привязка не завершена. Текущий аккаунт не изменён.',en:'Linking did not finish. Your current account is unchanged.',es:'No se completó el vínculo. Tu cuenta actual no cambió.',fr:'Association inachevée. Votre compte actuel n’a pas changé.',de:'Verbindung nicht abgeschlossen. Dein Konto ist unverändert.'},
+  google_link_sdk_error:{ru:'Google не загрузился. Повторите попытку или привяжите почту.',en:'Google could not load. Try again or link your email.',es:'Google no se cargó. Inténtalo otra vez o vincula tu correo.',fr:'Google n’a pas pu se charger. Réessayez ou associez votre e-mail.',de:'Google wurde nicht geladen. Versuche es erneut oder verbinde deine E-Mail.'},
+  google_link_network:{ru:'Связь прервалась, аккаунт не изменён. Попробуйте ещё раз.',en:'The connection was interrupted. Your account is unchanged. Try again.'},
+  google_link_other_tab:{ru:'Привязка уже выполняется в другом окне. Дождитесь результата или обновите страницу.',en:'Linking is already in progress in another tab. Wait for it to finish or reload the page.'},
+  google_link_busy:{ru:'Проверяем Google…',en:'Verifying Google…',es:'Verificando Google…',fr:'Vérification de Google…',de:'Google wird geprüft…'},
+  google_link_done:{ru:'Google привязан. Подписка, энергия и расклады остались в вашем аккаунте. Теперь можно входить через Google.',en:'Google linked. Your subscription, energy and readings are unchanged. You can now sign in with Google.',es:'Google vinculado. Conservas la suscripción, la energía y las lecturas. Ya puedes entrar con Google.',fr:'Google associé. Abonnement, énergie et tirages conservés. Vous pouvez maintenant vous connecter avec Google.',de:'Google verbunden. Abo, Energie und Legungen bleiben erhalten. Du kannst dich jetzt mit Google anmelden.'},
+  google_link_saved_warn:{ru:'Google привязан, но браузер не смог сохранить сессию. При необходимости войдите через тот же аккаунт Google.',en:'Google is linked, but the browser could not save the session. If needed, sign in with the same Google account.'},
+  google_link_exists:{ru:'Этот Google-аккаунт или его почта уже связаны с другим аккаунтом NEOTARO. Текущая подписка не перенесена. Выберите другой Google-аккаунт или обратитесь в поддержку.',en:'This Google account or its email is linked to another NEOTARO account. Your subscription has not been moved. Choose a different Google account or contact support.',es:'Esta cuenta de Google o su correo ya están vinculados a otra cuenta de NEOTARO. Tu suscripción no se ha transferido. Elige otra cuenta o contacta con soporte.',fr:'Ce compte Google ou son e-mail est déjà lié à un autre compte NEOTARO. Votre abonnement n’a pas été transféré. Choisissez un autre compte ou contactez l’assistance.',de:'Dieses Google-Konto oder seine E-Mail ist bereits mit einem anderen NEOTARO-Konto verbunden. Dein Abo wurde nicht übertragen. Wähle ein anderes Konto oder kontaktiere den Support.'},
+  google_link_email_mismatch:{ru:'Почта этого Google-аккаунта отличается от указанной в вашем текущем аккаунте. Выберите Google с совпадающей почтой или подтвердите свой адрес.',en:'The Google account email does not match your current account. Select the matching Google account or verify your email.'},
+  google_link_verify_email:{ru:'Google не подтвердил владение этим адресом. Привяжите почту с помощью кода из письма.',en:'Google could not verify ownership of this email address. Link your email using a verification code.'},
+  google_link_expired:{ru:'Подтверждение устарело. Снова выберите аккаунт Google.',en:'The confirmation expired. Choose your Google account again.'},
+  google_link_ineligible:{ru:'Привязка недоступна для этого аккаунта. Ваш доступ не изменён.',en:'Linking is not available for this account. Your access is unchanged.'},
+  google_link_unverified:{ru:'Google не подтвердил данные аккаунта. Выберите другой аккаунт или повторите попытку.',en:'Google did not verify the account details. Choose a different account or try again.'},
+  google_link_storage:{ru:'Браузер не смог сохранить текущую сессию. Не выходите из аккаунта, привяжите почту или обратитесь в поддержку.',en:'Your browser cannot save this session. Stay signed in, link your email or contact support.'},
+  google_link_changed:{ru:'Аккаунт был изменён в другой вкладке. Для продолжения обновите страницу.',en:'Your account changed in another tab. Reload the page to continue.'},
+  google_link_uncertain:{ru:'Не удалось проверить результат привязки. Если Google уже привязан, войдите через тот же аккаунт Google. Иначе повторите попытку.',en:'We could not confirm the result. If Google is already linked, sign in with the same Google account. Otherwise try again.'},
+  google_link_session:{ru:'Не удалось подтвердить текущую сессию. Если Google уже привязан, войдите через тот же аккаунт Google. Иначе напишите в поддержку.',en:'We could not verify the current session. If Google is already linked, sign in with the same Google account. Otherwise contact support.'},
+  guest_logout_warning:{ru:'Вы ещё не привязали подтверждённую почту или Google. После выхода можете потерять доступ к подписке, энергии и раскладам. Выйти всё равно?',en:'You have not linked a verified email or Google account. If you sign out, you may lose access to your subscription, energy and readings. Sign out anyway?',es:'No has vinculado un correo verificado ni Google. Podrías perder el acceso a tu suscripción, energía y lecturas al cerrar sesión. ¿Salir de todos modos?',fr:'Vous n’avez associé ni e-mail vérifié ni compte Google. En vous déconnectant, vous risquez de perdre l’accès à votre abonnement, votre énergie et vos tirages. Vous déconnecter quand même ?',de:'Du hast noch keine bestätigte E-Mail und kein Google-Konto verbunden. Beim Abmelden könntest du den Zugriff auf Abo, Energie und Legungen verlieren. Trotzdem abmelden?'}
+});
+
+function storedGoogleLinkToken(){
+  try{ return localStorage.getItem('neotaro_token'); }catch{ return null; }
+}
+function googleLinkStorageWritable(token){
+  if(!token || storedGoogleLinkToken() !== token) return false;
+  try{
+    const k='neo_google_link_storage_check';
+    localStorage.setItem(k,'1');
+    localStorage.removeItem(k);
+    return storedGoogleLinkToken() === token;
+  }catch{ return false; }
+}
+function hasGoogleLinkSdk(){
+  return typeof window.google?.accounts?.oauth2?.initTokenClient === 'function';
+}
+function pgSame(){
+  return !!(bridge.isWeb && bridge.token && pgLink.token === bridge.token && pgLink.owner);
+}
+function guestLogoutNeedsWarning(){
+  return pgSame() && pgLink.unlinked;
+}
+function pgCurrent(attempt){
+  return pgLink.attempt === attempt && !!attempt && pgSame() &&
+    pgLink.owner === attempt.owner && bridge.token === attempt.bearer &&
+    storedGoogleLinkToken() === attempt.bearer;
+}
+function readProfileGooglePending(){
+  try{
+    const value = JSON.parse(localStorage.getItem(PG_LINK_PENDING) || 'null');
+    if(!value || typeof value.owner !== 'string' || typeof value.nonce !== 'string' ||
+      typeof value.digest !== 'string' || !/^[0-9a-f]{64}$/.test(value.digest) ||
+      !Number.isFinite(value.until) || value.until <= Date.now() || value.until > Date.now()+120000) return null;
+    return value;
+  }catch{ return null; }
+}
+async function profileGoogleFingerprint(bearer, nonce){
+  try{
+    const bytes = new TextEncoder().encode('neo-google-link-v1:'+nonce+':'+bearer);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+    return Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+  }catch{ return ''; }
+}
+async function markProfileGooglePending(attempt){
+  try{
+    const nonce = neoRandomUuid();
+    const digest = await profileGoogleFingerprint(attempt.bearer,nonce);
+    if(!digest || !pgCurrent(attempt)) return 'google_link_storage';
+    const pending = readProfileGooglePending();
+    if(pending && pending.owner === attempt.owner && pending.nonce !== pgLink.pendingNonce) return 'google_link_other_tab';
+    localStorage.setItem(PG_LINK_PENDING,JSON.stringify({owner:attempt.owner,nonce,digest,until:Date.now()+120000}));
+    if(readProfileGooglePending()?.nonce !== nonce) return 'google_link_other_tab';
+    attempt.pendingNonce = pgLink.pendingNonce = nonce;
+    return '';
+  }catch{ return 'google_link_storage'; }
+}
+function releaseProfileGooglePending(nonce){
+  if(!nonce) return;
+  try{
+    if(readProfileGooglePending()?.nonce === nonce) localStorage.removeItem(PG_LINK_PENDING);
+  }catch{}
+  if(pgLink.pendingNonce === nonce) pgLink.pendingNonce = '';
+}
+function clearProfileGoogleAttempt(keepPending=false){
+  if(pgLink.attempt){
+    if(!keepPending) releaseProfileGooglePending(pgLink.attempt.pendingNonce);
+    clearTimeout(pgLink.attempt.timer);
+    pgLink.attempt.credential = null;
+    pgLink.attempt.intent = null;
+    pgLink.attempt = null;
+  }
+  pgLink.phase = 'idle';
+}
+function pgMessage(key){
+  pgLink.message = key;
+  paintProfileGoogle();
+}
+function pgStop(attempt, message, expired=false){
+  if(pgLink.attempt !== attempt) return;
+  clearProfileGoogleAttempt(message === 'google_link_uncertain');
+  pgLink.expired = expired;
+  pgLink.uncertain = message === 'google_link_uncertain';
+  if(expired || pgLink.uncertain) pgLink.protectUntil = Date.now()+120000;
+  else pgLink.protectUntil = 0;
+  pgMessage(message);
+}
+function pgStillCurrent(attempt){
+  if(pgCurrent(attempt)) return true;
+  if(pgLink.attempt === attempt) pgStop(attempt,'google_link_changed');
+  return false;
+}
+function syncProfileGoogle(data){
+  const owner = String(data.ref_code || '');
+  const same = owner && owner === pgLink.owner && pgLink.token === bridge.token;
+  const eligible = !!(owner && bridge.isWeb && bridge.token && data.google_link_available === true);
+  if(!same){
+    clearProfileGoogleAttempt();
+    Object.assign(pgLink,{done:false,expired:false,uncertain:false,message:'',pendingNonce:'',protectUntil:0});
+  }else if(!eligible && pgLink.attempt){
+    clearProfileGoogleAttempt();
+  }
+  Object.assign(pgLink,{owner,token:bridge.token,eligible,unlinked:!!(owner && bridge.isWeb && bridge.token && data.guest_unlinked === true)});
+  paintProfileGoogle();
+  prepareProfileGoogle();
+}
+function paintProfileGoogle(){
+  const show = pgSame() && (pgLink.eligible || pgLink.done || pgLink.expired);
+  const review = show && pgLink.phase === 'review';
+  const committing = show && pgLink.phase === 'commit';
+  const popup = show && pgLink.phase === 'popup';
+  const choosing = show && pgLink.phase === 'verify';
+  const opened = show && !pgLink.done && !pgLink.expired && !review && !committing;
+  pgEl('').hidden = !show;
+  pgEl('open').hidden = !opened;
+  pgEl('open').disabled = popup || choosing || pgLink.sdk === 'loading' || pmLink.open || pmLink.busy;
+  const key = pgLink.sdk === 'loading' ? 'google_link_loading' : pgLink.sdk === 'failed' ? 'google_link_retry' : 'google_link_button';
+  pgEl('open').dataset.t = key;
+  pgEl('open').textContent = tt(key);
+  pgEl('preview').hidden = !(review || committing);
+  pgEl('email').textContent = review || committing ? (pgLink.attempt?.email || '') : '';
+  pgEl('confirm').disabled = committing;
+  pgEl('cancel').disabled = committing;
+  pgEl('recover').hidden = !(show && (pgLink.expired || pgLink.uncertain));
+  pgEl('status').textContent = pgLink.message ? tt(pgLink.message) : '';
+  pgEl('').setAttribute('aria-busy',String(choosing || committing));
+  if(pmEl('open') && !pmEl('open').hidden) pmEl('open').disabled = !!pgLink.attempt;
+}
+// Load only for eligible profiles, never on a public quiz or checkout. A
+// popup is opened on a later actual click once GIS is ready, not after await.
+function prepareProfileGoogle(force=false){
+  if(NEO_QA || !pgSame() || !pgLink.eligible || pgLink.done || pgLink.expired || S.view !== 'profile') return;
+  if(hasGoogleLinkSdk()){
+    pgLink.sdk = 'ready';
+    if(pgLink.message === 'google_link_sdk_error') pgLink.message = '';
+    paintProfileGoogle();
+    return;
+  }
+  if(pgSdk || (pgLink.sdk === 'failed' && !force)) return;
+  pgLink.sdk = 'loading';
+  paintProfileGoogle();
+  const script = document.createElement('script');
+  script.src = 'https://accounts.google.com/gsi/client';
+  script.async = true;
+  const marker = {};
+  pgSdk = marker;
+  function finish(ok){
+    if(pgSdk !== marker) return;
+    clearTimeout(marker.timer);
+    pgSdk = null;
+    pgLink.sdk = ok && hasGoogleLinkSdk() ? 'ready' : 'failed';
+    if(pgLink.sdk === 'failed') script.remove();
+    if(pgSame() && pgLink.eligible && !pgLink.attempt && !pgLink.expired && !pgLink.done){
+      pgLink.message = pgLink.sdk === 'failed' ? 'google_link_sdk_error' : '';
+    }
+    paintProfileGoogle();
+  }
+  script.onload = () => finish(true);
+  script.onerror = () => finish(false);
+  marker.timer = setTimeout(() => finish(false),10000);
+  document.head.appendChild(script);
+}
+async function profileGooglePost(attempt, body){
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(),15000);
+  try{
+    const r = await fetch(API_URL + '/auth/link-google',{
+      method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer ' + attempt.bearer},
+      body:JSON.stringify(body),signal:controller.signal,cache:'no-store',credentials:'omit',redirect:'error'
+    });
+    if(r.status === 401) return {success:false,message:'session_expired'};
+    const data = await r.json();
+    if(r.ok || (r.status >= 400 && r.status < 500 && data?.success === false) ||
+      (r.status === 503 && data?.message === 'google_unavailable')) return data;
+  }catch{}
+  finally{ clearTimeout(timer); }
+  return {success:false,message:'network_error'};
+}
+function googleLinkError(attempt, reason, committing){
+  if(reason === 'session_expired'){ pgStop(attempt,'google_link_session',true); return; }
+  const key = ({account_exists:'google_link_exists',not_eligible:'google_link_ineligible',
+    intent_expired:'google_link_expired',intent_required:'google_link_expired',
+    invalid_google:'google_link_unverified',invalid_google_token:'google_link_unverified',google_token_invalid:'google_link_unverified',
+    google_unavailable:'google_link_network',
+    email_mismatch:'google_link_email_mismatch',email_verification_required:'google_link_verify_email'})[reason] ||
+    (committing ? 'google_link_uncertain' : reason === 'network_error' ? 'google_link_network' : 'google_link_unverified');
+  // A lost commit response may follow a successful server-side link. Offer
+  // ordinary Google sign-in; do not retry automatically or refresh old bearer.
+  pgStop(attempt,key);
+}
+function startProfileGoogle(){
+  if(NEO_QA || !pgSame() || !pgLink.eligible || pgLink.done || pgLink.expired ||
+    pgLink.attempt || pmLink.open || pmLink.busy || S.view !== 'profile') return;
+  if(!googleLinkStorageWritable(bridge.token)){ pgMessage('google_link_storage'); return; }
+  if(!hasGoogleLinkSdk()){ prepareProfileGoogle(true); return; }
+  const attempt = {owner:pgLink.owner,bearer:bridge.token,credential:null,intent:null,email:'',timer:0};
+  pgLink.attempt = attempt;
+  pgLink.uncertain = false;
+  pgLink.protectUntil = 0;
+  pgLink.phase = 'popup';
+  pgMessage('google_link_choose');
+  const fail = error => {
+    if(!pgStillCurrent(attempt) || pgLink.phase !== 'popup') return;
+    pgStop(attempt,error?.type === 'popup_failed_to_open' ? 'google_link_popup' : 'google_link_closed');
+  };
+  attempt.timer = setTimeout(() => fail(),120000);
+  try{
+    window.google.accounts.oauth2.initTokenClient({
+      client_id:GOOGLE_LINK_CLIENT_ID,scope:'email profile',
+      callback:response => {
+        if(!pgStillCurrent(attempt) || pgLink.phase !== 'popup') return;
+        clearTimeout(attempt.timer);
+        if(S.view !== 'profile' || response?.error || typeof response?.access_token !== 'string' ||
+          !response.access_token || response.access_token.length > 16384){
+          pgStop(attempt,'google_link_closed'); return;
+        }
+        attempt.credential = response.access_token;
+        void previewProfileGoogle(attempt);
+      },
+      error_callback:fail
+    }).requestAccessToken({prompt:'select_account'});
+  }catch{ pgStop(attempt,'google_link_popup'); }
+}
+async function previewProfileGoogle(attempt){
+  if(!pgStillCurrent(attempt)) return;
+  pgLink.phase = 'verify';
+  pgMessage('google_link_busy');
+  const data = await profileGooglePost(attempt,{token:attempt.credential,preview:true});
+  if(!pgStillCurrent(attempt)) return;
+  if(data?.success !== true){ googleLinkError(attempt,data?.message,false); return; }
+  const email = fnReadingEmail(data.email);
+  if(data.preview !== true || String(data.user_id) !== attempt.owner || !email ||
+      typeof data.intent !== 'string' || !data.intent || data.intent.length > 16384){
+    pgStop(attempt,'google_link_unverified'); return;
+  }
+  if(S.view !== 'profile'){ pgStop(attempt,'google_link_closed'); return; }
+  attempt.email = email;
+  attempt.intent = data.intent;
+  pgLink.phase = 'review';
+  pgMessage('');
+  pgEl('confirm').focus();
+}
+function cancelProfileGoogle(){
+  const attempt = pgLink.attempt;
+  if(!attempt || pgLink.phase === 'commit') return;
+  pgStop(attempt,'google_link_closed');
+  if(S.view === 'profile') pgEl('open').focus();
+}
+async function confirmProfileGoogle(){
+  const attempt = pgLink.attempt;
+  if(!attempt || pgLink.phase !== 'review' || !pgStillCurrent(attempt) ||
+     S.view !== 'profile' || !attempt.intent || !attempt.credential) return;
+  if(!googleLinkStorageWritable(attempt.bearer)){ pgStop(attempt,'google_link_storage'); return; }
+  pgLink.phase = 'commit';
+  pgMessage('google_link_busy');
+  const reserveError = await markProfileGooglePending(attempt);
+  if(!pgStillCurrent(attempt)) return;
+  if(reserveError){ pgStop(attempt,reserveError); return; }
+  const data = await profileGooglePost(attempt,{token:attempt.credential,intent:attempt.intent});
+  if(!pgStillCurrent(attempt)) return;
+  if(data?.success !== true){ googleLinkError(attempt,data?.message,true); return; }
+  if(data.linked !== true || String(data.user?.id) !== attempt.owner || !data.token ||
+    typeof data.token !== 'string' || data.token.length > 16384 || fnReadingEmail(data.user?.email) !== attempt.email){
+    // No unexpected server identity may overwrite the currently active session.
+    googleLinkError(attempt,'unknown',true); return;
+  }
+  const user = {...(bridge.webUser || {}),...data.user};
+  let saved = false;
+  try{
+    localStorage.setItem('neotaro_token',data.token);
+    localStorage.setItem('neotaro_user',JSON.stringify(user));
+    saved = localStorage.getItem('neotaro_token') === data.token;
+  }catch{}
+  // The server already bound the original account. Retain the verified new
+  // bearer in memory even if the browser unexpectedly stopped persisting it.
+  bridge.token = data.token;
+  bridge.webUser = user;
+  clearProfileGoogleAttempt();
+  Object.assign(pgLink,{token:data.token,done:true,eligible:false,unlinked:false,expired:false,uncertain:false,protectUntil:0});
+  resetProfileMail();
+  Object.assign(pmLink,{token:data.token,eligible:false});
+  paintProfileMail();
+  pgMessage(saved?'google_link_done':'google_link_saved_warn');
+  if(S.view === 'profile') pgEl('status').focus();
+  void refreshProfileMail(data.token);
+}
+
 
 
 const peChange = {owner:'',token:null,email:'',eligible:false,oldRequired:true,open:false,busy:false,
@@ -10916,6 +11317,7 @@ async function changeProfileEmailRequest(phase){
 
 function paintProfile(){
   paintProfileMail();
+  paintProfileGoogle();
   paintProfileEmailChange();
   // Часть узлов живёт теперь на экране настроек, поэтому все записи — через безопасный put().
   const put = (id, val) => { const el = document.getElementById(id); if(el) el.textContent = val; };
@@ -12436,6 +12838,8 @@ function vSwipes(lock){
 /* multipart-аналог api(): Content-Type убираем, чтобы браузер сам поставил boundary */
 async function apiUpload(endpoint, blob, filename, fields){
   if(NEO_QA) return { success:false, message:'qa_unsupported' };
+  const requestAuth = captureWebAuth();
+  if(!webAuthCurrent(requestAuth)) return {success:false,session_changed:true};
   const h = bridge.headers();
   delete h['Content-Type'];
   const fd = new FormData();
@@ -12443,16 +12847,14 @@ async function apiUpload(endpoint, blob, filename, fields){
   if(fields) Object.keys(fields).forEach(k => fd.append(k, String(fields[k])));
   try{
     const res = await fetch(API_URL + endpoint, { method:'POST', headers:h, body:fd });
+    if(!webAuthCurrent(requestAuth)) return {success:false,session_changed:true};
     if(res.status === 401 && bridge.isWeb){
-      localStorage.removeItem('neotaro_token');
-      localStorage.removeItem('neotaro_user');
-      bridge.token = null;
-      bridge.webUser = null;
-      bounceToAuth();
+      if(!await webAuthLinkPending(requestAuth)) bounceToAuth(requestAuth);
       return { success:false };
     }
     if(res.status === 413) return { success:false, error:'too_large' };
-    return await res.json();
+    const data = await res.json();
+    return webAuthCurrent(requestAuth) ? data : {success:false,session_changed:true};
   }catch(e){ return { success:false, error:'network' }; }
 }
 
